@@ -122,7 +122,9 @@ function shiftMap(was: string, now: string): (n: number) => number {
   return (n) => (n <= a ? n : n >= was.length - b ? n + now.length - was.length : now.length - b);
 }
 
-export function Editor({ source, schema, note, next, prev, nextMentions, book, backTo, onSaved, onChanged, onAdd, onAddChapter, onRenameChapter, onMoveChapter, onDeleteScenes, onRestore, onNotes, onFiles, onTake, onJob, onChat, codex, codexNow, braindump, sceneNotes, todos, onTodo, onMarks, onAddTodo, waiting, timer, fillJobs, convo, plan, scrap, beats, chapterBeats, optionJobs, checkOpts, recipes = [], flow, changes, drafts, rewrite = null }: {
+export function Editor({ source, schema, note, next, prev, nextMentions, book, backTo, onSaved, onChanged, onAdd, onAddChapter, onRenameChapter, onMoveChapter, onDeleteScenes, onRestore, onNotes, onFiles, onTake, onJob, onChat, codex, codexNow, braindump, sceneNotes, todos, onTodo, onMarks, onAddTodo, waiting, timer, fillJobs, convo, plan, scrap, beats, chapterBeats, optionJobs, checkOpts, recipes = [], flow, changes, drafts, rewrite = null, typedToday }: {
+  /** Words Kyle typed today in this book: the day's log plus what waits on this device. */
+  typedToday?: () => number;
   source: VaultSource; schema: Schema; note: NoteRecord;
   /** The scene after this one in reading order, for Join, and the book's notes that name it. */
   next: NoteRecord | null;
@@ -871,11 +873,18 @@ export function Editor({ source, schema, note, next, prev, nextMentions, book, b
     return () => { if (autoTimer.current) clearTimeout(autoTimer.current); };
   }, [text, autoFill, newBrackets]);
   const target = draft.target != null ? draft.target : toNumber(note.data.target_words);
-  const sitting = words - draft.startWords;
+  // "+N today" is the words Kyle typed today in this book, the same count as the timer's Today and the day's log; it
+  // used to be only this chapter's change since it was opened, cuts taken off (Kyle, 2026-11-28: "I think the counter
+  // is wrong. I'm pretty sure I wrote more today").
+  const sitting = typedToday ? typedToday() : 0;
+  const [, recount] = useState(0);
   // Words typed count for the day, and for the Pomodoro while it runs.
   const lastWords = useRef(words);
   useEffect(() => {
-    if (lastWords.current !== words && !beatsMode) trackWords(note.path, propText(note, 'id'), lastWords.current, words);
+    if (lastWords.current !== words && !beatsMode) {
+      trackWords(note.path, propText(note, 'id'), lastWords.current, words);
+      recount((n) => n + 1); // the count is stored after the page draws, so draw the bar again with it
+    }
     lastWords.current = words;
   }, [words, note.path]);
   // Words typed in the moment before leaving the page still count.
