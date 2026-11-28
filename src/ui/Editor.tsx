@@ -1868,7 +1868,7 @@ export function Editor({ source, schema, note, next, prev, nextMentions, book, b
           </nav>
           </>}
         </div>
-        {scafOn && book && book.scaffold && <ScaffoldPane source={source} file={book.scaffold} chapter={chapterNum} title={book.title} onClose={() => setScaf(false)} />}
+        {scafOn && book && book.scaffold && <ScaffoldPane source={source} file={book.scaffold} chapter={chapterNum} title={book.title} size={look.size} onClose={() => setScaf(false)} />}
         {right && !focus && !scafOn && (
           <aside class="writer-right" aria-label="Scene panel" ref={rightRef}>
             {(() => {

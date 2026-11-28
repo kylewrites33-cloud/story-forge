@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scaffoldDoc, chapterMessage } from '../src/lib/scaffold.ts';
+import { scaffoldDoc, scaffoldZoom, chapterMessage } from '../src/lib/scaffold.ts';
 import { scaffoldFile } from '../src/lib/vault-index.ts';
 
 test('the scaffold page takes the app colours and hides its own colour button', () => {
@@ -27,4 +27,12 @@ test('a book has a scaffold only when Scaffold page.html is right in its folder'
   const files = [{ path: 'S/B/1 A/Scaffold page.html', sha: '1' }, { path: 'S/B/2 B/Research/Scaffold page.html', sha: '2' }];
   assert.equal(scaffoldFile(files, 'S/B/1 A')?.sha, '1');
   assert.equal(scaffoldFile(files, 'S/B/2 B'), null);
+});
+
+test('the outline grows to the writing page text size', () => {
+  assert.equal(scaffoldZoom(19.2), 1.2);
+  assert.equal(scaffoldZoom(null), 1);
+  assert.equal(scaffoldZoom(100), 2.5);
+  assert.match(scaffoldDoc('<p>x</p>', null, 1.2), /html\{zoom:1.2\}/);
+  assert.ok(!scaffoldDoc('<p>x</p>', null, 1).includes('zoom'));
 });
