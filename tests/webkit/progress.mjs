@@ -87,9 +87,16 @@ try {
     await js("location.hash = arguments[0]; return true", '#/write/' + encodeURIComponent(SCENE));
     await until("return [...document.querySelectorAll('button')].some((x) => x.textContent.trim() === 'Chapters')", 'the writing page', 30000);
     await sleep(800);
+    // The bar's "+N today" is this book's words typed today, from the day's log, before a word is typed here
+    // (Kyle, 2026-11-28: it showed only the open chapter's change since it was opened).
+    const chipToday = () => js("const t = (document.querySelector('.save-chip') || {}).textContent || ''; const m = /\\+([\\d,]+) today/.exec(t); return m ? Number(m[1].replace(/,/g, '')) : 0;");
+    assert.equal(await chipToday(), 120, 'the bar shows the day so far for this book');
     await write(' Basil stepped out of the guild and into the village.');
     await saveKey();
     await wait(() => /Basil stepped out/.test(text('Scenes/S-005 The Ledger.md')), 'words saved');
+    await sleep(400);
+    const chipAfter = await chipToday();
+    assert.ok(chipAfter > 125 && chipAfter < 200, 'the bar adds what was typed: ' + chipAfter);
     const saved = text('Scenes/S-005 The Ledger.md');
     assert.match(saved, /^status: drafted$/m);
     const words = Number(/^words: (\d+)$/m.exec(saved)[1]);

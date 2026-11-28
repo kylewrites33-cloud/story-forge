@@ -24,6 +24,7 @@ import { optionJobsFor } from '../lib/options.ts';
 import { decideQueue } from '../lib/overview.ts';
 import { planFor, scrapFor } from '../lib/plans.ts';
 import type { LogItem } from '../lib/pomodoro.ts';
+import { bookDay, bookOfPath, loadTyped } from '../lib/pomodoro.ts';
 import { recipeName, recipeNotes, type RecipeFields } from '../lib/recipes.ts';
 import { rewriteDone, rewriteProgress } from '../lib/rewrite.ts';
 import { mentionsOf, sceneNotesFor } from '../lib/scenes.ts';
@@ -300,6 +301,7 @@ function writing({ source, schema, index: view, waiting, act }: AppCtx, route: R
       todos={book ? bookTodos(view, book) : []} onTodo={source.commit ? act.onDecide : undefined} onMarks={source.commit ? act.onMarks : undefined} waiting={waiting}
       onAddTodo={book && source.commit ? (t) => act.onAddTodo(book.folder, t) : undefined}
       timer={(variant) => <PomodoroTimer source={source} index={view} variant={variant} onLog={act.onLog} />}
+      typedToday={book ? () => bookDay(view, bookOfPath(book.folder), new Date(), loadTyped()).typed : undefined}
       codexNow={book ? (n) => codexNow(view, book, n, note.path) : undefined}
       codex={book ? codexFor(view, book) : []} braindump={book && book.braindump ? view.notes[book.braindump] || null : null}
       sceneNotes={book ? sceneNotesFor(view.notes, book.folder, propText(note, 'id')) : null}
