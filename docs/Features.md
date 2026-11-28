@@ -624,6 +624,10 @@ its still possible to go through the workflow mode from somewhere, please apply 
   chat with the words quoted), and ••• for Brainstorm, Write on and Fill braces. On the iPad with the on-screen keyboard
   up, a format row (the two arrows, Undo, Redo, B, I, Highlight) sits just above the keyboard. The side column's groups are
   one row: Chat, Scene (Page look and Check moved here), Chapter.
+  2026-11-28 (Kyle: "I think the counter is wrong. I'm pretty sure I wrote more today"): the "+N today" beside Saved is
+  the words he typed today in this book, the same count as the timer's Today and the day's Writing Log (`typedToday`,
+  from `bookDay`). Before, it was only the open chapter's change since he opened it, with cuts taken off, so it showed
+  +135 on a day he had typed 1,251 words in Book 3.
 - **The side column in one row** (Kyle, 2026-10-23: "simplify the appearance of it to make it easier to find what we need
   right away", then "this design change is good as long as we don't lose any functionality. But rather than scrap as the
   third immediately visible option, I think it should be to-dos since I use that more frequently"). The groups and chips
