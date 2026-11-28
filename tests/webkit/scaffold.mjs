@@ -37,12 +37,16 @@ try {
     const g = await js("const v = innerWidth, f = document.querySelector('.writer-scaffold').getBoundingClientRect(), p = document.querySelector('.writer-page').getBoundingClientRect(); return { v, left: f.left, right: f.right, pr: p.right, side: !!document.querySelector('.writer-side'), team: !!document.querySelector('.writer-right') };");
     ok(Math.abs(g.left - g.v / 2) <= 8 && g.v - g.right <= 14, 'the scaffold covers the right half', JSON.stringify(g));
     ok(!g.side && !g.team, 'the chapter list and Team column step aside');
+    const wpx = await js("return parseFloat(getComputedStyle(document.querySelector('.cm-content')).fontSize)");
     const frame = await js("return document.querySelector('.scaffold-frame')");
     await wd('POST', '/session/' + sid + '/frame', { id: frame });
     const inside = await until("const b = document.querySelector('.beat.here button'); return b ? { id: b.id, open: b.getAttribute('aria-expanded'), bg: getComputedStyle(document.body).backgroundColor, store: (() => { try { localStorage.length; return 'reachable'; } catch (e) { return 'sealed'; } })() } : null", 'chapter 3 open');
     ok(inside.id === 'c3' && inside.open === 'true', 'the page opened chapter 3', JSON.stringify(inside));
     ok(inside.bg === 'rgb(32, 31, 39)', 'it takes Violet Night\'s colours');
     ok(inside.store === 'sealed', 'the page cannot reach what the app keeps');
+    const zoom = await js("return parseFloat(getComputedStyle(document.documentElement).zoom) || 1");
+    const lineH = await js("const l = document.querySelector('.beat.here .bw .ln'); return l ? parseFloat(getComputedStyle(l).fontSize) * (parseFloat(getComputedStyle(document.documentElement).zoom) || 1) : 0");
+    ok(Math.abs(lineH - wpx) <= 1, 'the outline text is the writing text size', 'writing ' + wpx + ' px, outline ' + lineH + ' px (zoom ' + zoom + ')');
     const sc = await js("document.body.style.minHeight = '3000px'; scrollTo(0, 0); scrollBy(0, 400); return scrollY;");
     ok(sc >= 390, 'the scaffold scrolls inside its pane', String(sc));
     await wd('POST', '/session/' + sid + '/frame/parent', {});

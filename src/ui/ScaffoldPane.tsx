@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Icon } from './Icon.tsx';
 import { readPicture, writePicture } from '../lib/cache.ts';
-import { chapterMessage, scaffoldDoc, type ScaffoldColours } from '../lib/scaffold.ts';
+import { chapterMessage, scaffoldDoc, scaffoldZoom, type ScaffoldColours } from '../lib/scaffold.ts';
 import type { FileEntry, VaultSource } from '../lib/types.ts';
 
 /** The theme's colours as the page is drawing them now. */
@@ -24,8 +24,18 @@ async function load(source: VaultSource, file: FileEntry): Promise<string> {
   return text;
 }
 
-export function ScaffoldPane({ source, file, chapter, title, onClose }: {
+/** The writing page's text size in px, as the device draws it now. */
+function writingPx(): number | null {
+  if (typeof document === 'undefined') return null;
+  const el = document.querySelector('.writer-text, .cm-content');
+  const px = el ? parseFloat(getComputedStyle(el).fontSize) : NaN;
+  return isFinite(px) ? px : null;
+}
+
+export function ScaffoldPane({ source, file, chapter, title, onClose, size }: {
   source: VaultSource; file: FileEntry; chapter: number | null; title: string; onClose: () => void;
+  /** The writing page's text size setting; when it changes the outline follows. */
+  size?: string;
 }) {
   const [html, setHtml] = useState<string | null>(null);
   const [problem, setProblem] = useState('');
@@ -36,7 +46,7 @@ export function ScaffoldPane({ source, file, chapter, title, onClose }: {
       .catch(() => { if (live) setProblem('The outline could not be opened. Check the connection and press Outline again.'); });
     return () => { live = false; };
   }, [source, file.sha]);
-  const doc = useMemo(() => (html == null ? '' : scaffoldDoc(html, colours())), [html]);
+  const doc = useMemo(() => (html == null ? '' : scaffoldDoc(html, colours(), scaffoldZoom(writingPx()))), [html, size]);
   const frame = useRef<HTMLIFrameElement>(null);
   const send = () => { const w = frame.current && frame.current.contentWindow; if (w && chapter != null) w.postMessage(chapterMessage(chapter), '*'); };
   useEffect(send, [chapter]);

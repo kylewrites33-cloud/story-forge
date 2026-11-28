@@ -2220,3 +2220,6 @@ story scaffold in the same way". He said "go" to the design the same day.
 - Checked in real WebKit at 1366x1024, 1180x820 and 1600x1000 (tests/webkit/scaffold.mjs).
 - The button is called **Outline** (Kyle, 2026-11-27: "can you change button text from scaffold to outline"); the pane's
   header says "Outline · chapter N". The vault file keeps its name, `Scaffold page.html`.
+- Its text is the writing page's text size (Kyle, 2026-11-28: "can we make the text in the sparrows outline view larger? i
+  want it to be the same size as my writing text"): the page's 16 px reading text is scaled, the whole page together, to
+  the size Page look sets, and follows it when that changes. The phone and the claude.ai page are unchanged.
