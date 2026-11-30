@@ -357,7 +357,9 @@ add a dated line here when you add or change one.
   for the team (`src/lib/brackets.ts`; never `{{doubled}}`). Until 2026-10-23 these were square brackets; Kyle moved them
   to braces because he types square brackets in his System screens ("i actually use the same bars sometimes for my system
   screens... change the functional agent change bars to {} instead"), so `[ ]` is now always plain text: not marked, not
-  sent, read aloud without the marks. Below, "bracket" means an ask in braces. Fill braces in
+  sent, read aloud without the marks. A note in braces can be any length on one line (2026-11-30: Kyle, "Something is
+  off with the squigglies when I do dictation"; a dictated note in Quest Declined 3 ran to 655 letters, and the old
+  400-letter limit dropped it from a note to plain text). Below, "bracket" means an ask in braces. Fill braces in
   the toolbar (or, per device, on their own after 20 quiet seconds) writes a `fill` job listing them; the Writer answers in
   the job note only, and the page puts each answer in once: a gap's words right after it, an ask as a paragraph under its
   paragraph. The bracket always stays until Kyle deletes it (Kyle, 2026-10-19: "I do want to keep the bracket so that I
