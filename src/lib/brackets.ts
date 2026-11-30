@@ -25,7 +25,9 @@ export interface Bracket {
 }
 
 // {words} on one line, never {{doubled}}. [Square brackets] are Kyle's own text (System screens, tags) and never an ask.
-export const ASK_RE = /\{(?!\{)([^{}\n]{0,400})\}(?!\})/g;
+// Any length (2026-11-30): a note Kyle dictates runs long (one in Quest Declined 3's chapter 3 is 655 letters), and the
+// old 400-letter limit made it plain text, no longer marked as a note, the moment it passed 400.
+export const ASK_RE = /\{(?!\{)([^{}\n]*)\}(?!\})/g;
 const GAP = /^\s*(?:\.{2,}|…|_{2,}|-{2,}|\?{1,3})?\s*$/;
 
 export function findBrackets(text: string): Bracket[] {

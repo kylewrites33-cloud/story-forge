@@ -146,3 +146,11 @@ test('the open page takes in a version it was just told about, once', () => {
   // A read that brings back a version the page started from (an older answer from GitHub) is not taken in again.
   assert.equal(takeFresh(seen, 'E', 'A'), false);
 });
+
+test('a long dictated note is still a note, however long (Kyle, 2026-11-30)', () => {
+  const long = '{' + 'Basil should be enjoying himself on this adventure too. '.repeat(12).trim() + '}';
+  assert.ok(long.length > 600);
+  const b = findBrackets('He walked on. ' + long + ' Then he stopped.');
+  assert.deepEqual(b.map((x) => x.kind + ':' + x.marker.length), ['ask:' + long.length]);
+  assert.match(styledHtml(long, { asks: true }), /md-ask/);
+});
