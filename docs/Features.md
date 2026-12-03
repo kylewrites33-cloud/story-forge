@@ -1076,6 +1076,10 @@ the current stage has been completed?"
   rule), or Planning with the workflow stage it is in (percent = steps kept). A stage names the draft being made, never
   "draft N to N+1" (Kyle, 2026-11-12: "we're working on draft 3 now (if anything its draft 2 to 3, though ive never like
   this language. its draft 3)").
+- Change cards only make a "Draft N: changes" stage once a draft has been saved. In a first draft they are fixes to
+  chapters already written, and the book stays in "Draft 1: writing" (Kyle, 2026-12-03: "The Sparrow app accidentally
+  marked writing as 100% complete for [Quest Declined] 3 when I asked the story specialist to put in some cards").
+  Before this, the cards moved Quest Declined 3 into editing and the Overview wrote `writing_end` and `editing_start`.
 - Continue where you left off shows one card per book still being worked on (never a published one), the book opened
   last first, at most three. The card names the stage, its percent and bar, the chapter, and opens the right place:
   in the rewrite, the last chapter Kyle opened, or the next chapter not through yet if he already finished that one;
