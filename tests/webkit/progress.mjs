@@ -136,6 +136,31 @@ try {
   const ticks = await js("return [...document.querySelectorAll('nav.scene-list a.side-chapter-row')].map((a) => !!a.querySelector('.side-done'))");
   assert.deepEqual(ticks.slice(0, 4), [true, true, false, false], 'ticks: ' + JSON.stringify(ticks));
   console.log('ok webkit first draft', doneLine, JSON.stringify(ticks));
+  // Change cards in a first draft leave the book in writing: the Overview never marks writing finished or starts editing
+  // (Kyle, 2026-12-03: cards for Quest Declined 3 marked writing 100% complete).
+  for (const [w, h] of [[1180, 820], [1600, 1000]]) {
+    await wd('POST', '/session/' + sid + '/window/rect', { width: w, height: h });
+    await wd('POST', '/session/' + sid + '/url', { url: APP + '#/settings' });
+    await js('localStorage.clear(); return true');
+    await wd('POST', '/session/' + sid + '/refresh', {});
+    await until("return !!document.querySelector('form.settings input')", 'settings form');
+    await js("const real = window.fetch.bind(window); window.fetch = (u, i) => real(String(u).replace('https://api.github.com', 'http://localhost:4488'), i); return true;");
+    fake = makeFake(DEMO, (start) => { for (const k of [...start.keys()]) if (k.startsWith(BOOK + '/Drafts/')) start.delete(k); });
+    assert.match(text('Changes/Chapter 1 changes.md') || '', /^Kyle: open$/m, 'the cards are there');
+    await js("const i = document.querySelector('form.settings input'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'test-token'); i.dispatchEvent(new Event('input', { bubbles: true })); return true;");
+    await press('Save');
+    await sleep(300);
+    await js("location.hash = arguments[0]; return true", '#/board/overview/' + encodeURIComponent(BOOK));
+    await until("return /chapters? done/.test(document.body.innerText)", 'the Overview with cards', 30000).catch(async (e) => { console.log('PAGE', (await js('return location.hash + " " + document.body.innerText.slice(0, 1500)'))); throw e; });
+    await sleep(2500);
+    const page = await js('return document.body.innerText');
+    assert.match(page, /Draft 1: writing/, 'still writing');
+    assert.doesNotMatch(page, /Draft 1[:,] changes/, 'no editing pass');
+    const bookNote = text('Book.md');
+    assert.doesNotMatch(bookNote, /^(writing_end|editing_start|editing_pass):/m, 'the book note gains no end of writing: ' + bookNote.slice(0, 400));
+    assert.equal(await js('return document.documentElement.scrollWidth > window.innerWidth + 1'), false, 'no sideways scroll');
+    console.log('ok webkit cards in a first draft', w + 'x' + h);
+  }
   console.log('WEBKIT ALL OK');
   await done(0);
 } catch (e) {
