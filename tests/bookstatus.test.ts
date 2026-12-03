@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bookStatus, continueBooks } from '../src/lib/bookstatus.ts';
+import { sixStages } from '../src/lib/bookstages.ts';
 import type { BookEntry, FileEntry, NoteRecord, VaultIndex } from '../src/lib/types.ts';
 
 const scene = (path: string, chapter: number, body = 'Words.', status = 'drafted'): NoteRecord =>
@@ -81,6 +82,21 @@ test('a changes pass counts only its own changes, not the ones decided in earlie
   assert.equal(make({ editing_pass: 'Draft 3: changes', editing_pass_base: 2 }).percent, 25);
   // A count kept for another pass is not used.
   assert.equal(make({ editing_pass: 'Draft 2: the rewrite', editing_pass_base: 2 }).percent, 50);
+});
+
+test('change cards in a first draft leave the book in writing, so cards never mark writing finished (Kyle, 2026-12-03)', () => {
+  const { book, notes } = setup('B7', 'spark', 3, {}, { target_words: 60000 });
+  notes['B7/Changes/Chapter 1 changes.md'] = { path: 'B7/Changes/Chapter 1 changes.md', sha: 'c', type: 'chapter-changes', data: { type: 'chapter-changes', chapter: 1 },
+    body: '## C-01 · story\nScene: S-001\nWhy: Lavender.\nKyle: open\n\nWas:\n> Words.\n\nNow:\n> Other words.\n', error: null };
+  const st = bookStatus({ books: [book], notes } as unknown as VaultIndex, book, []);
+  assert.equal(st.phase, 'writing');
+  assert.equal(st.stage, 'Draft 1: writing');
+  assert.equal(st.goLabel, 'Keep writing');
+  const six = sixStages({ index: { books: [book], notes } as unknown as VaultIndex, book, stages: [], statuses: {}, status: st });
+  const writing = six.find((x) => x.key === 'writing')!, editing = six.find((x) => x.key === 'editing')!;
+  assert.equal(writing.current, true);
+  assert.ok(writing.percent < 100, 'writing is not marked finished');
+  assert.equal(editing.percent, 0);
 });
 
 test('a book in publishing shows as done editing, even with a rewrite never marked through (Kyle, 2026-11-22: "there is no draft 5")', () => {

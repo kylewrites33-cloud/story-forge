@@ -75,9 +75,12 @@ export function bookStatus(index: VaultIndex, book: BookEntry, recent: Recent[],
     };
   }
 
-  // Later drafts: the team's changes waiting on the page for Accept or Reject.
+  // Later drafts: the team's changes waiting on the page for Accept or Reject. Only once a draft has been saved: in a
+  // first draft, change cards are fixes to chapters already written while Kyle is still writing, and the book is still
+  // in writing (Kyle, 2026-12-03: "The Sparrow app accidentally marked writing as 100% complete for [Quest Declined] 3
+  // when I asked the story specialist to put in some cards").
   const first = (ch: number) => { const s = scenes.find((x) => chapterOf(x) === ch); return s ? s.path : null; };
-  const waiting = chapterChanges(index.notes, book.folder, first).filter((c) => c.open > 0);
+  const waiting = working > 1 ? chapterChanges(index.notes, book.folder, first).filter((c) => c.open > 0) : [];
   if (waiting.length) {
     let all = 0, open = 0;
     Object.values(index.notes).forEach((n) => {
