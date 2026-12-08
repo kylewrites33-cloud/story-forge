@@ -27,7 +27,8 @@ function samples(notes: Note[], length: number, rate = RATE): Float32Array {
       const f = from + (to - from) * x + warble * Math.sin(2 * Math.PI * 28 * t);
       phase += (2 * Math.PI * f) / RATE_;
       const env = Math.pow(Math.sin(Math.PI * x), 2);
-      data[s0 + i] += env * (0.9 * Math.sin(phase) + 0.1 * Math.sin(2 * phase));
+      // The faint overtone only where the file can hold it (the timer's track uses a lower rate).
+      data[s0 + i] += env * (0.9 * Math.sin(phase) + (2 * f < RATE_ / 2 ? 0.1 * Math.sin(2 * phase) : 0));
     }
   }
   let peak = 0;
@@ -259,28 +260,28 @@ if (typeof window !== 'undefined') {
 // new one from the time left. If something else takes the sound (a video, a call), the track stops and the usual
 // players above try at the end as before.
 
-const TRACK_RATE = 16000;
+const TRACK_RATE = 11025;
 let track: { a: HTMLAudioElement; url: string; due: number[]; offsets: number[]; refused?: string } | null = null;
 
-/** A track of silence with the birds at these seconds, as an 8-bit WAV (small: about a megabyte a minute). */
+/** A track of silence with the birds at these seconds, as a 16-bit WAV like the birds' own files (an 8-bit one was
+ * refused by some players, NotSupportedError): about 1.3 MB a minute. */
 function trackWav(calls: { at: number; id: string }[], length: number): Blob {
   const n = Math.round(length * TRACK_RATE);
-  const buf = new ArrayBuffer(44 + n);
+  const buf = new ArrayBuffer(44 + n * 2);
   const v = new DataView(buf);
   const str = (o: number, x: string) => { for (let i = 0; i < x.length; i++) v.setUint8(o + i, x.charCodeAt(i)); };
-  str(0, 'RIFF'); v.setUint32(4, 36 + n, true); str(8, 'WAVE'); str(12, 'fmt ');
+  str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
   v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-  v.setUint32(24, TRACK_RATE, true); v.setUint32(28, TRACK_RATE, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
-  str(36, 'data'); v.setUint32(40, n, true);
-  const out = new Uint8Array(buf, 44);
-  out.fill(128);
+  v.setUint32(24, TRACK_RATE, true); v.setUint32(28, TRACK_RATE * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  str(36, 'data'); v.setUint32(40, n * 2, true);
+  // A new buffer is all zeros, which is silence: only the birds are written.
   for (const { at, id } of calls) {
     const bird = BIRDS.find((b) => b.id === id);
     if (!bird) continue;
     const end = Math.max(...bird.notes.map(([t, d]) => t + d)) + 0.15;
     const data = samples(bird.notes, end, TRACK_RATE);
     const s0 = Math.round(at * TRACK_RATE);
-    for (let i = 0; i < data.length && s0 + i < n; i++) out[s0 + i] = Math.round(128 + data[i] * 127);
+    for (let i = 0; i < data.length && s0 + i < n; i++) v.setInt16(44 + (s0 + i) * 2, data[i] * 32767, true);
   }
   return new Blob([buf], { type: 'audio/wav' });
 }
