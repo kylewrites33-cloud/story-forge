@@ -1,4 +1,5 @@
 import { PREF, readPref, writePref } from '../lib/prefs.ts';
+import { noteSoundTry, type SoundHow, type SoundTry } from '../lib/timer-sound.ts';
 // The Pomodoro's two sounds (Kyle, 2026-10-22: "chirp at the end of 25, and a different chirp after 5"). Kyle didn't
 // hear the first version on the iPad (2026-10-22), so they are short sound files made on the device and played through a
 // plain audio player, which the iPad plays even on silent. The first chirps sounded like an alarm and bells weren't
@@ -11,8 +12,8 @@ import { PREF, readPref, writePref } from '../lib/prefs.ts';
 type Note = [number, number, number, number, number];
 const RATE = 22050;
 
-/** A WAV file of soft bird syllables: a smooth swell and fade, a glide, a gentle warble, a faint overtone. */
-function wav(notes: Note[], length: number): Blob {
+/** Soft bird syllables as sound samples: a smooth swell and fade, a glide, a gentle warble, a faint overtone. */
+function samples(notes: Note[], length: number): Float32Array {
   const n = Math.round(length * RATE);
   const data = new Float32Array(n);
   for (const [start, dur, from, to, warble] of notes) {
@@ -31,6 +32,13 @@ function wav(notes: Note[], length: number): Blob {
   let peak = 0;
   for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(data[i]));
   const gain = peak ? 0.55 / peak : 1;
+  for (let i = 0; i < n; i++) data[i] = Math.max(-1, Math.min(1, data[i] * gain));
+  return data;
+}
+
+/** The samples as a WAV file, for the plain audio player. */
+function wav(data: Float32Array): Blob {
+  const n = data.length;
   const buf = new ArrayBuffer(44 + n * 2);
   const v = new DataView(buf);
   const str = (o: number, s: string) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
@@ -38,7 +46,7 @@ function wav(notes: Note[], length: number): Blob {
   v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
   v.setUint32(24, RATE, true); v.setUint32(28, RATE * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
   str(36, 'data'); v.setUint32(40, n * 2, true);
-  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, data[i] * gain)) * 32767, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, data[i] * 32767, true);
   return new Blob([buf], { type: 'audio/wav' });
 }
 
@@ -94,23 +102,35 @@ export function savePick(moment: Moment, id: string): void {
 const players = new Map<string, HTMLAudioElement>();
 /** Each bird's sound file, kept apart from its player so the player can hold the silent file while it is unlocked. */
 const songs = new Map<string, string>();
+const sounds = new Map<string, Float32Array>();
 const unlocked = new Set<string>();
 let hush = '';
 
+function birdSamples(id: string): Float32Array | null {
+  const known = sounds.get(id);
+  if (known) return known;
+  const bird = BIRDS.find((b) => b.id === id);
+  if (!bird) return null;
+  const end = Math.max(...bird.notes.map(([t, d]) => t + d)) + 0.15;
+  const data = samples(bird.notes, end);
+  sounds.set(id, data);
+  return data;
+}
+
 /** A tenth of a second of silence: what the unlock plays, so no bird can ever be heard from it. */
 function silence(): string {
-  if (!hush) hush = URL.createObjectURL(wav([], 0.1));
+  if (!hush) hush = URL.createObjectURL(wav(new Float32Array(Math.round(0.1 * RATE))));
   return hush;
 }
 
 function player(id: string): HTMLAudioElement | null {
   const known = players.get(id);
   if (known) return known;
-  const bird = BIRDS.find((b) => b.id === id);
-  if (!bird || typeof Audio === 'undefined' || typeof URL === 'undefined') return null;
+  if (typeof Audio === 'undefined' || typeof URL === 'undefined') return null;
   try {
-    const end = Math.max(...bird.notes.map(([t, d]) => t + d)) + 0.15;
-    const song = URL.createObjectURL(wav(bird.notes, end));
+    const data = birdSamples(id);
+    if (!data) return null;
+    const song = URL.createObjectURL(wav(data));
     songs.set(id, song);
     const a = new Audio(song);
     a.preload = 'auto';
@@ -121,7 +141,8 @@ function player(id: string): HTMLAudioElement | null {
 
 /** On a touch or key press, play the two picked players once with silence in them, so the iPad lets them play later.
  * The bird itself is never played here (Kyle, 2026-11-10: "Sometimes the bird sound randomly chirps 10 to 15 seconds
- * or so after I open the app": the old unlock played the real call muted, and the iPad sometimes let it be heard). */
+ * or so after I open the app": the old unlock played the real call muted, and the iPad sometimes let it be heard).
+ * A player the device later refused is unlocked again at the next press (2026-12-07). */
 function unlock(): void {
   const pick = loadPick();
   for (const id of [pick.work, pick.break]) {
@@ -138,28 +159,117 @@ function unlock(): void {
   }
 }
 
-if (typeof window !== 'undefined') {
-  for (const ev of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(ev, unlock, { capture: true, passive: true });
+// ------------------------------------------------------------------ the second player (2026-12-07)
+// Web Audio, a separate way to make sound. The iPad lets it play once a press has started it, it mixes with other
+// sound (so starting it never stops Kyle's music), and it is started again at every press, so it is ready even when
+// the iPad has taken the plain player's permission away.
+
+type Ctx = AudioContext;
+let ctx: Ctx | null = null;
+
+function startSecond(): void {
+  try {
+    if (!ctx) {
+      const C = (window as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext }).AudioContext
+        || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!C) return;
+      ctx = new C();
+      // One silent sample, played inside the press: what older iPads need before the context will make sound.
+      const b = ctx.createBuffer(1, 1, 22050);
+      const src = ctx.createBufferSource();
+      src.buffer = b; src.connect(ctx.destination); src.start(0);
+    }
+    if (ctx.state !== 'running') ctx.resume().catch(() => undefined);
+  } catch { /* no second player on this device */ }
 }
 
-/** Play one bird by its id (Settings uses this to try them). */
-export function playBird(id: string): void {
-  const a = player(id);
-  if (!a) return;
+/** Play a bird through the second player; true when it started. */
+async function playSecond(id: string): Promise<boolean> {
+  if (!ctx) return false;
   try {
-    unlocked.add(id);
+    if (ctx.state !== 'running') await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 600))]);
+    if (ctx.state !== 'running') return false;
+    const data = birdSamples(id);
+    if (!data) return false;
+    const buf = ctx.createBuffer(1, data.length, RATE);
+    buf.getChannelData(0).set(data);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(ctx.destination);
+    src.start();
+    return true;
+  } catch { return false; }
+}
+
+// ------------------------------------------------------------------ playing, and what happened
+
+/** Play a bird on the plain player; resolves to null when it started, or the device's reason for refusing it. */
+function playPlain(id: string): Promise<string | null> {
+  const a = player(id);
+  if (!a) return Promise.resolve('no player');
+  try {
     const song = songs.get(id);
     if (song && a.src !== song) a.src = song;
     a.muted = false;
     a.volume = 1;
     a.currentTime = 0;
-    a.play().catch(() => undefined);
-  } catch { /* no sound */ }
+    const started = a.play().then(() => null, (e: unknown) => (e as { name?: string })?.name || 'refused');
+    // A play that neither starts nor fails in two seconds counts as refused.
+    return Promise.race([started, new Promise<string>((r) => setTimeout(() => r('no answer'), 2000))])
+      .then((why) => { if (why) unlocked.delete(id); return why; });
+  } catch (e) { unlocked.delete(id); return Promise.resolve((e as { name?: string })?.name || 'refused'); }
 }
 
-/** Play the bird picked for this moment: 'work' when the writing ends, 'break' when the break ends. */
-export function chirp(moment: Moment): void {
-  playBird(loadPick()[moment]);
+/** Play one bird by its id (Settings uses this to try them, inside a press). */
+export function playBird(id: string): void {
+  unlocked.add(id);
+  playPlain(id).then((why) => { if (why) playSecond(id); });
+}
+
+/** A call the device refused, played at the next press if that comes within two minutes. */
+let owed: { id: string; until: number; t: SoundTry } | null = null;
+
+function onPress(): void {
+  unlock();
+  startSecond();
+  if (owed) {
+    const o = owed;
+    owed = null;
+    if (Date.now() <= o.until) {
+      unlocked.add(o.id);
+      playPlain(o.id).then(async (why) => {
+        if (!why || await playSecond(o.id)) noteSoundTry({ ...o.t, how: 'touch' });
+      });
+    }
+  }
+}
+
+if (typeof window !== 'undefined') {
+  // The iPad counts the end of a touch, a click and a key as presses that may start sound; the start of a touch is not one.
+  for (const ev of ['touchend', 'click', 'keydown']) window.addEventListener(ev, onPress, { capture: true, passive: true });
+}
+
+/** Play the bird picked for this moment, 'work' when the writing ends and 'break' when the break ends, and write down
+ * what happened. `at` is when the time ran out; the app may get there late when the iPad paused the page. */
+export async function chirp(moment: Moment, at: number = Date.now()): Promise<SoundHow> {
+  const id = loadPick()[moment];
+  const late = Math.max(0, Math.round((Date.now() - at) / 1000));
+  const shown = typeof document === 'undefined' || document.visibilityState === 'visible';
+  const active = typeof document === 'undefined' || document.hasFocus();
+  const base: SoundTry = { at, moment, how: 'played', late, shown, active };
+  const why = await playPlain(id);
+  let how: SoundHow = 'played';
+  if (why) how = (await playSecond(id)) ? 'second' : 'blocked';
+  const t: SoundTry = why ? { ...base, how, why } : base;
+  if (how === 'blocked') owed = { id, until: Date.now() + 120000, t };
+  noteSoundTry(t);
+  return how;
+}
+
+/** The time ran out while the page was asleep, too long ago to call now: written down so it is not a mystery. */
+export function missedAsleep(moment: Moment, at: number): void {
+  const late = Math.max(0, Math.round((Date.now() - at) / 1000));
+  noteSoundTry({ at, moment, how: 'asleep', late, shown: true, active: true });
 }
 
 // ------------------------------------------------------------------ keep the screen awake
