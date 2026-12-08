@@ -226,6 +226,18 @@ add a dated line here when you add or change one.
   app"): the first touch used to unlock the sound by playing the real bird call muted, which the iPad sometimes let through.
   It now plays a tenth of a second of silence in the bird's player instead, then puts the bird back, so a bird is only
   ever heard when a timer ends or Kyle presses one in Settings.
+  The bird plays for sure (Kyle, 2026-12-07: "the ending tone for the pomdoro didnt play ... to fix it, you must diagnose
+  why it didnt play"; then "is there really no way to make this foolproof? research it seriously" and "do your one long
+  track thing"). The app had called the bird on time at 7:11 PM with Sparrow open in split view beside Chrome; the iPad
+  only lets a web app START a sound while it is the side in use, but lets a sound that is already playing go on
+  (WebKit bug 198277, iPadOS 15.4). So pressing Start, Carry on or Skip the break starts one long silent track with the
+  picked birds built in at the end of the writing and at the end of the break; Pause and Stop end it, and Carry on makes a
+  new one from the time left. Music or a video takes the sound and stops the track (Kyle rarely plays any while writing);
+  the bird then tries the usual player, then a second player (Web Audio, started again at every press), and if the iPad
+  refuses both it plays at Kyle's next touch within two minutes. Every time a bird is due the app writes down what
+  happened (from the track, played, refused and why, whether Sparrow was on screen and the side in use, how late), and
+  Settings, Timer sound shows the last five under "What the timer did lately". The sound is unlocked on the end of a touch,
+  a click or a key, not the start of a touch, which the iPad does not count.
   The panel keeps only its buttons, the words so far and the "Today" line: no grey explanations and no buttons to hear the
   chirps (Kyle, 2026-10-22: "you dont need all those explanations in the grey text. or the option to hear the bird chirps").
   Words count what Kyle writes, in the page, Beats view and Focus alike: each rise in a scene's count adds, and cuts are

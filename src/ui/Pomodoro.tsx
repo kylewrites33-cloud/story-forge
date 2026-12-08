@@ -9,7 +9,7 @@ import {
   pomodoroCount, startWork, stop, stoppedRecord, takeTypingCounts, today, wordsAnHour, wordsSoFar, type LogItem, type TimerState
 } from '../lib/pomodoro.ts';
 import type { VaultIndex, VaultSource } from '../lib/types.ts';
-import { chirp, keepAwake, missedAsleep } from './chirp.ts';
+import { chirp, keepAwake, missedAsleep, syncTrack } from './chirp.ts';
 import { Icon } from './Icon.tsx';
 
 const num = (n: number) => n.toLocaleString('en-US');
@@ -132,6 +132,8 @@ export function PomodoroTimer({ source, index, variant, onLog }: {
   const act = (fn: (cur: TimerState, t: number) => TimerState) => {
     const t = Date.now();
     const next = fn(loadTimer(), t);
+    // Inside the press: the iPad only lets a sound start here (see syncTrack).
+    syncTrack(next);
     saveTimer(next);
     setS(next);
     setNow(t);

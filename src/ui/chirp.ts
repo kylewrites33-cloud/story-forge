@@ -13,18 +13,19 @@ type Note = [number, number, number, number, number];
 const RATE = 22050;
 
 /** Soft bird syllables as sound samples: a smooth swell and fade, a glide, a gentle warble, a faint overtone. */
-function samples(notes: Note[], length: number): Float32Array {
-  const n = Math.round(length * RATE);
+function samples(notes: Note[], length: number, rate = RATE): Float32Array {
+  const RATE_ = rate;
+  const n = Math.round(length * RATE_);
   const data = new Float32Array(n);
   for (const [start, dur, from, to, warble] of notes) {
-    const s0 = Math.round(start * RATE);
-    const len = Math.round(dur * RATE);
+    const s0 = Math.round(start * RATE_);
+    const len = Math.round(dur * RATE_);
     let phase = 0;
     for (let i = 0; i < len && s0 + i < n; i++) {
       const x = i / len;
-      const t = i / RATE;
+      const t = i / RATE_;
       const f = from + (to - from) * x + warble * Math.sin(2 * Math.PI * 28 * t);
-      phase += (2 * Math.PI * f) / RATE;
+      phase += (2 * Math.PI * f) / RATE_;
       const env = Math.pow(Math.sin(Math.PI * x), 2);
       data[s0 + i] += env * (0.9 * Math.sin(phase) + 0.1 * Math.sin(2 * phase));
     }
@@ -249,6 +250,82 @@ if (typeof window !== 'undefined') {
   for (const ev of ['touchend', 'click', 'keydown']) window.addEventListener(ev, onPress, { capture: true, passive: true });
 }
 
+// ------------------------------------------------------------------ the timer's track (2026-12-07)
+// The surest way (Kyle, 2026-12-07: "is there really no way to make this foolproof? research it seriously"). The iPad
+// lets a web app START a sound only while it is the app in use, but a sound that is already playing goes on when Kyle
+// works in Chrome beside it, switches apps or locks the screen (WebKit bug 198277, fixed in iPadOS 15.4). So pressing
+// Start (or Carry on, or Skip the break) starts one long track, silent but for the picked birds at the end of the
+// writing and at the end of the break. Nothing has to start at the end. Pause and Stop end the track; Carry on makes a
+// new one from the time left. If something else takes the sound (a video, a call), the track stops and the usual
+// players above try at the end as before.
+
+const TRACK_RATE = 16000;
+let track: { a: HTMLAudioElement; url: string; due: number[]; offsets: number[]; refused?: string } | null = null;
+
+/** A track of silence with the birds at these seconds, as an 8-bit WAV (small: about a megabyte a minute). */
+function trackWav(calls: { at: number; id: string }[], length: number): Blob {
+  const n = Math.round(length * TRACK_RATE);
+  const buf = new ArrayBuffer(44 + n);
+  const v = new DataView(buf);
+  const str = (o: number, x: string) => { for (let i = 0; i < x.length; i++) v.setUint8(o + i, x.charCodeAt(i)); };
+  str(0, 'RIFF'); v.setUint32(4, 36 + n, true); str(8, 'WAVE'); str(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, TRACK_RATE, true); v.setUint32(28, TRACK_RATE, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+  str(36, 'data'); v.setUint32(40, n, true);
+  const out = new Uint8Array(buf, 44);
+  out.fill(128);
+  for (const { at, id } of calls) {
+    const bird = BIRDS.find((b) => b.id === id);
+    if (!bird) continue;
+    const end = Math.max(...bird.notes.map(([t, d]) => t + d)) + 0.15;
+    const data = samples(bird.notes, end, TRACK_RATE);
+    const s0 = Math.round(at * TRACK_RATE);
+    for (let i = 0; i < data.length && s0 + i < n; i++) out[s0 + i] = Math.round(128 + data[i] * 127);
+  }
+  return new Blob([buf], { type: 'audio/wav' });
+}
+
+function dropTrack(): void {
+  if (!track) return;
+  const t = track;
+  track = null;
+  try { t.a.pause(); t.a.removeAttribute('src'); t.a.load(); } catch { /* gone */ }
+  URL.revokeObjectURL(t.url);
+}
+
+/** Call inside the press that starts, carries on, pauses or stops the timer, with the timer as it now is. */
+export function syncTrack(timer: { phase: string; endsAt: number | null; breakMin: number }): void {
+  dropTrack();
+  if (timer.phase !== 'work' || timer.endsAt == null || typeof Audio === 'undefined' || typeof URL === 'undefined') return;
+  try {
+    const now = Date.now();
+    const pick = loadPick();
+    const work = Math.max(0, (timer.endsAt - now) / 1000);
+    const brk = work + timer.breakMin * 60;
+    const url = URL.createObjectURL(trackWav([{ at: work, id: pick.work }, { at: brk, id: pick.break }], brk + 2));
+    const a = new Audio(url);
+    a.preload = 'auto';
+    track = { a, url, due: [timer.endsAt, timer.endsAt + timer.breakMin * 60000], offsets: [work, brk] };
+    a.play().catch((e: unknown) => { if (track && track.a === a) track.refused = (e as { name?: string })?.name || 'refused'; });
+    a.addEventListener('ended', () => { if (track && track.a === a) dropTrack(); });
+    const ms = (navigator as unknown as { mediaSession?: { metadata: unknown } }).mediaSession;
+    const Meta = (window as unknown as { MediaMetadata?: new (m: { title: string; artist: string }) => unknown }).MediaMetadata;
+    if (ms && Meta) ms.metadata = new Meta({ title: 'Pomodoro', artist: 'Sparrow' });
+  } catch { dropTrack(); }
+}
+
+/** Whether the track is playing the call due at this time: '' when it is, or why not ('none', 'stopped', 'behind'). */
+function trackState(at: number): '' | 'none' | 'stopped' | 'behind' | 'refused' {
+  if (!track) return 'none';
+  const i = track.due.findIndex((d) => Math.abs(d - at) < 1500);
+  if (i < 0) return 'none';
+  if (track.refused) return 'refused';
+  if (track.a.paused || track.a.ended || track.a.currentTime <= 0) return 'stopped';
+  // Where the bird sits in the track, against where the track is: a track a few seconds behind still plays it.
+  const left = track.offsets[i] - track.a.currentTime;
+  return left < 15 && left > -5 ? '' : 'behind';
+}
+
 /** Play the bird picked for this moment, 'work' when the writing ends and 'break' when the break ends, and write down
  * what happened. `at` is when the time ran out; the app may get there late when the iPad paused the page. */
 export async function chirp(moment: Moment, at: number = Date.now()): Promise<SoundHow> {
@@ -257,6 +334,10 @@ export async function chirp(moment: Moment, at: number = Date.now()): Promise<So
   const shown = typeof document === 'undefined' || document.visibilityState === 'visible';
   const active = typeof document === 'undefined' || document.hasFocus();
   const base: SoundTry = { at, moment, how: 'played', late, shown, active };
+  const tr = trackState(at);
+  if (!tr) { noteSoundTry({ ...base, how: 'track' }); return 'track'; }
+  base.track = tr;
+  if (tr === 'refused' && track?.refused) base.trackWhy = track.refused;
   const why = await playPlain(id);
   let how: SoundHow = 'played';
   if (why) how = (await playSecond(id)) ? 'second' : 'blocked';

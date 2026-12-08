@@ -20,6 +20,7 @@ src/lib/market.ts        Publisher Rocket files: the ones a series has, safe nam
 src/lib/tasks.ts         the to-do list: task notes by status, due dates, what a new to-do is (planTask: next free ID, path, text)
 src/lib/todos.ts         a book's chapter to-dos: by chapter, open first, what a new one is (planTodo, in the book's Tasks folder)
 src/lib/pomodoro.ts      the Pomodoro timer: its state on the device, words per Pomodoro, words typed all day, the Writing Log notes, and what is due from the two meters for the saving system to carry (takeTypingCounts)
+src/lib/timer-sound.ts   what the Pomodoro's bird did each time it was due, kept on the device, and the sentences Settings shows for it
 src/lib/prefs.ts         WHAT A DEVICE KEEPS, IN ONE PLACE: `PREF`, every name the app stores under (never renamed); `readPref`, `writePref`, `readJson`, `writeJson`, `storeOf`. The only file that names localStorage or sessionStorage (tests/prefs.test.ts)
 src/lib/props.ts         THE ONE WAY TO READ A NOTE'S PROPERTIES: `propText(note, 'title')`, `propNum(note, 'rating')`; the name must be in the schema (tests/props.test.ts)
 src/lib/prop-names.ts    every property name in the schema, as a type. Written by `npm run props` (scripts/make-props.js) from demo-vault/System/schema.json; do not edit
@@ -48,7 +49,7 @@ src/ui/Home.tsx          the home page (Books, Series) and a series' page
 src/ui/Jobs.tsx          the Jobs screen: what Kyle asked the team for, with results and Cancel
 src/ui/Chat.tsx          the Chat screen: the list of conversations and one conversation with Send
 src/ui/Pomodoro.tsx      the timer's button and panel: in the sidebar's foot, the slim top bar, the writing screen's top bar, or beside Leave focus
-src/ui/chirp.ts        the Pomodoro's bird calls: twelve made on the device, the two picked in Settings, unlocked by a press, and keeping the screen on while it runs
+src/ui/chirp.ts        the Pomodoro's bird calls: twelve made on the device, the two picked in Settings, the timer's silent track with the birds in it (started by the press), the usual and second players as backups, and keeping the screen on while it runs
 src/ui/hold.ts         names on a long press: a finger held on a button with a title shows the title (touch only)
 src/ui/viewport.ts       useLockedPage: the writing screens lock the document so the iPad cannot scroll it under them
 src/ui/EditorPanels.tsx  the writing screen's side-column panels and small forms (card, codex, Find, beats, marks, notes, history,

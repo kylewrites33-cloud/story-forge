@@ -98,9 +98,62 @@ try {
     assert.equal(t.length, 3);
     assert.equal(t[2].how, 'touch', 'played at the next press');
 
+    // 4. The timer's track: pressing Start starts a playing track with both birds in it, so nothing has to start at the
+    // end. Every new sound is refused from just after the press (as the iPad does for the side not in use), and both
+    // birds still play, from the track.
+    // (A paused Pomodoro with three seconds left, carried on with a real press: a running one keeps its length.)
+    const pausedAt = (ms) => js("const now = Date.now(); localStorage.setItem('sf-pomodoro', JSON.stringify({ phase: 'work', endsAt: null, pausedLeft: arguments[0], startedAt: now - 60000, workMin: 25, breakMin: 5, base: {}, latest: {}, added: 0, ids: {}, justDone: null })); window.dispatchEvent(new Event('sf-pomodoro')); return true;", ms);
+    await pausedAt(3000);
+    await sleep(300);
+    const before = (await tries()).length;
+    await realClick('.pomodoro-chip');
+    await until("return !!document.querySelector('.pomodoro-panel button.primary')", 'Carry on');
+    await realClick('.pomodoro-panel button.primary');
+    await sleep(400);
+    assert.ok(await js("return JSON.parse(localStorage.getItem('sf-pomodoro')).endsAt > Date.now()"), 'the press carried on the Pomodoro');
+    await js("const keep = HTMLMediaElement.prototype.play; window.__keepPlay = keep; HTMLMediaElement.prototype.play = function () { return Promise.reject(new DOMException('refused', 'NotAllowedError')); }; Object.defineProperty(AudioContext.prototype, 'state', { get() { return 'interrupted'; }, configurable: true }); AudioContext.prototype.resume = function () { return Promise.reject(new Error('no')); }; return true;");
+    await sleep(5000);
+    t = await tries();
+    const fromTrack = t.slice(before);
+    console.log('track:', JSON.stringify(fromTrack));
+    assert.deepEqual(fromTrack.map((x) => x.moment + ':' + x.how), ['work:track'], 'the bird played from the track');
+    assert.equal(await js("return JSON.parse(localStorage.getItem('sf-pomodoro')).phase"), 'break');
+    // Pause ends the track: with every new sound still refused, a Pomodoro paused and carried on by a press that is
+    // refused too would have nothing; here Stop in the break ends it and nothing more plays.
+    await js("HTMLMediaElement.prototype.play = window.__keepPlay; delete AudioContext.prototype.state; return true;");
+    await realClick('.pomodoro-chip');
+    await until("return [...document.querySelectorAll('.pomodoro-panel button')].some((x) => x.textContent.trim() === 'Stop')", 'the panel');
+    await js("[...document.querySelectorAll('.pomodoro-panel button')].find((x) => x.textContent.trim() === 'Stop').click(); return true;");
+    await sleep(500);
+    assert.equal(await js("return JSON.parse(localStorage.getItem('sf-pomodoro')).phase"), 'idle');
+    // Paused: the track stops with it, and carrying on makes a new one from the time left.
+    await pausedAt(7000);
+    if (await js("return !!document.querySelector('.pomodoro-panel')")) await realClick('.pomodoro-chip');
+    await sleep(300);
+    await realClick('.pomodoro-chip');
+    await until("return !!document.querySelector('.pomodoro-panel button.primary')", 'Carry on');
+    await realClick('.pomodoro-panel button.primary');
+    await sleep(1000);
+    await realClick('.pomodoro-chip');
+    await until("return [...document.querySelectorAll('.pomodoro-panel button')].some((x) => x.textContent.trim() === 'Pause')", 'Pause');
+    await js("[...document.querySelectorAll('.pomodoro-panel button')].find((x) => x.textContent.trim() === 'Pause').click(); return true;");
+    await sleep(7500);
+    const n = (await tries()).length;
+    assert.equal(n, t.length, 'a paused timer plays nothing');
+    await realClick('.pomodoro-panel button.primary');
+    await sleep(8000);
+    t = await tries();
+    console.log('carried on:', JSON.stringify(t[t.length - 1]));
+    assert.equal(t.length, n + 1);
+    assert.equal(t[t.length - 1].how, 'track', 'carried on: the new track played it');
+    await realClick('.pomodoro-chip');
+    await until("return [...document.querySelectorAll('.pomodoro-panel button')].some((x) => x.textContent.trim() === 'Stop')", 'the panel');
+    await js("[...document.querySelectorAll('.pomodoro-panel button')].find((x) => x.textContent.trim() === 'Stop').click(); return true;");
+
     // Settings says it in sentences.
     await js("location.hash = '#/'; return true"); await sleep(400);
     await js("location.hash = '#/settings'; return true");
+    await until("return /end of writing: the bird played from the timer's track/.test(document.body.innerText)", 'the track sentence', 15000);
     await until("return /end of writing: the sound was refused \\(NotAllowedError\\) and played at your next touch/.test(document.body.innerText)", 'the sentence in Settings', 15000);
     assert.equal(await js('return document.documentElement.scrollWidth > window.innerWidth + 1'), false, 'no sideways scroll');
     console.log('ok webkit', w + 'x' + h, 'second player works here:', secondWorks);

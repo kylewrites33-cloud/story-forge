@@ -152,7 +152,7 @@ function TimerSound() {
   return (
     <>
       <h2>Timer sound</h2>
-      <p class="hint">Pick a bird for the end of writing and one for the end of the break. Press a name to hear it. Each device keeps its own choice. While a timer runs, the screen stays on so the call can play.</p>
+      <p class="hint">Pick a bird for the end of writing and one for the end of the break. Press a name to hear it. Each device keeps its own choice. Pressing Start also starts a silent track with the birds in it, so the call plays even with Sparrow beside another app or the screen locked. Music or a video stops that track; the bird then tries the usual way.</p>
       <ul class="bird-list">
         {BIRDS.map((b) => (
           <li key={b.id}>

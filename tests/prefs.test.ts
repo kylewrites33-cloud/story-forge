@@ -29,7 +29,7 @@ test('the names never change: a device already holds things under them', () => {
   // A new setting adds a line here. Changing or removing one strands what Kyle's iPad and desktop keep under it.
   const held = ['story-forge.settings', 'story-forge.outbox.', 'story-forge.landed.', 'story-forge.queue.', 'story-forge.drafts.', 'story-forge.sync-notice.',
     'story-forge.change-choices.', 'story-forge.change-rules.', 'story-forge.change-rules-skip.', 'story-forge.added.', 'story-forge.seen-jobs.', 'story-forge.filled.',
-    'story-forge.options-done.', 'story-forge.recent.', 'sf-pomodoro', 'sf-pomodoro-log:', 'sf-typed', 'sf-typing', 'sf-timer-sounds', 'story-forge.theme',
+    'story-forge.options-done.', 'story-forge.recent.', 'sf-pomodoro', 'sf-pomodoro-log:', 'sf-typed', 'sf-typing', 'sf-timer-sounds', 'sparrow.timer-sound-log', 'story-forge.theme',
     'story-forge.page-look', 'story-forge.page-look.asks-left', 'sparrow.top-room', 'story-forge.listen', 'story-forge.read-rates', 'story-forge.check-show',
     'story-forge.fill-auto', 'story-forge.panel-tab', 'story-forge.chapters', 'story-forge.scene-panel', 'story-forge.side-tools', 'story-forge.shown-scenes.',
     'story-forge.chapter-list-scroll.', 'story-forge.side-chat.', 'story-forge.side-chat-open', 'story-forge.beats-open.', 'story-forge.beat-ruler',
