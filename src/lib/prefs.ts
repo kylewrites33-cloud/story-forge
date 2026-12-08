@@ -63,6 +63,7 @@ export const PREF = {
   typed: 'sf-typed', // words typed, waiting to be logged
   typing: 'sf-typing', // minutes of typing, waiting to be logged
   timerSounds: 'sf-timer-sounds', // which bird ends writing and the break
+  timerSoundLog: 'sparrow.timer-sound-log', // what the bird did each time it was due (2026-12-07)
   // ---- How the app looks on this device
   theme: 'story-forge.theme',
   pageLook: 'story-forge.page-look', // the writing page's font, width, where { } notes sit

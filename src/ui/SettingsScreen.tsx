@@ -4,6 +4,7 @@ import { isConnected, normalise, phoneLink, type Settings } from '../lib/setting
 import { qrSvg } from '../lib/qr.ts';
 import { DEFAULT_RATES, loadRates, readingLine, saveRates } from '../lib/home.ts';
 import { BIRDS, loadPick, playBird, savePick, type Moment } from './chirp.ts';
+import { loadSoundTries, soundLine } from '../lib/timer-sound.ts';
 import { AUTO, THEMES, loadTheme, saveTheme, type Theme } from '../lib/theme.ts';
 import { AWAY_ADDRESS, HOME_ADDRESS, cleanAddress, lastPlace, loadDictation, saveDictation, tryServer } from '../lib/dictation.ts';
 import { loadTopRoom, saveTopRoom, type TopRoom } from '../lib/topbar.ts';
@@ -151,7 +152,7 @@ function TimerSound() {
   return (
     <>
       <h2>Timer sound</h2>
-      <p class="hint">Pick a bird for the end of writing and one for the end of the break. Press a name to hear it. Each device keeps its own choice. While a timer runs, the screen stays on so the call can play.</p>
+      <p class="hint">Pick a bird for the end of writing and one for the end of the break. Press a name to hear it. Each device keeps its own choice. Pressing Start also starts a silent track with the birds in it, so the call plays even with Sparrow beside another app or the screen locked. Music or a video stops that track; the bird then tries the usual way.</p>
       <ul class="bird-list">
         {BIRDS.map((b) => (
           <li key={b.id}>
@@ -167,6 +168,20 @@ function TimerSound() {
           </li>
         ))}
       </ul>
+      <SoundTries />
+    </>
+  );
+}
+
+/** What the bird did the last few times it was due on this device, newest first (2026-12-07). */
+function SoundTries() {
+  const tries = loadSoundTries().slice(-5).reverse();
+  return (
+    <>
+      <h3>What the timer did lately</h3>
+      {tries.length
+        ? <ul class="sound-tries">{tries.map((t) => <li key={t.at + t.moment}>{soundLine(t)}</li>)}</ul>
+        : <p class="hint">Nothing yet. After your next Pomodoro ends, this says whether the bird played on this device and, if not, why.</p>}
     </>
   );
 }

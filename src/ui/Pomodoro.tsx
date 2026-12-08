@@ -9,7 +9,7 @@ import {
   pomodoroCount, startWork, stop, stoppedRecord, takeTypingCounts, today, wordsAnHour, wordsSoFar, type LogItem, type TimerState
 } from '../lib/pomodoro.ts';
 import type { VaultIndex, VaultSource } from '../lib/types.ts';
-import { chirp, keepAwake } from './chirp.ts';
+import { chirp, keepAwake, missedAsleep, syncTrack } from './chirp.ts';
 import { Icon } from './Icon.tsx';
 
 const num = (n: number) => n.toLocaleString('en-US');
@@ -70,7 +70,11 @@ export function PomodoroTimer({ source, index, variant, onLog }: {
         flush();
       }
       // When the time ran out in the last ten minutes (the iPad may have paused the page), not when the app is opened long after.
-      if (cur.endsAt != null && t - cur.endsAt < 600000) chirp(cur.phase === 'work' ? 'work' : 'break');
+      if (cur.endsAt != null) {
+        const moment = cur.phase === 'work' ? 'work' : 'break';
+        if (t - cur.endsAt < 600000) chirp(moment, cur.endsAt);
+        else if (t - cur.endsAt < 3 * 3600000) missedAsleep(moment, cur.endsAt);
+      }
     }
     setS(state);
     setNow(t);
@@ -128,6 +132,8 @@ export function PomodoroTimer({ source, index, variant, onLog }: {
   const act = (fn: (cur: TimerState, t: number) => TimerState) => {
     const t = Date.now();
     const next = fn(loadTimer(), t);
+    // Inside the press: the iPad only lets a sound start here (see syncTrack).
+    syncTrack(next);
     saveTimer(next);
     setS(next);
     setNow(t);

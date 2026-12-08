@@ -1363,3 +1363,5 @@ button.link.inline { min-height: 0; display: inline; align-self: auto; font-size
 .phone-writing-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .phone-writing-bar button { min-height: 44px; padding: 4px 16px; }
 .phone-writing-said { margin: 8px 0 0; background: var(--accent-soft); color: var(--text); border-radius: 10px; padding: 8px 12px; }
+/* What the timer did lately (Settings, Timer sound; 2026-12-07) */
+.sound-tries { margin: 0 0 24px; padding-left: 20px; display: grid; gap: 6px; color: var(--text); }
