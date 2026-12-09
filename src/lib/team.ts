@@ -1,7 +1,7 @@
 // The AI team and its skills, read from the vault's .claude folder: one file per agent (.claude/agents/<name>.md),
 // one folder per skill (.claude/skills/<name>/SKILL.md), and each agent's memory (.claude/agent-memory/<name>/
 // MEMORY.md for lessons, Journal.md for what it has done). The lists follow the files, so a new agent or skill shows
-// up on the next sync. The workflow (System/Workflow.md) is read with them, since it says which agent does each step. Which agents can use a skill comes from each agent's `skills:` list; the coordinator can run any.
+// up on the next sync. The workflow (System/Workflow.md) is read with them, since it says which agent does each step. Which agents can use a skill comes from each agent's `skills:` list (loaded every time) and its `skills_on_call:` list (loaded only when that task comes up; Kyle, 2026-12-09); the coordinator can run any.
 import { Frontmatter } from './frontmatter.js';
 import type { FileEntry, SaveEntry, Schema, VaultIndex } from './types.ts';
 import { WORKFLOW_PATH } from './workflow.ts';
@@ -103,6 +103,8 @@ export interface Member {
   workflowSteps: string;
   /** Skills loaded whenever this agent starts, by folder name. */
   skills: string[];
+  /** Skills it loads only when their task comes up (`skills_on_call:`), by folder name. */
+  skillsOnCall: string[];
   /** The curated lessons in MEMORY.md, one line each. */
   lessons: string[];
   journal: HistoryEntry[];
@@ -115,6 +117,8 @@ export interface Skill {
   description: string;
   /** Names of the agents whose `skills:` list loads it. */
   agents: string[];
+  /** Names of the agents that have it on call (`skills_on_call:`), loaded only when its task comes up. */
+  onCall: string[];
   /** The skill's own line on which agents it brings in, if it has one. */
   bringsIn: string;
   path: string;
@@ -205,13 +209,13 @@ export function buildTeam(files: TeamFiles | undefined): Team {
       const description = str(d.description);
       members.push({
         slug, name, description, specialty: specialtyOf(description),
-        team: str(d.team) || 'Other', model: str(d.model), tools: str(d.tools), skills: list(d.skills),
+        team: str(d.team) || 'Other', model: str(d.model), tools: str(d.tools), skills: list(d.skills), skillsOnCall: list(d.skills_on_call),
         role: str(d.role) || specialtyOf(description), neverSees: str(d.never_sees), workflowSteps: str(d.workflow_steps),
         lessons: [], journal: [], path
       });
     } else if (s) {
       const name = str(d.name) || s[1];
-      skills.push({ name, label: skillLabel(name), description: str(d.description), agents: [], bringsIn: bringsInOf(p.body || ''), path });
+      skills.push({ name, label: skillLabel(name), description: str(d.description), agents: [], onCall: [], bringsIn: bringsInOf(p.body || ''), path });
     }
   });
   members.forEach((m) => {
@@ -222,6 +226,7 @@ export function buildTeam(files: TeamFiles | undefined): Team {
   });
   skills.forEach((sk) => {
     sk.agents = members.filter((m) => m.skills.indexOf(sk.name) >= 0).map((m) => m.name);
+    sk.onCall = members.filter((m) => m.skills.indexOf(sk.name) < 0 && m.skillsOnCall.indexOf(sk.name) >= 0).map((m) => m.name);
   });
   const teamAt = (t: string) => { const i = TEAMS.findIndex(([n]) => n.toLowerCase() === t.toLowerCase()); return i < 0 ? TEAMS.length : i; };
   members.sort((x, y) => teamAt(x.team) - teamAt(y.team) || x.name.localeCompare(y.name));

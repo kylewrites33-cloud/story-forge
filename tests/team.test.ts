@@ -79,5 +79,21 @@ test('the vault beside this repository: every agent has a team and every skill a
   const team = buildTeam(texts);
   assert.ok(team.members.length >= 8);
   assert.ok(team.skills.length >= 40);
-  for (const m of team.members) for (const s of m.skills) assert.ok(team.skills.some((k) => k.name === s), m.name + ' loads a skill the vault does not have: ' + s);
+  for (const m of team.members) for (const s of m.skills.concat(m.skillsOnCall)) assert.ok(team.skills.some((k) => k.name === s), m.name + ' loads a skill the vault does not have: ' + s);
+});
+
+test('a skill on call shows under its agent, apart from the skills it loads every time', () => {
+  const agent = '---\nname: story-specialist\ndescription: Lead.\nskills: [lean-team]\nskills_on_call: [outline, lean-team]\n---\nBody\n';
+  const skill = (n: string) => ({ sha: n, text: '---\nname: ' + n + '\ndescription: ' + n + '.\n---\n# ' + n + '\n' });
+  const team = buildTeam({
+    '.claude/agents/story-specialist.md': { sha: 'a', text: agent },
+    '.claude/skills/lean-team/SKILL.md': skill('lean-team'),
+    '.claude/skills/outline/SKILL.md': skill('outline'),
+    '.claude/skills/draft/SKILL.md': skill('draft')
+  });
+  const by = (n: string) => team.skills.find((s) => s.name === n)!;
+  assert.deepEqual(team.members[0].skillsOnCall, ['outline', 'lean-team']);
+  assert.deepEqual([by('lean-team').agents, by('lean-team').onCall], [['Story Specialist'], []]);
+  assert.deepEqual([by('outline').agents, by('outline').onCall], [[], ['Story Specialist']]);
+  assert.deepEqual([by('draft').agents, by('draft').onCall], [[], []]);
 });
