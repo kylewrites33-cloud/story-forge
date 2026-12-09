@@ -278,6 +278,10 @@ add a dated line here when you add or change one.
   the agent), kept share, lessons (MEMORY.md) and Talk (a new chat that starts with the agent's name). An agent's page
   (`#/team/<name>`) adds its skills, lessons and what it has done. Session history (`#/history`) is every agent's
   Journal.md entries, the jobs it ran and the vault's last 100 saves with an `Agent:` line.
+  Skills on call (2026-12-09; Kyle said "yes" to agents loading a skill only when its task comes up, and "ask sparrow to fix
+  this" when the Team page showed those skills as nobody's): an agent's `skills_on_call:` list counts as its skills too.
+  The agent's page shows them under "On call, loaded only when its task comes up", and a skill's entry on the Skills page
+  names them under "On call for", beside "Loaded by".
   One link each (Kyle, 2026-10-19: "it's not important for me to have a dropdown. I just want to click AI team with the
   number of AI team members and get to the whole team page. Session history should be available on that page too"; and
   for skills, "I'd like them to be in a dropdown format, so you don't see the details of any individual skill until you

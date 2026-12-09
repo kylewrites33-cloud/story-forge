@@ -115,7 +115,7 @@ export function TeamScreen({ source, index, schema, canTalk, extra }: { source: 
               const st = stats[m.slug];
               const steps = stepsFor(wf, m.name).length;
               const model = modelLabel(m.model, jobModel);
-              const skills = m.skills.filter((n) => team.skills.some((x) => x.name === n)).length;
+              const skills = team.skills.filter((x) => m.skills.indexOf(x.name) >= 0 || m.skillsOnCall.indexOf(x.name) >= 0).length;
               const heading = sort === 'team' && (i === 0 || rows[i - 1].team !== m.team);
               return (
                 <Fragment key={m.slug}>
@@ -215,10 +215,11 @@ export function MemberPage({ source, index, schema, slug, canTalk }: { source: V
   const st = memberStats(m, index, schema);
   const done = history(team, index, saves).filter((e) => e.who.toLowerCase() === m.name.toLowerCase());
   const usedBy = team.skills.filter((s) => m.skills.indexOf(s.name) >= 0);
+  const onCall = team.skills.filter((s) => m.skills.indexOf(s.name) < 0 && m.skillsOnCall.indexOf(s.name) >= 0);
   const jobModel = String((index.config || {}).job_model || '');
   const quickModel = String((index.config || {}).job_quick_model || '');
   const steps = stepsFor(parseWorkflow(team.workflow, team.members.map((x) => x.name)), m.name);
-  const calledIn = team.skills.filter((s) => m.skills.indexOf(s.name) < 0 && s.bringsIn.toLowerCase().indexOf(m.name.toLowerCase()) >= 0);
+  const calledIn = team.skills.filter((s) => m.skills.indexOf(s.name) < 0 && m.skillsOnCall.indexOf(s.name) < 0 && s.bringsIn.toLowerCase().indexOf(m.name.toLowerCase()) >= 0);
   return (
     <section class="member-page">
       <p class="crumb"><a href={href.team()}>The team</a></p>
@@ -242,7 +243,7 @@ export function MemberPage({ source, index, schema, slug, canTalk }: { source: V
         <div><dt>Ideas</dt><dd>{st.ideas}</dd></div>
         <div><dt>Kept</dt><dd>{keptLabel(st)}</dd></div>
         <div><dt>Workflow steps</dt><dd>{steps.length}</dd></div>
-        <div><dt>Skills</dt><dd>{usedBy.length}</dd></div>
+        <div><dt>Skills</dt><dd>{usedBy.length + onCall.length}</dd></div>
         <div><dt>Lessons</dt><dd>{m.lessons.length}</dd></div>
         <div><dt>Journal entries</dt><dd>{m.journal.length}</dd></div>
       </dl>
@@ -257,10 +258,15 @@ export function MemberPage({ source, index, schema, slug, canTalk }: { source: V
           ))}
         </ul>
       ) : <p class="meta">{m.workflowSteps ? m.workflowSteps + ' (the workflow note is not in this vault).' : 'Not named in the workflow.'}</p>}
-      <h2>Skills <span class="meta">{usedBy.length}</span></h2>
+      <h2>Skills <span class="meta">{usedBy.length + onCall.length}</span></h2>
+      {usedBy.length > 0 && onCall.length > 0 && <p class="meta">Loaded every time:</p>}
       {usedBy.length ? (
         <ul class="chips">{usedBy.map((s) => <li key={s.name}><a class="chip" href={href.skills(s.name)}>{s.label}</a></li>)}</ul>
-      ) : <p class="meta">No skills load with this agent; it works from its own file.</p>}
+      ) : !onCall.length && <p class="meta">No skills load with this agent; it works from its own file.</p>}
+      {onCall.length > 0 && <>
+        <p class="meta">On call, loaded only when its task comes up:</p>
+        <ul class="chips">{onCall.map((s) => <li key={s.name}><a class="chip" href={href.skills(s.name)}>{s.label}</a></li>)}</ul>
+      </>}
       {calledIn.length > 0 && <>
         <p class="meta">Skills that call on {m.name}:</p>
         <ul class="chips">{calledIn.map((s) => <li key={s.name}><a class="chip chip-soft" href={href.skills(s.name)}>{s.label}</a></li>)}</ul>
@@ -287,12 +293,12 @@ export function SkillsScreen({ index, skill }: { index: VaultIndex; skill: strin
   }, [skill, team.skills.length]);
   const slugOf = (name: string) => (team.members.find((m) => m.name === name) || { slug: '' }).slug;
   const words = q.trim().toLowerCase();
-  const shown = team.skills.filter((s) => !words || (s.label + ' ' + s.description + ' ' + s.agents.join(' ') + ' ' + s.bringsIn).toLowerCase().indexOf(words) >= 0);
+  const shown = team.skills.filter((s) => !words || (s.label + ' ' + s.description + ' ' + s.agents.join(' ') + ' ' + s.onCall.join(' ') + ' ' + s.bringsIn).toLowerCase().indexOf(words) >= 0);
   return (
     <section class="skills-screen">
       <h1>Skills</h1>
       <p class="meta">
-        {team.skills.length} skills saved in the vault. "Loaded by" are the agents that start with the skill every time; "Brings in"
+        {team.skills.length} skills saved in the vault. "Loaded by" are the agents that start with the skill every time; "On call for" are the agents that load it only when its task comes up; "Brings in"
         is the skill's own list of who it calls on. The main conversation (the coordinator) can run any skill. Open a skill to see what it is for.
       </p>
       {team.skills.length > 0 && (
@@ -306,16 +312,21 @@ export function SkillsScreen({ index, skill }: { index: VaultIndex; skill: strin
             <details key={s.name} id={'skill-' + s.name} class={'skill' + (s.name === skill ? ' skill-here' : '')} open={s.name === skill || undefined}>
               <summary class="skill-head">
                 <h2 class="skill-name">{s.label}</h2>
-                <span class="skill-short">{s.agents.length ? s.agents.length === 1 ? s.agents[0] : s.agents.length + ' agents' : 'Coordinator'}</span>
+                <span class="skill-short">{whoLabel(s.agents.concat(s.onCall))}</span>
               </summary>
               <div class="skill-body">
               <p class="meta">{s.name}</p>
               <p>{s.description}</p>
               <div class="skill-who">
-                {s.agents.length ? <>
+                {s.agents.length > 0 && <>
                   <span class="meta">Loaded by</span>
                   <ul class="chips">{s.agents.map((a) => <li key={a}><a class="chip" href={href.team(slugOf(a))}><Avatar name={a} size={22} /> {a}</a></li>)}</ul>
-                </> : <span class="meta">Run by the coordinator, the main conversation</span>}
+                </>}
+                {s.onCall.length > 0 && <>
+                  <span class="meta">On call for</span>
+                  <ul class="chips">{s.onCall.map((a) => <li key={a}><a class="chip" href={href.team(slugOf(a))}><Avatar name={a} size={22} /> {a}</a></li>)}</ul>
+                </>}
+                {!s.agents.length && !s.onCall.length && <span class="meta">Run by the coordinator, the main conversation</span>}
               </div>
               {s.bringsIn && <p class="skill-brings"><span class="meta">Brings in </span>{s.bringsIn.replace(/\*\*/g, '')}</p>}
               </div>
@@ -327,6 +338,11 @@ export function SkillsScreen({ index, skill }: { index: VaultIndex; skill: strin
       <p class="hint">Skills saved in your Claude account (such as the steps for a new browser key) live in Claude, not the vault, so they do not show here.</p>
     </section>
   );
+}
+
+/** Who can use a skill, in a few words: one name, a count, or the coordinator. */
+function whoLabel(names: string[]): string {
+  return names.length ? names.length === 1 ? names[0] : names.length + ' agents' : 'Coordinator';
 }
 
 /** What the team has done: journal entries, jobs and saves to the vault, newest first, for everyone or one agent. */
