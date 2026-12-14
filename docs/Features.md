@@ -1088,8 +1088,9 @@ the current stage has been completed?"
 - Each book has one stage, worked out in `src/lib/bookstatus.ts` (`bookStatus`): Published (the book's stage is done),
   "Draft 2: the rewrite" while the Writer's rewrite is in and Kyle has not been through every chapter (percent =
   chapters marked with Done with this chapter), "Draft N: changes" while the team's changes wait (percent =
-  changes decided), "Draft 1: writing" (percent = words in chapters Kyle marked done against the target, the 2026-10-22
-  rule), or Planning with the workflow stage it is in (percent = steps kept). A stage names the draft being made, never
+  changes decided), "Draft 1: writing" (percent = chapters done out of every chapter planned; until 2026-12-14 it was
+  words in done chapters against the target. Kyle, 2026-12-14: "When we judge the percentage completed in draft 1, I
+  want it to be based on the number of chapters". The Chapter Grid's ring says the same in a first draft), or Planning with the workflow stage it is in (percent = steps kept). A stage names the draft being made, never
   "draft N to N+1" (Kyle, 2026-11-12: "we're working on draft 3 now (if anything its draft 2 to 3, though ive never like
   this language. its draft 3)").
 - Change cards only make a "Draft N: changes" stage once a draft has been saved. In a first draft they are fixes to

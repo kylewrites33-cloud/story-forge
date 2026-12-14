@@ -11,7 +11,7 @@ test('the demo book\'s numbers: words against its target and scenes per status',
   assert.equal(n.chapters, 4);
   assert.equal(n.chaptersDone, 1, 'chapter 2 has both scenes final; chapter 1 still has a planned scene');
   assert.equal(n.doneWords, 0, 'chapter 1\'s 61 words wait until the whole chapter is done');
-  assert.equal(n.percent, 0);
+  assert.equal(n.percent, 25, 'progress is chapters: 1 of 4 done');
   assert.equal(n.scenes, 7, 'the test drive is left out');
   assert.deepEqual(n.counts, [{ status: 'planned', count: 4 }, { status: 'drafted', count: 0 }, { status: 'revised', count: 0 }, { status: 'final', count: 3 }]);
   assert.equal(bookStage(index, book), 'draft');

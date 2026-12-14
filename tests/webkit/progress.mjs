@@ -136,6 +136,24 @@ try {
   const ticks = await js("return [...document.querySelectorAll('nav.scene-list a.side-chapter-row')].map((a) => !!a.querySelector('.side-done'))");
   assert.deepEqual(ticks.slice(0, 4), [true, true, false, false], 'ticks: ' + JSON.stringify(ticks));
   console.log('ok webkit first draft', doneLine, JSON.stringify(ticks));
+  // Draft 1's percent is chapters done out of chapters planned, the same on the Overview, the Books page and the Chapter
+  // Grid's ring, never words against the target (Kyle, 2026-12-14). Here 2 of 4 = 50%; the done words were 0% of 3,000.
+  for (const [w, h] of [[1180, 820], [820, 1180], [1600, 1000]]) {
+    await wd('POST', '/session/' + sid + '/window/rect', { width: w, height: h });
+    await js("location.hash = arguments[0]; return true", '#/board/overview/' + encodeURIComponent(BOOK));
+    await until("return /Draft 1: writing · \\d+% done/.test(document.body.innerText)", 'the Overview stage line', 30000);
+    assert.match(await js("return document.body.innerText"), /Draft 1: writing · 50% done/, 'Overview');
+    await js("location.hash = '#/books'; return true");
+    await until("return /Draft 1: writing · \\d+% done/.test(document.body.innerText)", 'the Books page', 30000);
+    assert.match(await js("return document.body.innerText"), /Draft 1: writing · 50% done/, 'Books page');
+    await js("location.hash = arguments[0]; return true", '#/book/' + encodeURIComponent(BOOK));
+    await until("return !!document.querySelector('.book-summary .ring')", 'the Chapter Grid ring', 30000);
+    const ring = await js("const r = document.querySelector('.book-summary .ring'); return r.getAttribute('title') + ' ' + r.innerText.replace(/\\s+/g, ' ')");
+    assert.match(ring, /^2 of 4 chapters 50% Drafting/, 'Chapter Grid ring: ' + ring);
+    assert.equal(await js('return document.documentElement.scrollWidth > window.innerWidth + 1'), false, 'no sideways scroll');
+    (await import('node:fs')).writeFileSync('progress-chapters-wk-' + w + '.png', Buffer.from(await wd('GET', '/session/' + sid + '/screenshot'), 'base64'));
+    console.log('ok webkit draft 1 percent by chapters', w + 'x' + h, ring);
+  }
   // Change cards in a first draft leave the book in writing: the Overview never marks writing finished or starts editing
   // (Kyle, 2026-12-03: cards for Quest Declined 3 marked writing 100% complete).
   for (const [w, h] of [[1180, 820], [1600, 1000]]) {
