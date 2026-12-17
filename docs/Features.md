@@ -36,6 +36,9 @@ add a dated line here when you add or change one.
   `series_book_YYYY-MM-DD.docx`, made on the device and downloaded (`src/lib/docx.ts`, the layout of sf's Docx.build;
   italics and bold read with styled.ts, so they come back unchanged through `sf import`). Each export also saves a copy in the vault's
   `Book Backups/<series>/<book>/` (same day replaces that day's file); New series and New book make their backup folders.
+  When the backup's upload is cut off (Kyle, 2026-12-17: on the iPad the download worked but the copy said "Cannot reach
+  GitHub" while the app showed Synced; the download's sheet in the home-screen app can stop an upload under way), it
+  says "trying again" and tries up to three more times once the page is back in view (`saveBackup` in `src/lib/docx.ts`).
   The Kindle file moved to Gull on 2026-12-17 (below): Book details now has Open in Gull under Export to Word, and the
   Kindle file, Look inside, the ready check, Front and back matter and Book look all live in Gull.
   Since 2026-10-23 the same button is also a card, "Export the whole book", at the top of Publish's first page (the

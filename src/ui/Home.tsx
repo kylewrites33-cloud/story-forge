@@ -13,7 +13,7 @@ import {
   bookWords, coverPattern, lastWorked, loadRecent, readingLine, loadRates, sortBooks, type BookSort
 } from '../lib/home.ts';
 import type { BookEntry, DeviceFile, Schema, SeriesEntry, VaultIndex, VaultSource } from '../lib/types.ts';
-import { backupFile, buildDocx, exportName, manuscript } from '../lib/docx.ts';
+import { backupFile, buildDocx, exportName, manuscript, saveBackup } from '../lib/docx.ts';
 import { activeBook } from '../lib/vault-index.ts';
 import { href } from '../app/route.ts';
 import { Icon } from './Icon.tsx';
@@ -205,8 +205,8 @@ export function ExportWord({ source, schema, index, book, card, onFiles }: {
       if (source.commit) {
         setBackup({ error: false, text: 'Saving a backup copy in the vault…' });
         const kept = backupFile(book, bytes, name);
-        onFiles([kept]).then(() => kept.path)
-          .then((path) => setBackup({ error: false, text: 'Backup saved in the vault: ' + path.split('/').slice(0, -1).join(' › ') + '.' }))
+        saveBackup(() => onFiles([kept]), () => setBackup({ error: false, text: 'Saving a backup copy in the vault… (trying again)' }))
+          .then(() => setBackup({ error: false, text: 'Backup saved in the vault: ' + kept.path.split('/').slice(0, -1).join(' › ') + '.' }))
           .catch((e) => setBackup({ error: true, text: 'The download worked, but the backup copy did not save: ' + (e instanceof Error ? e.message : String(e)) + ' Press Export to Word again when you are back online.' }));
       }
     } catch (e) {

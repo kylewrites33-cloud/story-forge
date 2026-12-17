@@ -80,3 +80,18 @@ test('a System screen (lines starting "> ") is one block paragraph with line bre
   assert.match(out[0], /<w:i\/>.*Collected/);
   assert.doesNotMatch(out[0], /&gt;/);
 });
+
+test('the Word backup tries again when the connection drops, and stops at any other answer', async () => {
+  const { saveBackup } = await import('../src/lib/docx.ts');
+  const fail = (status: number) => Object.assign(new Error('Cannot reach GitHub. Check the connection and try again.'), { status });
+  let tries = 0, retries = 0;
+  await saveBackup(async () => { tries++; if (tries < 3) throw fail(0); }, () => { retries++; }, [1, 1, 1]);
+  assert.equal(tries, 3);
+  assert.equal(retries, 2);
+  tries = 0;
+  await assert.rejects(saveBackup(async () => { tries++; throw fail(0); }, undefined, [1, 1]), /Cannot reach GitHub/);
+  assert.equal(tries, 3);
+  tries = 0;
+  await assert.rejects(saveBackup(async () => { tries++; throw fail(403); }, undefined, [1, 1]), /Cannot reach/);
+  assert.equal(tries, 1);
+});
