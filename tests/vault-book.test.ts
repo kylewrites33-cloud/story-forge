@@ -259,3 +259,22 @@ test('the Book look: started with its first save, then only the lines it changes
   const edit = { type: 'text' as const, change: look({ heading_align: 'left' }) };
   assert.deepEqual(editRecord(makeNote(LOOK, 'x', text), edit), makeNote(LOOK, 'x', editText(text, edit)));
 });
+
+test('Gull\'s book details: only the lines they change on Book.md, shown as they will be saved', async () => {
+  const PATH = BOOK + '/Book.md';
+  const details = (values: Record<string, string>): TextChange => ({ what: 'details', values, name: 'Ash Bell' });
+  const src = await vault();
+  const before = src.files.get(PATH)!;
+  const res = await pushAction(src, act(PATH, details({ subtitle: 'A Bell Story', publisher: 'Kyle Writes' }), 'd1'));
+  const after = src.files.get(PATH)!;
+  assert.match(after, /^subtitle: A Bell Story$/m);
+  assert.match(after, /^publisher: Kyle Writes$/m);
+  // Every other line stays as it was.
+  const kept = (t: string) => t.split('\n').filter((l) => !/^(subtitle|publisher):/.test(l));
+  assert.deepEqual(kept(after), kept(before));
+  assert.equal(src.commits[0].message, 'book details: Ash Bell\n\nSet in Gull.');
+  const fresh = await indexOf(src);
+  assert.deepEqual(foldSaved(fresh, res.saved, schema, res.removed, res.texts).notes[PATH], fresh.notes[PATH]);
+  const edit = { type: 'text' as const, change: details({ subtitle: 'Another' }) };
+  assert.deepEqual(editRecord(makeNote(PATH, 'x', after), edit), makeNote(PATH, 'x', editText(after, edit)));
+});

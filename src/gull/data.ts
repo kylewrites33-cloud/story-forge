@@ -1,0 +1,274 @@
+// Gull's book (Kyle, 2026-12-17: "build the app as planned"; vault Docs/Sparrow/24 Gull Plan.md): the parts of a book in
+// reading order, read from the same notes Sparrow writes to. Gull keeps no copy of the book. A chapter is the scenes
+// that share a chapter number; a page of front or back matter is a section of the book's (or the series') Book Matter
+// note; the title page and the contents are made from the book. No DOM here: tested with Node.
+import { chapterGroups, chapterHeading } from '../lib/board.ts';
+import { Prose, wordCount } from '../lib/prose.js';
+import { Kindle } from '../lib/kindle.js';
+import type { KindleSection } from '../lib/kindle.js';
+import type { Manuscript } from '../lib/docx.ts';
+import type { BookEntry, NoteRecord, Schema, VaultIndex } from '../lib/types.ts';
+import { matterPath, seriesMatterPath } from '../lib/epub.ts';
+
+const str = (v: unknown) => (typeof v === 'string' ? v : '');
+
+/** One chapter as Gull shows it: its scenes (prose ones only go in the book), its words, and the page it makes. */
+export interface GullChapter {
+  /** The chapter's own ID (CH-007) when its scenes carry one, else its number. Stable while chapters move. */
+  key: string;
+  num: number | null;
+  title: string;
+  heading: string;
+  /** Every scene of the chapter in order, test drives left out. */
+  scenes: string[];
+  /** The scenes whose prose goes in the book, in order (one book part each). */
+  parts: { path: string; prose: string }[];
+  words: number;
+}
+
+/** The book's chapters in reading order, with which scene each part of a chapter came from. Same order and the same
+ * words as Export to Word and the Kindle file (docx.ts `manuscript`). */
+export function gullChapters(schema: Schema, index: VaultIndex, book: BookEntry, bodies: Record<string, string> = {}): GullChapter[] {
+  const notes = book.scenes.map((p) => index.notes[p]).filter(Boolean) as NoteRecord[];
+  return chapterGroups(schema, notes).map((g) => {
+    const scenes = g.scenes.filter((s) => s.data.kind !== 'test');
+    const parts: GullChapter['parts'] = [];
+    let words = 0;
+    scenes.forEach((s) => {
+      const body = bodies[s.path] != null ? bodies[s.path] : s.body;
+      const prose = Prose.cleanProse(body) as string;
+      if (!prose) return;
+      parts.push({ path: s.path, prose });
+      words += wordCount(Prose.proseText(prose));
+    });
+    const id = scenes.map((s) => str(s.data.chapter_id)).find(Boolean);
+    return {
+      key: id || (g.num == null ? 'none' : 'n' + g.num), num: g.num, title: g.title,
+      heading: g.num == null ? 'Unnumbered' : chapterHeading(g), scenes: scenes.map((s) => s.path), parts, words
+    };
+  });
+}
+
+/** The chapters as the Kindle builder takes them. */
+export function asManuscript(chapters: GullChapter[]): Manuscript {
+  const withProse = chapters.filter((c) => c.parts.length);
+  return {
+    chapters: withProse.map((c) => ({ heading: c.heading, parts: c.parts.map((p) => p.prose) })),
+    words: withProse.reduce((n, c) => n + c.words, 0),
+    scenes: withProse.reduce((n, c) => n + c.parts.length, 0)
+  };
+}
+
+/** A page of front or back matter as Gull lists it: where it is written (the book's note or the series'), and whether
+ * it goes in the book (a page with no words is left out). */
+export interface GullMatter {
+  place: 'front' | 'back';
+  title: string;
+  body: string;
+  /** 'book': the book's own Book Matter note; 'series': the series' note, shared by every book in it. */
+  from: 'book' | 'series';
+  /** Its place among the sections of the note it is written in, counting from 0. */
+  at: number;
+  /** An Also by page fills itself from the series' books, so it goes in even with no words of its own. */
+  auto: boolean;
+}
+
+/** Every part of a book, in reading order, as Gull's list on the left shows it. */
+export type GullPart =
+  | { kind: 'title'; id: 'title'; label: string }
+  | { kind: 'matter'; id: string; label: string; page: GullMatter; inBook: boolean }
+  | { kind: 'contents'; id: 'contents'; label: string }
+  | { kind: 'chapter'; id: string; label: string; chapter: GullChapter };
+
+const body = (index: VaultIndex, path: string) => { const n = index.notes[path]; return n ? n.body : ''; };
+const ALSO = /^also by\b/i;
+
+/** The book's pages of matter merged as the Kindle file merges them: the book's own pages, then the series' pages it
+ * does not have; a book page with no words takes the series page of the same name. */
+export function matterOf(index: VaultIndex, book: BookEntry): GullMatter[] {
+  const own: KindleSection[] = Kindle.matterSections(body(index, matterPath(book)));
+  const series: KindleSection[] = Kindle.matterSections(body(index, seriesMatterPath(book)));
+  const merged: KindleSection[] = Kindle.mergeMatter(own, series);
+  return merged.map((p) => {
+    const si = series.indexOf(p);
+    const from: 'book' | 'series' = si >= 0 ? 'series' : 'book';
+    const at = from === 'series' ? si : own.indexOf(p);
+    return { place: p.place as 'front' | 'back', title: p.title, body: p.body, from, at, auto: ALSO.test(p.title) };
+  });
+}
+
+/** The pages of matter that go in the file, made exactly as the Kindle file makes them: an Also by page lists the
+ * series' other books that have a store link, and a page that ends up with no words is left out. */
+export function builtMatter(index: VaultIndex, book: BookEntry): KindleSection[] {
+  const sf = book.seriesFolder;
+  const books = index.books.filter((b) => b.folder.indexOf(sf + '/Books/') === 0)
+    .map((b) => ({ title: b.title, number: b.number, url: str(index.notes[b.path] ? index.notes[b.path].data.amazon_url : '') }));
+  const own = index.notes[book.path];
+  return Kindle.bookMatter(body(index, matterPath(book)), body(index, seriesMatterPath(book)), book.seriesName, books, { title: book.title, url: str(own ? own.data.amazon_url : '') });
+}
+
+/** Every part of the book in reading order. A chapter with no prose yet, or a page of matter that makes no page, is
+ * listed (so Kyle can see it is missing) but left out of the book. */
+export function bookParts(schema: Schema, index: VaultIndex, book: BookEntry, bodies: Record<string, string> = {}): GullPart[] {
+  const matter = matterOf(index, book);
+  const made = builtMatter(index, book);
+  const goesIn = (m: GullMatter) => made.some((x) => x.place === m.place && x.title.toLowerCase() === m.title.toLowerCase());
+  const page = (m: GullMatter, i: number): GullPart => ({ kind: 'matter', id: m.place + ':' + i + ':' + m.title, label: m.title, page: m, inBook: goesIn(m) });
+  const front = matter.filter((m) => m.place === 'front'), back = matter.filter((m) => m.place === 'back');
+  return [
+    { kind: 'title', id: 'title', label: 'Title page' } as GullPart,
+    ...front.map(page),
+    { kind: 'contents', id: 'contents', label: 'Contents' } as GullPart,
+    ...gullChapters(schema, index, book, bodies).map((c): GullPart => ({ kind: 'chapter', id: 'ch:' + c.key, label: c.heading, chapter: c })),
+    ...back.map(page)
+  ];
+}
+
+/** Which page of the built file a part is (title, front2, nav, ch007, back1), or '' when it makes none. The file's page
+ * names come from the builder (epub.ts): pages with no words are left out, so the count skips them. */
+export function pageIdOf(parts: GullPart[], id: string): string {
+  const part = parts.find((p) => p.id === id);
+  if (!part) return '';
+  if (part.kind === 'title') return 'title';
+  if (part.kind === 'contents') return 'nav';
+  if (part.kind === 'chapter') {
+    if (!part.chapter.parts.length) return '';
+    const n = parts.filter((p) => p.kind === 'chapter' && p.chapter.parts.length).indexOf(part) + 1;
+    return 'ch' + String(n).padStart(3, '0');
+  }
+  if (!part.inBook) return '';
+  const same = parts.filter((p) => p.kind === 'matter' && p.page.place === part.page.place && p.inBook);
+  return part.page.place + (same.indexOf(part) + 1);
+}
+
+// ---------------------------------------------------------------------------------------------------- the jump
+// Between the text and the preview (Vellum's jump from the text to its place in the preview and back). The builder
+// makes one block (a paragraph, or a System screen) of every run of lines between blank lines, with scene breaks as
+// their own blocks; the preview's blocks in a chapter page are those, in order, with the breaks left out.
+
+/** A chapter's blocks in the order its page shows them: the scene each came from and where it starts in that scene's
+ * prose, for finding it again in the scene's own words. */
+export function chapterBlocks(chapter: GullChapter): { path: string; text: string }[] {
+  const out: { path: string; text: string }[] = [];
+  chapter.parts.forEach((p) => {
+    p.prose.split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean).forEach((b) => {
+      if (/^(#|\*\s?\*\s?\*)$/.test(b)) return;
+      out.push({ path: p.path, text: b });
+    });
+  });
+  return out;
+}
+
+/** Where a block of the page starts in its scene's words (the note body as Kyle types it), or -1. Its first line is
+ * looked for, then its first words, so a block whose marks differ a little is still found. */
+export function blockOffset(sceneBody: string, block: string): number {
+  const first = block.split('\n')[0].trim();
+  let at = sceneBody.indexOf(first);
+  if (at >= 0) return at;
+  const words = first.replace(/^>\s*/, '').slice(0, 40);
+  at = words ? sceneBody.indexOf(words) : -1;
+  return at;
+}
+
+/** Which block of the page holds the cursor at `offset` in a scene's words, or -1. */
+export function blockAt(blocks: { path: string; text: string }[], path: string, sceneBody: string, offset: number): number {
+  // The line the cursor is on, as the builder cleans it.
+  const start = sceneBody.lastIndexOf('\n', Math.max(0, offset - 1)) + 1;
+  const endAt = sceneBody.indexOf('\n', offset);
+  const line = sceneBody.slice(start, endAt < 0 ? sceneBody.length : endAt).trim();
+  if (!line) return -1;
+  for (let i = 0; i < blocks.length; i++) {
+    if (blocks[i].path !== path) continue;
+    if (blocks[i].text.split('\n').some((l) => l.trim() === line)) return i;
+  }
+  const head = line.slice(0, 40);
+  return blocks.findIndex((b) => b.path === path && b.text.indexOf(head) >= 0);
+}
+
+// ---------------------------------------------------------------------------------------------------- matter edits
+// Gull edits one page of a Book Matter note at a time; the note is saved whole (the `words` change, which merges with
+// what changed elsewhere since the page was opened), so the other pages and the text above the first heading stay.
+
+interface Section { head: string; title: string; place: 'front' | 'back'; text: string }
+
+/** A Book Matter note's body cut at its page headings: what comes before the first, then each page with its heading line. */
+function cut(noteBody: string): { lead: string; pages: Section[] } {
+  const lines = noteBody.replace(/\r\n?/g, '\n').split('\n');
+  const pages: Section[] = [];
+  const lead: string[] = [];
+  let cur: Section | null = null;
+  let inComment = false;
+  lines.forEach((line) => {
+    const h = !inComment ? /^##\s+(front|back)\s*:\s*(.+?)\s*$/i.exec(line) : null;
+    if (/<!--/.test(line) && !/-->/.test(line)) inComment = true;
+    else if (/-->/.test(line)) inComment = false;
+    if (h) { cur = { head: line, title: h[2], place: h[1].toLowerCase() as 'front' | 'back', text: '' }; pages.push(cur); return; }
+    if (cur) cur.text += (cur.text ? '\n' : '') + line;
+    else lead.push(line);
+  });
+  return { lead: lead.join('\n'), pages };
+}
+
+function join(lead: string, pages: Section[]): string {
+  const parts = [lead.replace(/\s+$/, '')].filter(Boolean);
+  pages.forEach((p) => parts.push(p.head + (p.text.trim() ? '\n' + p.text.replace(/^\n+/, '').replace(/\s+$/, '') : '')));
+  return parts.join('\n\n') + '\n';
+}
+
+/** The note's body with page `at` given new words (a page's words, as Kyle typed them). */
+export function withPageWords(noteBody: string, at: number, words: string): string {
+  const c = cut(noteBody);
+  if (!c.pages[at]) return noteBody;
+  c.pages[at].text = words.trim();
+  return join(c.lead, c.pages);
+}
+
+/** The note's body with a new empty page, after the last page of its place (front pages before back ones). */
+export function withNewPage(noteBody: string, place: 'front' | 'back', title: string): string {
+  const c = cut(noteBody);
+  const page: Section = { head: '## ' + (place === 'front' ? 'Front' : 'Back') + ': ' + title.trim(), title: title.trim(), place, text: '' };
+  const last = c.pages.map((p) => p.place).lastIndexOf(place);
+  const at = last >= 0 ? last + 1 : place === 'front' ? 0 : c.pages.length;
+  c.pages.splice(at, 0, page);
+  return join(c.lead, c.pages);
+}
+
+/** The note's body with page `at` renamed. */
+export function withPageTitle(noteBody: string, at: number, title: string): string {
+  const c = cut(noteBody);
+  const p = c.pages[at];
+  if (!p || !title.trim()) return noteBody;
+  p.title = title.trim();
+  p.head = '## ' + (p.place === 'front' ? 'Front' : 'Back') + ': ' + p.title;
+  return join(c.lead, c.pages);
+}
+
+/** The note's body with page `at` moved one place earlier (-1) or later (+1) among the pages of its place. */
+export function withPageMoved(noteBody: string, at: number, by: -1 | 1): string {
+  const c = cut(noteBody);
+  const p = c.pages[at];
+  if (!p) return noteBody;
+  let to = at + by;
+  while (to >= 0 && to < c.pages.length && c.pages[to].place !== p.place) to += by;
+  if (to < 0 || to >= c.pages.length) return noteBody;
+  c.pages.splice(at, 1);
+  c.pages.splice(to, 0, p);
+  return join(c.lead, c.pages);
+}
+
+/** The note's body with page `at` taken out of the book. Its words are kept in the note as a comment Kyle can see in
+ * the vault, never deleted (house rule 9: never delete Kyle's content). */
+export function withPageOut(noteBody: string, at: number): string {
+  const c = cut(noteBody);
+  const p = c.pages[at];
+  if (!p) return noteBody;
+  c.pages.splice(at, 1);
+  const kept = p.text.trim() ? '<!-- Taken out of the book in Gull: "' + p.title + '"\n' + p.text.trim().replace(/-->/g, '-- >') + '\n-->' : '';
+  return join([c.lead.replace(/\s+$/, ''), kept].filter(Boolean).join('\n\n'), c.pages);
+}
+
+/** The words of page `at` as they are written in the note. */
+export function pageWords(noteBody: string, at: number): string {
+  const p = cut(noteBody).pages[at];
+  return p ? p.text.trim() : '';
+}

@@ -211,7 +211,7 @@ export const BOOK_SCREENS: Record<IdOf<'book'>, (app: AppCtx, book: BookEntry, r
   sessions: ({ index }, book) => <SessionsScreen index={index} book={book} />,
   taste: ({ source, index, act }, book) => <TastePage source={source} index={index} book={book} onJob={source.commit ? act.onJob : undefined} />,
   details: ({ source, schema, index, act }, book) => (
-    <BookDetails source={source} schema={schema} index={index} book={book} onFiles={act.onFiles} onMatter={act.onWords} onCover={source.commit ? act.onCover : undefined} onDecide={source.commit ? act.onDecide : undefined} />
+    <BookDetails source={source} schema={schema} index={index} book={book} onFiles={act.onFiles} onCover={source.commit ? act.onCover : undefined} onDecide={source.commit ? act.onDecide : undefined} />
   ),
   characters: codex('characters'),
   places: codex('places'),

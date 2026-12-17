@@ -1,7 +1,7 @@
 // The Kindle file (Kyle, 2026-11-04: "Start on step 1" of the vault's Docs/Sparrow/17 Replacing Vellum.md): the book as
 // an EPUB 3 made on the device, ready to upload to KDP, so Vellum is no longer needed for the ebook. Same reading order
-// and italics as Export to Word (docx.ts). System screens (format C1) are boxed, left-aligned blocks with a bold
-// small-caps title, the look Kyle set in Vellum with Inset. Front and back matter come from the book's `Book Matter.md`
+// and italics as Export to Word (docx.ts). System screens (format C1) are left-aligned blocks with a margin each side and
+// a bold title, the look of Kyle's Vellum file of Book 1 (Vellum's Alignment Block with Inset; Kyle, 2026-12-17). Front and back matter come from the book's `Book Matter.md`
 // note; the cover is the newest full-size picture in the book's Cover/ folder. The vault tool's `sf compile --epub`
 // makes the same file (Epub.build in sf.js); keep the two in step. Since 2026-11-14 (Docs/Sparrow/21 Kindle Plan.md,
 // Build 1) the parts both need are one copy of sf's Kindle section (kindle.js): curly quotes made as the file is made,
@@ -40,7 +40,7 @@ export function inlineHtml(text: string): string {
   }).join('');
 }
 
-/** A System screen as a boxed block: one line per fact, a lone ">" a gap before the next line, an all-bold line its title. */
+/** A System screen as Vellum's inset block: one line per fact, a lone ">" a gap before the next line, an all-bold line its title. */
 export function screenHtml(p: string): string {
   const lines = p.split('\n').map((l) => l.replace(/^\s*> ?/, ''));
   while (lines.length && !lines[0].trim()) lines.shift();
@@ -54,7 +54,7 @@ export function screenHtml(p: string): string {
     out.push('<p' + (cls ? ' class="' + cls + '"' : '') + '>' + inlineHtml(title ? l.trim().slice(2, -2) : l.trim()) + '</p>');
     gap = false;
   });
-  return '<div class="screen' + (out.length > Kindle.LONG_SCREEN ? ' long' : '') + '">' + out.join('') + '</div>';
+  return '<div class="screen">' + out.join('') + '</div>';
 }
 
 /** A run of prose (a scene, or a page of matter) as paragraphs; the first has no indent. */

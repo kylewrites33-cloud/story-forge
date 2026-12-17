@@ -1,0 +1,150 @@
+/* Gull's own stylesheet (2026-12-17): calm paper and sea-blue, light or dark as Sparrow is on this device. iPad first:
+   large type, 44 px buttons, no sideways scroll. Three panes from 1100 px; below that the parts slide in and the text
+   and the preview take turns. */
+:root {
+  --g-bg: #f4f2ec; --g-panel: #ffffff; --g-line: #dcd8cd; --g-text: #23262b; --g-muted: #6b6f76;
+  --g-accent: #2b6f8c; --g-accent-soft: #dcebf1; --g-on-accent: #ffffff; --g-warn: #a4461c; --g-good: #2f7a4a;
+  --g-radius: 10px;
+  color-scheme: light;
+}
+:root.dark {
+  --g-bg: #17191c; --g-panel: #202328; --g-line: #33373e; --g-text: #e6e3dc; --g-muted: #9a9ea6;
+  --g-accent: #6db3cf; --g-accent-soft: #1f3a45; --g-on-accent: #0e1a1f; --g-warn: #f0a37e; --g-good: #8fd3a5;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--g-bg); color: var(--g-text); }
+body { font: 17px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+a { color: var(--g-accent); }
+button, .button {
+  font: inherit; min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--g-line);
+  background: var(--g-panel); color: var(--g-text); cursor: pointer; text-decoration: none;
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+}
+button:disabled { opacity: 0.5; cursor: default; }
+button.primary { background: var(--g-accent); border-color: var(--g-accent); color: var(--g-on-accent); }
+button.link { border: 0; background: none; color: var(--g-accent); padding: 0 6px; }
+button.on { background: var(--g-accent-soft); border-color: var(--g-accent); }
+input, textarea { font: inherit; color: var(--g-text); background: var(--g-panel); border: 1px solid var(--g-line); border-radius: 8px; padding: 10px 12px; width: 100%; }
+input { min-height: 44px; }
+input:disabled { opacity: 0.7; }
+.hint { color: var(--g-muted); font-size: 0.92em; }
+.error { color: var(--g-warn); }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.gull-mark { flex: none; display: block; }
+
+.gull-banner { margin: 0; padding: 10px 16px; background: var(--g-accent-soft); font-size: 0.95em; }
+.gull-banner.error { color: var(--g-warn); }
+.gull-loading { min-height: 80vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--g-muted); }
+
+/* ---- the books */
+.gull-books { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+.gull-books-head { display: flex; gap: 16px; align-items: center; margin-bottom: 24px; }
+.gull-books-head h1 { margin: 0; font-size: 2rem; }
+.gull-books-head p { margin: 2px 0 0; }
+.gull-books h2 { font-size: 1.05rem; color: var(--g-muted); margin: 28px 0 8px; font-weight: 600; }
+.gull-book-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.gull-book-list a { display: flex; flex-direction: column; padding: 14px 16px; background: var(--g-panel); border: 1px solid var(--g-line); border-radius: var(--g-radius); text-decoration: none; color: var(--g-text); }
+.gull-book-list .t { font-size: 1.15rem; font-weight: 600; }
+
+/* ---- a book */
+.gull-book { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+.gull-top {
+  display: flex; align-items: center; gap: 10px; padding: 8px 16px; padding-top: max(8px, env(safe-area-inset-top));
+  border-bottom: 1px solid var(--g-line); background: var(--g-panel); flex: none; min-width: 0;
+}
+.gull-home { display: flex; align-items: center; gap: 8px; text-decoration: none; color: var(--g-text); font-weight: 700; min-height: 44px; }
+.gull-title { margin: 0; font-size: 1.1rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+.gull-state { color: var(--g-muted); font-size: 0.9em; white-space: nowrap; }
+.gull-state.error { color: var(--g-warn); }
+.gull-actions { display: flex; gap: 8px; align-items: center; flex: none; }
+.gull-actions .warn { color: var(--g-warn); }
+.gull-actions .good { color: var(--g-good); }
+.gull-list-button, .gull-view { display: none !important; }
+.gull-note { margin: 0; padding: 8px 16px; background: var(--g-accent-soft); font-size: 0.92em; }
+.gull-seg { display: inline-flex; border: 1px solid var(--g-line); border-radius: 8px; overflow: hidden; }
+.gull-seg button { border: 0; border-radius: 0; min-height: 40px; }
+.gull-seg button + button { border-left: 1px solid var(--g-line); }
+
+.gull-panes { flex: 1; min-height: 0; display: grid; grid-template-columns: 250px minmax(0, 1fr) minmax(360px, 460px); position: relative; }
+.gull-parts, .gull-text, .gull-side { overflow-y: auto; -webkit-overflow-scrolling: touch; min-height: 0; }
+.gull-parts { border-right: 1px solid var(--g-line); padding: 8px 8px 48px; background: var(--g-bg); }
+.gull-parts h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--g-muted); margin: 16px 8px 6px; }
+.gull-parts ul { list-style: none; margin: 0; padding: 0; }
+.gull-part {
+  width: 100%; text-align: left; border: 0; background: none; border-radius: 8px; padding: 8px 10px; min-height: 44px;
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; white-space: normal;
+}
+.gull-part .t { font-weight: 600; }
+.gull-part .sub { font-size: 0.85em; color: var(--g-muted); line-height: 1.3; }
+.gull-part.on { background: var(--g-accent-soft); }
+.gull-part.out .t { color: var(--g-muted); font-weight: 500; }
+.gull-add-link { margin: 4px 4px 0; }
+.gull-add { display: grid; grid-template-columns: 1fr auto; gap: 6px; padding: 6px 4px; }
+.gull-add .link { grid-column: 1 / -1; justify-self: start; }
+
+.gull-text { background: var(--g-panel); }
+.gull-panel { max-width: 46rem; margin: 0 auto; padding: 24px clamp(16px, 4vw, 40px) 30vh; }
+.gull-panel h2 { margin-top: 0; }
+.gull-field { display: grid; gap: 4px; margin: 14px 0; }
+.gull-field > span { font-weight: 600; }
+.gull-words { min-height: 40vh; line-height: 1.6; font-family: Georgia, "Times New Roman", serif; font-size: 1.1rem; }
+.gull-problems { color: var(--g-warn); padding-left: 1.2em; }
+.gull-good { color: var(--g-good); padding-left: 1.2em; }
+.gull-chapter-head { text-align: center; margin-bottom: 18px; }
+.gull-chapter-head .num { text-transform: uppercase; letter-spacing: 0.12em; font-size: 0.85rem; color: var(--g-muted); margin: 0; }
+.gull-chapter-head h2 { font-family: Georgia, "Times New Roman", serif; font-weight: normal; font-size: 1.6rem; margin: 4px 0; }
+.gull-break { text-align: center; color: var(--g-muted); margin: 1em 0; }
+.gull-look-row { display: grid; grid-template-columns: 11rem 1fr; gap: 10px; align-items: start; padding: 10px 0; border-top: 1px solid var(--g-line); }
+.gull-look-label { font-weight: 600; padding-top: 10px; }
+.gull-look-row .hint { margin: 10px 0 0; }
+.gull-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* The writing box (Sparrow's, src/write): the scene's Markdown with its marks hidden. */
+.gull .writer-text { display: block; min-height: 3em; padding: 4px 0 12px; outline: none; color: var(--g-text);
+  font: 1.15rem/1.7 Georgia, "Times New Roman", serif; overflow-wrap: anywhere; }
+.gull .writer-text.styled { white-space: pre-wrap; }
+.gull .cm-editor { outline: none; }
+.gull .cm-editor.cm-focused { outline: none; }
+.gull .cm-content { padding: 0; caret-color: var(--g-accent); }
+.gull .md-i { font-style: italic; }
+.gull .md-b { font-weight: 700; }
+.gull .md-bi { font-style: italic; font-weight: 700; }
+.gull .md-quote { -webkit-box-decoration-break: clone; box-decoration-break: clone; padding-left: 1.4em; }
+.gull .md-qm, .gull .md-callout { color: var(--g-muted); }
+.gull .md-hl { background: #fff1a8; color: inherit; border-radius: 3px; }
+.gull .md-ask { background: var(--g-accent-soft); color: var(--g-accent); border-radius: 4px; }
+.gull [class*="lit-"], .gull .lit-show { background: rgba(242, 182, 50, 0.3); border-radius: 2px; }
+
+/* The preview */
+.gull-side { border-left: 1px solid var(--g-line); padding: 12px 12px 24px; background: var(--g-bg); display: flex; flex-direction: column; gap: 10px; }
+.gull-preview { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
+.gull-preview-controls { display: flex; flex-wrap: wrap; gap: 6px; }
+.gull-preview-controls button { padding: 0 10px; }
+.gull-device { flex: 1; min-height: 420px; display: flex; justify-content: center; }
+.gull-frame { height: 100%; min-height: 420px; max-width: 100%; border: 1px solid var(--g-line); border-radius: 14px; background: #fff; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12); }
+.gull-device[data-paper="sepia"] .gull-frame { background: #f8ecd4; }
+.gull-device[data-paper="dark"] .gull-frame { background: #0b0b0b; }
+.gull-preview > .hint { margin: 0; font-size: 0.82em; }
+
+.gull-scrim { display: none; }
+@media (max-width: 1099px) {
+  .gull-panes { grid-template-columns: minmax(0, 1fr); }
+  .gull-list-button, .gull-view { display: inline-flex !important; }
+  .gull-home span { display: none; }
+  .gull-parts { position: absolute; z-index: 3; top: 0; bottom: 0; left: 0; width: min(300px, 86vw); transform: translateX(-110%); visibility: hidden; transition: transform 0.2s ease, visibility 0s linear 0.2s; }
+  .list-open .gull-parts { transform: none; visibility: visible; transition: transform 0.2s ease; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25); }
+  .list-open .gull-scrim { display: block; position: absolute; inset: 0; z-index: 2; background: rgba(0, 0, 0, 0.25); }
+  .view-text .gull-side { display: none; }
+  .view-preview .gull-text { display: none; }
+  .gull-side { border-left: 0; }
+}
+@media (max-width: 700px) {
+  .gull-top { flex-wrap: wrap; }
+  .gull-title { order: 5; flex-basis: 100%; }
+  .gull-state { display: none; }
+  .gull-look-row { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { .gull-parts { transition: none; } }
+.gull-key { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.gull-key input { flex: 1; min-width: 200px; width: auto; }

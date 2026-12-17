@@ -117,5 +117,9 @@ export const PREF = {
   pocketNotes: 'sparrow-pocket.notes.', // the phone note it adds to for each book, and where each sent choice went, per vault
   pocketMode: 'sparrow-pocket.mode', // Write or Edit, the switch at the top of a chapter (2026-11-21)
   pocketFolds: 'sparrow-pocket.folds', // which parts of an open beat are folded up: summary, plan, writing (2026-11-22)
-  phoneReport: 'sparrow.phone-report.' // the app's: what it did with the phone's choices, shown until Kyle presses OK, per vault
+  phoneReport: 'sparrow.phone-report.', // the app's: what it did with the phone's choices, shown until Kyle presses OK, per vault
+  // ---- Gull (the book app beside Sparrow, src/gull/; 2026-12-17). It saves through the app's own outbox and drafts.
+  gullPreview: 'gull.preview', // the preview's screen, paper and type size on this device
+  gullMine: 'gull.mine.', // the waiting saves Gull made itself, which it sends when the connection is back, per vault
+  gullPart: 'gull.part.' // the part of each book last open in Gull, per vault
 } as const;

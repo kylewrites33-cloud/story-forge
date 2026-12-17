@@ -1,0 +1,121 @@
+// Gull (2026-12-17) in a real WebKit (the iPad's engine), against a pretend GitHub that starts from demo-vault/: a book
+// opens with its parts, its text and the Kindle file's own page side by side (Parts and Text|Preview on a narrow
+// screen); a System screen in the preview has Vellum's look (side margins, no box); pressing a paragraph in the preview
+// finds it in the text; typing shows in the preview and saves to the same scene Sparrow writes; a page of back matter
+// saves to the book's Book Matter note. iPad landscape and portrait, and a desktop.
+import http from 'node:http';
+import { spawn } from 'node:child_process';
+import { DEMO, makeFake } from './fake.mjs';
+const APP = process.env.APP || 'http://localhost:4173/';
+const BOOK = 'Series/Ember Road/Books/1 Ash Bell';
+const SCENE = BOOK + '/Scenes/S-001 The Crack.md';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const SCREEN = '\n\n> **Quest Offered: Ring the Bell**\n> Reward: 10 XP\n>\n> *Decline at your own risk.*\n';
+const patch = (m) => m.set(SCENE, m.get(SCENE).replace(/\n*$/, '') + SCREEN);
+
+let fake = makeFake(DEMO, patch);
+const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+const server = http.createServer((req, res) => {
+  if (req.method === 'OPTIONS') { res.writeHead(204, cors); res.end(); return; }
+  let body = '';
+  req.on('data', (c) => { body += c; });
+  req.on('end', () => { const r = fake.handle(req.method, 'http://x' + req.url, body); res.writeHead(r.status, { ...r.headers, ...cors }); res.end(r.body); });
+}).listen(4488);
+
+const xvfb = spawn('Xvfb', [':99', '-screen', '0', '1700x1300x24'], { stdio: 'ignore' });
+await sleep(800);
+const driver = spawn('WebKitWebDriver', ['--port=4477'], { env: { ...process.env, DISPLAY: ':99' }, stdio: 'ignore' });
+await sleep(1200);
+const wd = async (method, p, body) => {
+  const r = await fetch('http://127.0.0.1:4477' + p, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json();
+  if (j.value && j.value.error) throw new Error(j.value.error + ': ' + j.value.message);
+  return j.value;
+};
+let sid = '', fail = 0;
+const ok = (c, what, more = '') => { if (!c) fail++; console.log((c ? 'ok   ' : 'FAIL ') + what + (more ? ' ' + more : '')); };
+const done = async (code) => { try { if (sid) await wd('DELETE', '/session/' + sid); } catch {} driver.kill(); xvfb.kill(); server.close(); process.exit(code); };
+try {
+  const s = await wd('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'MiniBrowser', 'webkitgtk:browserOptions': { binary: '/usr/lib/x86_64-linux-gnu/webkit2gtk-4.1/MiniBrowser', args: ['--automation'] } } } });
+  sid = s.sessionId;
+  const js = (script, ...args) => wd('POST', '/session/' + sid + '/execute/sync', { script, args });
+  const until = async (script, what, ms = 20000) => { const end = Date.now() + ms; for (;;) { const v = await js(script); if (v) return v; if (Date.now() > end) throw new Error('timed out: ' + what); await sleep(150); } };
+  const wait = async (fn, what, ms = 15000) => { const end = Date.now() + ms; for (;;) { if (fn()) return true; if (Date.now() > end) return false; await sleep(150); } };
+  const click = (label) => js("const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === arguments[0] && x.offsetParent); if (!b) throw new Error('no ' + arguments[0]); b.click(); return true;", label);
+  const reroute = "const real = window.fetch.bind(window); window.fetch = (u, i) => real(String(u).replace('https://api.github.com', 'http://localhost:4488'), i); return true;";
+  const pv = (script) => js("const d = document.querySelector('.gull-side iframe').contentDocument; " + script);
+  const bodyOf = (t) => t.slice(t.indexOf('\n---\n', 4) + 5);
+
+  for (const [w, h] of [[1180, 820], [820, 1180], [1440, 900]]) {
+    const at = w + 'x' + h;
+    console.log('== ' + at);
+    const wide = w >= 1100;
+    fake = makeFake(DEMO, patch);
+    await wd('POST', '/session/' + sid + '/window/rect', { width: w, height: h });
+    // The key goes in once, in Sparrow, as Kyle did; Gull is the same site, so it has it too.
+    await wd('POST', '/session/' + sid + '/url', { url: APP + '#/settings' });
+    await js('localStorage.clear(); return true');
+    await wd('POST', '/session/' + sid + '/refresh', {});
+    await until("return !!document.querySelector('form.settings input')", 'settings form');
+    if (w === 1180) console.log('engine:', await js('return navigator.userAgent'));
+    await js(reroute);
+    await js("const i = document.querySelector('form.settings input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'test-token'); i.dispatchEvent(new Event('input', { bubbles: true })); return true;");
+    await js("[...document.querySelectorAll('form.settings button')].find((b) => b.textContent.trim() === 'Save').click(); return true;");
+    await sleep(800);
+    // Gull opens on the book from its address; its first read fails (the pretend GitHub is put in after load), then
+    // coming back online reads it.
+    await wd('POST', '/session/' + sid + '/url', { url: APP + 'gull/#/book/' + encodeURIComponent(BOOK) + '/' + encodeURIComponent('ch:CH-001') });
+    await js(reroute);
+    await js("window.__errs = []; window.addEventListener('error', (e) => window.__errs.push(e.message)); window.addEventListener('unhandledrejection', (e) => window.__errs.push(String(e.reason))); window.dispatchEvent(new Event('online')); return true;");
+    await until("return document.querySelectorAll('.gull-scene .cm-content').length > 0", 'the chapter text', 30000);
+    ok(!(await js("return !!document.querySelector('.gull-key')")), at + ': Gull has Sparrow\'s key without asking');
+    await until("const f = document.querySelector('.gull-side iframe'); return !!(f && f.contentDocument && f.contentDocument.querySelector('section'))", 'the preview page');
+    const g = await js("const r = (s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { l: Math.round(b.left), w: Math.round(b.width), vis: getComputedStyle(e).visibility, disp: getComputedStyle(e).display }; }; return { parts: r('.gull-parts'), text: r('.gull-text'), side: r('.gull-side'), sw: document.documentElement.scrollWidth, vw: innerWidth };");
+    ok(g.sw <= g.vw, at + ': no sideways scroll', JSON.stringify([g.sw, g.vw]));
+    if (wide) ok(g.parts.vis === 'visible' && g.parts.l < g.text.l && g.text.l < g.side.l && g.side.w >= 340, at + ': parts, text and preview side by side', JSON.stringify(g));
+    else ok(g.parts.vis === 'hidden', at + ': the parts list waits behind its button, out of sight', JSON.stringify(g.parts));
+
+    // The System screen in the preview: Vellum's inset block, no box, bold title in plain letters.
+    const sc = await pv("const s = d.querySelector('div.screen'); if (!s) return null; const c = getComputedStyle(s), t = getComputedStyle(s.querySelector('p.t')), b = parseFloat(getComputedStyle(d.body).fontSize); return { ml: parseFloat(c.marginLeft) / parseFloat(c.fontSize), mt: parseFloat(c.marginTop) / parseFloat(c.fontSize), border: c.borderTopWidth + ' ' + c.borderTopStyle, pad: c.paddingLeft, weight: t.fontWeight, caps: t.fontVariantCaps || t.fontVariant, lines: s.querySelectorAll('p').length };");
+    ok(sc && Math.abs(sc.ml - 1.5) < 0.05 && Math.abs(sc.mt - 1.4) < 0.05, at + ': the screen sits in by 1.5em, 1.4em above', JSON.stringify(sc));
+    ok(sc && /^0px|none/.test(sc.border) && sc.pad === '0px', at + ': the screen has no box');
+    ok(sc && Number(sc.weight) >= 600 && !/small-caps/.test(sc.caps), at + ': its title is bold, no small caps');
+
+    // Pressing a paragraph in the preview finds it in the text.
+    if (!wide) { await click('Preview'); await sleep(300); }
+    const pressed = await pv("const all = d.querySelectorAll('section > p:not(.break), section > div.screen'); const p = all[2]; p.click(); return { n: all.length, text: p.textContent.slice(0, 30) };");
+    console.log('     pressed', JSON.stringify(pressed));
+    await sleep(500);
+    if (!wide) { await click('Text'); await sleep(300); }
+    const lit = await pv("const h = d.querySelector('.gull-here'); return h ? h.textContent.slice(0, 40) : ''");
+    const sel = await js("const l = [...document.querySelectorAll('.gull-scene .lit-shown')]; if (!l.length) return ''; const r = l[0].getBoundingClientRect(), t = document.querySelector('.gull-text').getBoundingClientRect(); return { text: l.map((x) => x.textContent).join('').slice(0, 60), seen: r.top >= t.top && r.bottom <= t.bottom };");
+    ok(lit && sel && sel.seen && sel.text.replace(/[“”"’']/g, '').slice(0, 15) === lit.replace(/[“”"’']/g, '').slice(0, 15), at + ': pressing a paragraph in the preview lights it in the text, in view', JSON.stringify([lit, sel]));
+
+    // Typing shows in the preview and saves to the scene.
+    const word = 'Zebrawords' + w;
+    await js("const ed = document.querySelector('.gull-scene .cm-content'); const l = [...ed.querySelectorAll('.cm-line')].filter((x) => x.innerText.trim() && !x.innerText.startsWith('>'))[0]; const r = document.createRange(); r.selectNodeContents(l); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); ed.focus(); return true;");
+    await sleep(150);
+    await js("document.execCommand('insertText', false, arguments[0]); return true;", ' ' + word);
+    await until("const d = document.querySelector('.gull-side iframe').contentDocument; return d.body.textContent.includes(" + JSON.stringify(word) + ")", 'typing in the preview', 5000).then(() => ok(true, at + ': typing shows in the preview')).catch(() => ok(false, at + ': typing shows in the preview'));
+    const saved = await wait(() => (fake.headTree().get(SCENE) || '').includes(word), 'the save', 15000);
+    ok(saved, at + ': the words save to the same scene Sparrow writes');
+    const t = fake.headTree().get(SCENE) || '';
+    ok(bodyOf(t).includes('> **Quest Offered: Ring the Bell**'), at + ': the System screen is still in the scene as written');
+
+    // A page of back matter saves to the book's Book Matter note.
+    if (!wide) { await click('Parts'); await sleep(400); }
+    await js("const b = [...document.querySelectorAll('.gull-part')].find((x) => x.textContent.includes('About the Author')); b.click(); return true;");
+    await until("return !!document.querySelector('textarea.gull-words')", 'the page of matter');
+    await js("const a = document.querySelector('textarea.gull-words'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(a, a.value + '\\n\\nGull wrote this ' + arguments[0] + '.'); a.dispatchEvent(new Event('input', { bubbles: true })); return true;", w);
+    const m = await wait(() => (fake.headTree().get(BOOK + '/Book Matter.md') || '').includes('Gull wrote this ' + w), 'matter save', 15000);
+    ok(m, at + ': a back page saves to the book\'s Book Matter note');
+    const mt = fake.headTree().get(BOOK + '/Book Matter.md') || '';
+    ok(mt.includes('## Front: Copyright') && mt.includes('## Front: Dedication'), at + ': the other pages are untouched');
+    await until("const d = document.querySelector('.gull-side iframe').contentDocument; return d.body.textContent.includes('Gull wrote this " + w + "')", 'matter in preview', 5000).then(() => ok(true, at + ': the page shows in the preview')).catch(() => ok(false, at + ': the page shows in the preview'));
+    const errs = await js('return window.__errs');
+    ok(!errs.length, at + ': no errors on the page', JSON.stringify(errs));
+    if (process.env.SHOTS) { const png = await wd('GET', '/session/' + sid + '/screenshot'); (await import('node:fs')).writeFileSync('gull-wk-' + w + '.png', Buffer.from(png, 'base64')); }
+  }
+  console.log(fail ? 'FAILED ' + fail : 'all good');
+  await done(fail ? 1 : 0);
+} catch (e) { console.log('ERROR ' + e.message); await done(1); }

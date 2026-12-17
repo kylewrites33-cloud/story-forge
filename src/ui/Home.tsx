@@ -1,6 +1,6 @@
 // The home page, like Novelcrafter's "Your Novels": Books or Series at the top, the scenes Kyle wrote in last,
 // then every book as a cover card (or a list), with search and sort. A series page shows its books and its notes.
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { bookStatus, continueBooks, type BookStatus, type PlanningStage } from '../lib/bookstatus.ts';
 import { bookSigns, currentStage, flowStages, stageProgress, taskStatuses, flowResults } from '../lib/flow.ts';
 import { jobNotes } from '../lib/jobs.ts';
@@ -13,11 +13,7 @@ import {
   bookWords, coverPattern, lastWorked, loadRecent, readingLine, loadRates, sortBooks, type BookSort
 } from '../lib/home.ts';
 import type { BookEntry, DeviceFile, Schema, SeriesEntry, VaultIndex, VaultSource } from '../lib/types.ts';
-import type { TextChange } from '../vault/text.ts';
 import { backupFile, buildDocx, exportName, manuscript } from '../lib/docx.ts';
-import { bookLook, epubFiles, kindleFile, lookPath, matterPath, seriesMatterPath, splitNote, starterMatter, starterSeriesMatter, type BookLook, type KindleMade } from '../lib/epub.ts';
-import { Kindle } from '../lib/kindle.js';
-import { previewDoc, SCREEN_NAME, SCREEN_WIDTH, type Paper, type Screen, type TypeSize } from '../lib/lookinside.ts';
 import { activeBook } from '../lib/vault-index.ts';
 import { href } from '../app/route.ts';
 import { Icon } from './Icon.tsx';
@@ -118,12 +114,10 @@ export function Cover({ source, book, small }: { source: VaultSource; book: Book
 
 /** Book details, like Novelcrafter's novel settings (the cog by the novel's name): the cover, added or changed from the
  * device, with the book's name, series and stage. */
-export function BookDetails({ source, book, onCover, schema, index, onDecide, onFiles, onMatter }: {
+export function BookDetails({ source, book, onCover, schema, index, onDecide, onFiles }: {
   source: VaultSource; book: BookEntry; onCover?: (book: BookEntry, file: File) => Promise<string | null>; schema: Schema; index: VaultIndex;
   /** Saves a file from the device through the one saving system (the Word backup). */
   onFiles: (files: DeviceFile[]) => Promise<void>;
-  /** Saves the front and back matter through the one saving system: it shows at once and waits with everything else. */
-  onMatter: OnMatter;
   /** Changes the book's stage (the stage pills moved here from Home and the Chapter Grid, design review 2026-10-22). */
   onDecide?: (path: string, decision: Decision, reason: string, fields?: Record<string, string>) => void;
 }) {
@@ -165,7 +159,7 @@ export function BookDetails({ source, book, onCover, schema, index, onDecide, on
           <dt>Stage</dt><dd>{book.stage}</dd>
         </dl>
       </div>
-      <ExportWord source={source} schema={schema} index={index} book={book} onFiles={onFiles} onMatter={onMatter} />
+      <ExportWord source={source} schema={schema} index={index} book={book} onFiles={onFiles} />
     </section>
   );
 }
@@ -191,12 +185,10 @@ export function downloadFile(bytes: Uint8Array<ArrayBuffer>, name: string, type:
 /** Export to Word (Kyle, 2026-10-18): the whole book as a .docx named series_book_date, made on this device and
  * downloaded; italics and bold come through. Shown on Book details and, as a card, on Publish's first page, the Market
  * board (Kyle, 2026-10-23: he could not find it behind the page menu). */
-export function ExportWord({ source, schema, index, book, card, onFiles, onMatter }: {
+export function ExportWord({ source, schema, index, book, card, onFiles }: {
   source: VaultSource; schema: Schema; index: VaultIndex; book: BookEntry; card?: boolean;
   /** The one saving system's way to save a file from the device (the backup copy). */
   onFiles: (files: DeviceFile[]) => Promise<void>;
-  /** The one saving system's way to save the front and back matter. */
-  onMatter: OnMatter;
 }) {
   const [said, setSaid] = useState<{ error: boolean; text: string } | null>(null);
   const [backup, setBackup] = useState<{ error: boolean; text: string } | null>(null);
@@ -228,205 +220,21 @@ export function ExportWord({ source, schema, index, book, card, onFiles, onMatte
       <button type="button" onClick={run}><Icon name="download" size={18} />Export to Word</button>
       {said && <p class={said.error ? 'error' : 'hint'} role="status">{said.text}</p>}
       {backup && <p class={backup.error ? 'error' : 'hint'} role="status">{backup.text}</p>}
-      <KindleFile source={source} schema={schema} index={index} book={book} onMatter={onMatter} />
+      <OpenInGull book={book} />
     </div>
   );
 }
 
-/** The Kindle file (Kyle, 2026-11-04, replacing Vellum for the ebook): an EPUB ready for KDP, made on this device and
- * downloaded, with System screens boxed, the book's and the series' front and back pages and the cover. Since 2026-11-14
- * (Docs/Sparrow/21 Kindle Plan.md, Build 1) the file is checked before it downloads (anything that would embarrass the
- * book, in plain sentences; green means upload) and Look inside shows its own pages at Kindle, phone and iPad widths. */
-type OnMatter = (path: string, change: Extract<TextChange, { what: 'words' | 'look' }>) => void;
-
-function KindleFile({ source, schema, index, book, onMatter }: { source: VaultSource; schema: Schema; index: VaultIndex; book: BookEntry; onMatter: OnMatter }) {
-  const [said, setSaid] = useState<{ error: boolean; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [made, setMade] = useState<KindleMade | null>(null);
-  const [look, setLook] = useState(false);
-  const make = async (): Promise<KindleMade | null> => {
-    setBusy(true);
-    setSaid({ error: false, text: 'Making the Kindle file…' });
-    try {
-      const k = await kindleFile(source, schema, index, book);
-      setMade(k);
-      setSaid(null);
-      setBusy(false);
-      return k;
-    } catch (e) {
-      setSaid({ error: true, text: 'The Kindle file could not be made: ' + (e instanceof Error ? e.message : String(e)) });
-      setBusy(false);
-      return null;
-    }
-  };
-  const download = (k: KindleMade) => {
-    downloadFile(k.bytes as Uint8Array<ArrayBuffer>, k.name, 'application/epub+zip');
-    setSaid({ error: false, text: 'Made ' + k.name + ': ' + k.chapters + (k.chapters === 1 ? ' chapter, ' : ' chapters, ') + num(k.words) + ' words. Look for it in your downloads.' });
-  };
-  const run = async () => {
-    setLook(false);
-    const k = await make();
-    if (k && !k.check.problems.length) download(k);
-  };
-  const lookInside = async () => {
-    if (look) { setLook(false); return; }
-    const k = await make();
-    if (k) setLook(true);
-  };
+/** Gull (Kyle, 2026-12-17: "build the app as planned"; vault Docs/Sparrow/24 Gull Plan.md): the book app beside Sparrow.
+ * The Kindle file, Look inside, the book's look and its front and back pages moved there; Sparrow keeps one button. Gull
+ * opens the same chapters, so nothing is sent: a line changed in either app is changed in both. Same tab, so a
+ * home-screen Sparrow opens Gull with the same key. */
+function OpenInGull({ book }: { book: BookEntry }) {
   return (
-    <>
-      <h2>Kindle file</h2>
-      <p class="hint">The ebook to upload to KDP: curly quotes, System screens in boxes, the title page, the front and back pages, and the cover. It is checked first, and downloads straight away when all is well.</p>
-      <p class="buttons">
-        <button type="button" onClick={run} disabled={busy}><Icon name="download" size={18} />Make the Kindle file</button>
-        <button type="button" onClick={lookInside} disabled={busy} aria-pressed={look}>{look ? 'Close Look inside' : 'Look inside'}</button>
-      </p>
-      {said && <p class={said.error ? 'error' : 'hint'} role="status">{said.text}</p>}
-      {made && !look && <ReadyCheck made={made} onDownload={() => download(made)} />}
-      {made && look && <LookInside made={made} />}
-      <BookLookPicker index={index} book={book} made={made} make={make} onMatter={onMatter} />
-      <MatterEditor index={index} path={matterPath(book)} name={book.title} label="Front and back matter" author={bookAuthor(index, book)} onMatter={onMatter}
-        hint={'Each page starts with a heading: "## Front: Copyright" comes before chapter 1, "## Back: Next in the series" after the last chapter, in the order written here. A page with nothing under its heading is left out. Links: [the next book](https://...).'} />
-      <MatterEditor index={index} path={seriesMatterPath(book)} name={book.seriesName} label={'Pages for every ' + book.seriesName + ' book'} author={bookAuthor(index, book)} onMatter={onMatter} series
-        hint={'Written once for the whole series: "## Back: About the Author" and "## Back: Also by ' + (bookAuthor(index, book) || 'the author') + '". A book\'s own page of the same name wins. Also by lists the series\' other books that have a store link on Book details, then what you write here (your other series); it leaves out the book it is in.'} />
-    </>
-  );
-}
-
-const bookAuthor = (index: VaultIndex, book: BookEntry) => { const data = index.notes[book.path] ? index.notes[book.path].data : {}; return typeof data.author === 'string' ? data.author : ''; };
-
-/** The ready check (2026-11-14): green means upload; otherwise each thing to fix, in plain words, and Download anyway. */
-function ReadyCheck({ made, onDownload }: { made: KindleMade; onDownload: () => void }) {
-  const { problems, good } = made.check;
-  return (
-    <div class={'ready-check' + (problems.length ? '' : ' ready')} role="status">
-      <h3>{problems.length ? 'Before you upload: ' + problems.length + (problems.length === 1 ? ' thing to fix' : ' things to fix') : 'Ready to upload'}</h3>
-      {problems.length > 0 && <ul class="ready-problems">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
-      {good.length > 0 && <ul class="ready-good">{good.map((p) => <li key={p}>{p}</li>)}</ul>}
-      {problems.length > 0 && <p class="buttons"><button type="button" class="link" onClick={onDownload}>Download anyway</button></p>}
-    </div>
-  );
-}
-
-/** Look inside (2026-11-14): the file's own pages in a frame, at a Kindle's, a phone's or an iPad's width, on light,
- * sepia or dark paper, in small or large type. Close to a Kindle, not exact. */
-function LookInside({ made }: { made: { files: KindleMade['files']; pages: KindleMade['pages'] } }) {
-  const [screen, setScreen] = useState<Screen>('kindle');
-  const [paper, setPaper] = useState<Paper>('light');
-  const [size, setSize] = useState<TypeSize>('small');
-  const doc = useMemo(() => previewDoc(made, paper, size), [made, paper, size]);
-  const pick = <T extends string>(label: string, now: T, set: (v: T) => void, all: [T, string][]) => (
-    <div class="segmented" role="group" aria-label={label}>
-      {all.map(([v, name]) => <button key={v} type="button" aria-pressed={now === v} class={now === v ? 'on' : ''} onClick={() => set(v)}>{name}</button>)}
-    </div>
-  );
-  return (
-    <div class="look-inside">
-      <div class="look-controls">
-        {pick('Screen', screen, setScreen, (Object.keys(SCREEN_NAME) as Screen[]).map((k) => [k, SCREEN_NAME[k]]))}
-        {pick('Paper', paper, setPaper, [['light', 'Light'], ['sepia', 'Sepia'], ['dark', 'Dark']])}
-        {pick('Type', size, setSize, [['small', 'Small type'], ['large', 'Large type']])}
-      </div>
-      <iframe class="look-frame" title="Look inside the Kindle file" sandbox="" srcdoc={doc} style={{ width: SCREEN_WIDTH[screen] + 'px' }} />
-      <p class="hint">Close to a Kindle, not exact: a Kindle picks its own font and margins. For the real thing, send the file to your Kindle app.</p>
-    </div>
-  );
-}
-
-const LOOK_NAMES: [keyof BookLook, string][] = [['chapter_number', 'Chapter number'], ['heading_align', 'Heading'], ['heading_style', 'Heading style'],
-  ['first_paragraph', 'A chapter\'s first paragraph'], ['after_break', 'After a scene break'], ['scene_break', 'Scene break']];
-
-/** Book look (Kyle's Kindle plan, Build 2, 2026-11-14): the series' chapter headings, first paragraphs and scene breaks,
- * picked once for every book in it, shown in Look inside as each choice is made, and saved in the series' Book Look note. */
-function BookLookPicker({ index, book, made, make, onMatter }: { index: VaultIndex; book: BookEntry; made: KindleMade | null; make: () => Promise<KindleMade | null>; onMatter: OnMatter }) {
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState<BookLook>(() => bookLook(index, book));
-  const [said, setSaid] = useState('');
-  const sample = useMemo(() => {
-    if (!made) return null;
-    // The title page and the first two chapters are enough to judge a look, and quick to make on every choice.
-    const m = made.input.manuscript;
-    return epubFiles({ ...made.input, matter: [], look: draft, manuscript: { ...m, chapters: m.chapters.slice(0, 2) } });
-  }, [made, draft]);
-  const show = async () => {
-    if (open) { setOpen(false); return; }
-    setDraft(bookLook(index, book));
-    setSaid('');
-    setOpen(true);
-    if (!made) await make();
-  };
-  const save = () => {
-    const day = new Date();
-    const start = '---\ntype: book-look\ntitle: "Book look"\nsource: Sparrow app\ncreated: ' + day.getFullYear() + '-' + String(day.getMonth() + 1).padStart(2, '0') + '-' + String(day.getDate()).padStart(2, '0') + '\n---\n';
-    onMatter(lookPath(book), { what: 'look', values: { ...draft }, start, name: book.seriesName });
-    setSaid(navigator.onLine ? 'Saved. Every ' + book.seriesName + ' Kindle file now has this look.' : 'Kept on this device. It saves when you are connected.');
-  };
-  if (!open) return <button type="button" class="link" onClick={show}>{'Book look for ' + book.seriesName}</button>;
-  return (
-    <div class="book-look">
-      <h3>{'Book look for ' + book.seriesName}</h3>
-      <p class="hint">Set once for every book in the series. The pages below show this book's first two chapters in the look you pick.</p>
-      {LOOK_NAMES.map(([k, label]) => (
-        <div class="look-row" key={k}>
-          <span class="look-label">{label}</span>
-          <div class="choice-row" role="group" aria-label={label}>
-            {Kindle.LOOK_OPTIONS[k].map(([v, name]) => (
-              <button key={v} type="button" aria-pressed={draft[k] === v} class={draft[k] === v ? 'on' : ''} onClick={() => setDraft({ ...draft, [k]: v })}>{name}</button>
-            ))}
-          </div>
-        </div>
-      ))}
-      {sample ? <LookInside made={sample} /> : <p class="hint">Making the pages…</p>}
-      <p class="buttons">
-        <button type="button" class="primary" onClick={save}>Save the look</button>
-        <button type="button" class="link" onClick={() => setOpen(false)}>Close</button>
-      </p>
-      {said && <p class="hint" role="status">{said}</p>}
-    </div>
-  );
-}
-
-/** Front and back matter (Kyle, 2026-11-04): a Book Matter note (the book's, or since 2026-11-14 the series'), edited
- * here as plain words. Opens with the words as the app shows them and saves through the one saving system. */
-function MatterEditor({ index, path, name, label, hint, author, onMatter, series }: { index: VaultIndex; path: string; name: string; label: string; hint: string; author: string; onMatter: OnMatter; series?: boolean }) {
-  const [open, setOpen] = useState(false);
-  const [text, setText] = useState('');
-  // The words as Kyle opened them (or last saved them here): what changed elsewhere since is merged in when they save.
-  const opened = useRef('');
-  const [said, setSaid] = useState<{ error: boolean; text: string } | null>(null);
-  const starter = () => (series ? starterSeriesMatter(author) : starterMatter(author));
-  const show = () => {
-    setSaid(null);
-    // The note as the app shows it, with words that are still waiting to save.
-    const n = index.notes[path];
-    const words = n ? n.body.replace(/^\n+/, '') : splitNote(starter()).body;
-    opened.current = n ? words : '';
-    setText(words);
-    setOpen(true);
-  };
-  const save = () => {
-    onMatter(path, { what: 'words', of: 'matter', was: opened.current, body: text, start: splitNote(starter()).head, name });
-    opened.current = text;
-    setSaid({ error: false, text: navigator.onLine ? 'Saved. The next Kindle file has these pages.' : 'Kept on this device. It saves when you are connected, and the next Kindle file has these pages.' });
-  };
-  if (!open) {
-    return (
-      <>
-        <button type="button" class="link" onClick={show}>{label}</button>
-        {said && <p class={said.error ? 'error' : 'hint'} role="status">{said.text}</p>}
-      </>
-    );
-  }
-  return (
-    <div class="matter-editor">
-      <h3>{label}</h3>
-      <p class="hint">{hint}</p>
-      <textarea value={text} onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} rows={16} spellcheck aria-label={label} />
-      <p class="buttons">
-        <button type="button" class="primary" onClick={save}>Save</button>
-        <button type="button" class="link" onClick={() => setOpen(false)}>Close</button>
-      </p>
-      {said && <p class={said.error ? 'error' : 'hint'} role="status">{said.text}</p>}
+    <div class="gull-card">
+      <h2>Kindle file and the book's look</h2>
+      <p class="hint">Gull makes the book: its front and back pages, its look, the Kindle file, with each page shown as a Kindle shows it. It opens these same chapters, so a change in either app is in both.</p>
+      <p class="buttons"><a class="button primary" href={'./gull/#/book/' + encodeURIComponent(book.folder)}>Open in Gull</a></p>
     </div>
   );
 }

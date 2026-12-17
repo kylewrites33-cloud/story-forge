@@ -36,41 +36,8 @@ add a dated line here when you add or change one.
   `series_book_YYYY-MM-DD.docx`, made on the device and downloaded (`src/lib/docx.ts`, the layout of sf's Docx.build;
   italics and bold read with styled.ts, so they come back unchanged through `sf import`). Each export also saves a copy in the vault's
   `Book Backups/<series>/<book>/` (same day replaces that day's file); New series and New book make their backup folders.
-  The Kindle file (Kyle, 2026-11-04: "Start on step 1", the first step of the vault's `Docs/Sparrow/17 Replacing Vellum.md`)
-  sits under Export to Word, on Book details and Publish's first page: Make the Kindle file downloads the book as an EPUB 3
-  named like the Word file with `.epub`, made on the device, ready to upload to KDP with no Vellum (`src/lib/epub.ts`; the vault
-  tool's `sf compile --epub` makes the same file). System screens (format C1) are boxed, left-aligned blocks: bold small-caps
-  title, one line per fact, a gap where the block has a lone `>`, no `>` marks. Chapters start a new page with a small
-  "Chapter N" over the title. The cover is the newest full-size picture in the book's `Cover/` folder, marked as the cover
-  image with no cover page (KDP help G6GTK3T3NUHKLEFX). Front and back matter come from the book's `Book Matter.md` (type
-  `book-matter`): `## Front: <page>` before chapter 1, `## Back: <page>` after the last chapter, in the order written; a
-  page with no words is left out; Copyright, Dedication and Epigraph show without a heading and stay out of the contents.
-  Front and back matter, under the button, opens that note's words in a box to edit and Save (it starts one with the
-  copyright line filled in from the book's author and the year). The message after making the file names what is not in it yet
-  (the cover, or the copyright page). The file passes EPUBCheck 5.1 with no errors (Quest Declined 1, 2026-11-04).
-  Build 1 of the Kindle plan (Kyle, 2026-11-14: "have opus build it. oks to alll"; vault `Docs/Sparrow/21 Kindle Plan.md`):
-  quotes and apostrophes come out curly, two hyphens a long dash and three dots one ellipsis, in the Kindle file and the
-  Word file, as the file is made (the scene text is never changed; 'em, 'til, a quote after a dash, a quote in a quote,
-  feet and inches all tested). The title page has the subtitle (`subtitle` on Book.md, or what follows "Title:" in
-  `long_title`), "Series, Book Two", the author and `publisher`. Pages written once for the series live in the series'
-  own `Book Matter.md` ("Pages for every <series> book", under the button) and fill in any page the book does not have;
-  an "Also by" page lists the series' other books that have an `amazon_url` on Book.md, linked, then its own words, never
-  the book it is in. Make the Kindle file checks first and downloads straight away when all is green; otherwise it lists
-  what to fix in plain sentences (a { } note, a stray mark, a straight quote, a chapter with no title or very few words,
-  no cover, a cover under 1,600 by 2,560 or the wrong shape, no copyright page, a link that goes nowhere or a blank like
-  [ISBN], an empty page, no author) with Download anyway. Look inside shows the file's own pages in a frame at Kindle,
-  phone or iPad width, light, sepia or dark paper, small or large type. The stylesheet follows Amazon's Kindle Publishing
-  Guidelines 2026.3: side margins in percents, a screen longer than eight lines may split across pages. The GitHub
-  tests run the W3C's EPUBCheck on the demo book and a book of hard cases (tests/epubcheck/), and a test checks the app
-  and `sf compile --epub` make the same title, front and back pages; their shared parts are one copy of sf's Kindle
-  section (src/lib/kindle.js).
-  Build 2 (2026-11-14): Book look for <series>, under the Kindle file, picks the series' look once for every book: the
-  chapter number (Chapter 3, Chapter Three, Chapter III, 3, or none), the heading centred or left, its style (classic,
-  spaced capitals, a short line over the title, a bold title), a chapter's first paragraph and the one after a scene break
-  (plain, Amazon's own drop cap, or the first words in small caps), and the scene break (* * *, dots, a short line, a
-  blank space). Look inside below the choices shows this book's first two chapters in the look as each choice is made;
-  Save the look writes the series' `Book Look.md` (type `book-look`, one property line per choice), which both the app
-  and `sf compile --epub` read (Kindle.dress and Kindle.lookCss in the shared Kindle section).
+  The Kindle file moved to Gull on 2026-12-17 (below): Book details now has Open in Gull under Export to Word, and the
+  Kindle file, Look inside, the ready check, Front and back matter and Book look all live in Gull.
   Since 2026-10-23 the same button is also a card, "Export the whole book", at the top of Publish's first page (the
   Market board), because Kyle could not find Book details behind the top bar's page menu.
   The writing screen has three parts, like Sudowrite: the book's chapters and scenes on the left (press one to save and
@@ -2249,3 +2216,70 @@ story scaffold in the same way". He said "go" to the design the same day.
 - Its text is the writing page's text size (Kyle, 2026-11-28: "can we make the text in the sparrows outline view larger? i
   want it to be the same size as my writing text"): the page's 16 px reading text is scaled, the whole page together, to
   the size Page look sets, and follows it when that changes. The phone and the claude.ai page are unchanged.
+
+## Gull, the book-making app (`gull/`, 2026-12-17)
+
+Kyle, 2026-12-17: "build the app as planned. system screen should look how it does in the latest Book 1 Vellum epub.
+print can wait." The plan is the vault's `Docs/Sparrow/24 Gull Plan.md`. Gull is a separate page beside Sparrow
+(https://kylewrites33-cloud.github.io/story-forge/gull/) that does Vellum's job: it makes the book's files. It keeps no
+copy of the book: it reads the same vault with the same key (the same site, so the key Kyle pasted in Sparrow is already
+there) and saves through Sparrow's own saving system (`src/vault`), so a change in either app is the same change. Open in
+Gull on Book details opens the book there; Open in Sparrow in Gull goes back to the open chapter.
+
+Phase 1, Gull opens (2026-12-17): the books, then one book in three panes like Vellum: its parts on the left (title page,
+front pages, contents, chapters, back pages; a part with no words is listed and marked as left out), the open part in the
+middle, and on the right the Kindle file's own page for that part, made from the same XHTML and stylesheet the download
+holds (Kindle, phone or iPad; light, sepia or dark; small or large type). Below 1,100 px wide the parts are a drawer behind
+Parts and the text and preview swap with Text | Preview. A chapter's scenes are Sparrow's own writing box (the same
+drafts kept on the device, the same merge of words from elsewhere); the preview follows the typing; the cursor's
+paragraph lights in the preview and pressing a paragraph in the preview lights it in the text. A page of front or back
+matter is its words, its name, Move up, Move down and Take out of the book (the words stay in the note, in a comment);
++ Front page and + Back page add one; a page written for the series says so and changes every book. The title page sets
+the subtitle, author, publisher and store link (Book.md) and lists what is wrong with the cover. Look is the Book look
+(Build 2 below), with the preview showing the choices as they are made. Check lists what to fix (Build 1 below), Ready
+when there is nothing, and downloads the Kindle file.
+System screens have the look of Kyle's Vellum file of Book 1 (2026-12-17, read from the vault's
+`Research/Quest Declined Book 1 Kindle (Vellum, 2026-11-10 0126 final).epub`: Vellum's Alignment Block, left, with Inset):
+in by 1.5em at both sides, 1.4em above and below, each line its own line, a gap where the block has a lone `>`, a bold
+title in plain letters, fine print in italics, no box, free to split across pages. In the Kindle file and `sf compile --epub`.
+Gull is walled off like Pocket (`tests/gull-wall.test.ts`): nothing outside `src/gull/` imports it, Sparrow's page loads none
+of it, it loads none of Sparrow's screens or Pocket, and it never writes Sparrow's saved copy of the vault. The preview
+frame runs no script of its own (its page allows none); it is not a sandboxed frame because Safari does not pass a press
+inside one out to Gull. WebKit check: `tests/webkit/gull.mjs`.
+
+What the Kindle file is, from before Gull:
+  The Kindle file (Kyle, 2026-11-04: "Start on step 1", the first step of the vault's `Docs/Sparrow/17 Replacing Vellum.md`)
+  sits under Export to Word, on Book details and Publish's first page: Make the Kindle file downloads the book as an EPUB 3
+  named like the Word file with `.epub`, made on the device, ready to upload to KDP with no Vellum (`src/lib/epub.ts`; the vault
+  tool's `sf compile --epub` makes the same file). System screens (format C1) are boxed, left-aligned blocks: bold small-caps
+  title, one line per fact, a gap where the block has a lone `>`, no `>` marks. Chapters start a new page with a small
+  "Chapter N" over the title. The cover is the newest full-size picture in the book's `Cover/` folder, marked as the cover
+  image with no cover page (KDP help G6GTK3T3NUHKLEFX). Front and back matter come from the book's `Book Matter.md` (type
+  `book-matter`): `## Front: <page>` before chapter 1, `## Back: <page>` after the last chapter, in the order written; a
+  page with no words is left out; Copyright, Dedication and Epigraph show without a heading and stay out of the contents.
+  Front and back matter, under the button, opens that note's words in a box to edit and Save (it starts one with the
+  copyright line filled in from the book's author and the year). The message after making the file names what is not in it yet
+  (the cover, or the copyright page). The file passes EPUBCheck 5.1 with no errors (Quest Declined 1, 2026-11-04).
+  Build 1 of the Kindle plan (Kyle, 2026-11-14: "have opus build it. oks to alll"; vault `Docs/Sparrow/21 Kindle Plan.md`):
+  quotes and apostrophes come out curly, two hyphens a long dash and three dots one ellipsis, in the Kindle file and the
+  Word file, as the file is made (the scene text is never changed; 'em, 'til, a quote after a dash, a quote in a quote,
+  feet and inches all tested). The title page has the subtitle (`subtitle` on Book.md, or what follows "Title:" in
+  `long_title`), "Series, Book Two", the author and `publisher`. Pages written once for the series live in the series'
+  own `Book Matter.md` ("Pages for every <series> book", under the button) and fill in any page the book does not have;
+  an "Also by" page lists the series' other books that have an `amazon_url` on Book.md, linked, then its own words, never
+  the book it is in. Make the Kindle file checks first and downloads straight away when all is green; otherwise it lists
+  what to fix in plain sentences (a { } note, a stray mark, a straight quote, a chapter with no title or very few words,
+  no cover, a cover under 1,600 by 2,560 or the wrong shape, no copyright page, a link that goes nowhere or a blank like
+  [ISBN], an empty page, no author) with Download anyway. Look inside shows the file's own pages in a frame at Kindle,
+  phone or iPad width, light, sepia or dark paper, small or large type. The stylesheet follows Amazon's Kindle Publishing
+  Guidelines 2026.3: side margins in percents, a screen longer than eight lines may split across pages. The GitHub
+  tests run the W3C's EPUBCheck on the demo book and a book of hard cases (tests/epubcheck/), and a test checks the app
+  and `sf compile --epub` make the same title, front and back pages; their shared parts are one copy of sf's Kindle
+  section (src/lib/kindle.js).
+  Build 2 (2026-11-14): Book look for <series>, under the Kindle file, picks the series' look once for every book: the
+  chapter number (Chapter 3, Chapter Three, Chapter III, 3, or none), the heading centred or left, its style (classic,
+  spaced capitals, a short line over the title, a bold title), a chapter's first paragraph and the one after a scene break
+  (plain, Amazon's own drop cap, or the first words in small caps), and the scene break (* * *, dots, a short line, a
+  blank space). Look inside below the choices shows this book's first two chapters in the look as each choice is made;
+  Save the look writes the series' `Book Look.md` (type `book-look`, one property line per choice), which both the app
+  and `sf compile --epub` read (Kindle.dress and Kindle.lookCss in the shared Kindle section).

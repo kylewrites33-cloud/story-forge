@@ -91,6 +91,18 @@ off, and `tests/pocket-wall.test.ts` fails if the wall is broken:
   delete, move) go through `src/lib/phone-beats.ts`, shared by both ends, and are saved as Beats mode saves them. The
   writing screen never puts them in by itself: it shows a bar, and only Put it in does.
 
+## Gull (the book-making page, `gull/`)
+
+Kyle, 2026-12-17: "build the app as planned" (vault `Docs/Sparrow/24 Gull Plan.md`). Gull makes the book's files, as
+Vellum did. It is walled off like Pocket, and `tests/gull-wall.test.ts` fails if the wall is broken:
+
+- Gull's code is `src/gull/`. Nothing else imports it, and the main app's page loads none of it.
+- Gull keeps no copy of the book. It reads the vault with the same key and saves only through `src/vault` (the same
+  actions, outbox and drafts as Sparrow), so a change in Gull is the change Sparrow would make. It never writes
+  Sparrow's saved copy of the vault, and loads nothing from `src/ui/`, `src/app/` or Pocket.
+- What both Gull's preview and the Kindle file show comes from one builder (`src/lib/epub.ts` and the shared Kindle
+  section), so the preview and the download cannot drift.
+
 ## Run, test, deploy
 
 ```
