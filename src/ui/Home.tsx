@@ -14,7 +14,7 @@ import {
 } from '../lib/home.ts';
 import type { BookEntry, DeviceFile, Schema, SeriesEntry, VaultIndex, VaultSource } from '../lib/types.ts';
 import type { TextChange } from '../vault/text.ts';
-import { backupFile, buildDocx, exportName, manuscript } from '../lib/docx.ts';
+import { backupFile, buildDocx, exportName, manuscript, saveBackup } from '../lib/docx.ts';
 import { bookLook, epubFiles, kindleFile, lookPath, matterPath, seriesMatterPath, splitNote, starterMatter, starterSeriesMatter, type BookLook, type KindleMade } from '../lib/epub.ts';
 import { Kindle } from '../lib/kindle.js';
 import { previewDoc, SCREEN_NAME, SCREEN_WIDTH, type Paper, type Screen, type TypeSize } from '../lib/lookinside.ts';
@@ -213,8 +213,8 @@ export function ExportWord({ source, schema, index, book, card, onFiles, onMatte
       if (source.commit) {
         setBackup({ error: false, text: 'Saving a backup copy in the vault…' });
         const kept = backupFile(book, bytes, name);
-        onFiles([kept]).then(() => kept.path)
-          .then((path) => setBackup({ error: false, text: 'Backup saved in the vault: ' + path.split('/').slice(0, -1).join(' › ') + '.' }))
+        saveBackup(() => onFiles([kept]), () => setBackup({ error: false, text: 'Saving a backup copy in the vault… (trying again)' }))
+          .then(() => setBackup({ error: false, text: 'Backup saved in the vault: ' + kept.path.split('/').slice(0, -1).join(' › ') + '.' }))
           .catch((e) => setBackup({ error: true, text: 'The download worked, but the backup copy did not save: ' + (e instanceof Error ? e.message : String(e)) + ' Press Export to Word again when you are back online.' }));
       }
     } catch (e) {
