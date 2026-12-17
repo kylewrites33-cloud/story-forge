@@ -190,3 +190,28 @@ function base64(bytes: Uint8Array): string {
 export function backupFile(book: BookEntry, bytes: Uint8Array, name: string): DeviceFile {
   return { path: backupFolder(book.seriesName, book.title) + '/' + name, taken: 'replace', base64: base64(bytes), message: 'backups: ' + name };
 }
+
+/** The page is in view again (on the iPad, the download's own sheet hides it for a moment). */
+function shown(): Promise<void> {
+  if (typeof document === 'undefined' || document.visibilityState !== 'hidden') return Promise.resolve();
+  return new Promise((done) => {
+    const back = () => { if (document.visibilityState !== 'hidden') { document.removeEventListener('visibilitychange', back); done(); } };
+    document.addEventListener('visibilitychange', back);
+  });
+}
+
+/** Save the Word backup, trying again when the connection dropped (Kyle, 2026-12-17: on the iPad the backup never
+ * saved, "Cannot reach GitHub" while the app showed Synced). The download starts at the same moment, and in the
+ * home-screen app its sheet can cut off the upload under way; a second try once the page is back in view goes through.
+ * Only connection failures are tried again (status 0 or GitHub asking to wait); any other answer is shown at once. */
+export async function saveBackup(save: () => Promise<void>, onRetry: () => void = () => undefined, waits: number[] = [1500, 4000, 10000]): Promise<void> {
+  for (let i = 0; ; i++) {
+    try { return await save(); } catch (e) {
+      const st = (e as { status?: number }).status;
+      if (i >= waits.length || (st !== 0 && st !== 429)) throw e;
+    }
+    onRetry();
+    await shown();
+    await new Promise((r) => setTimeout(r, waits[i]));
+  }
+}
