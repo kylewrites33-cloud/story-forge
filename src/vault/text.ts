@@ -40,7 +40,7 @@ export type TextChange =
    * details) and the book's Braindump (the writing page's Notes). `was` is the words as he opened them: what changed
    * somewhere else since comes in line by line, and where both changed the same lines his are kept. `start` is the
    * properties the note starts with when the vault does not have it yet; `name` is the book's title, for the history. */
-  | { what: 'words'; of: 'matter' | 'braindump'; was: string; body: string; start: string; name: string }
+  | { what: 'words'; of: 'matter' | 'braindump' | 'layout'; was: string; body: string; start: string; name: string }
   /** The Edit room: Kyle's reply to the Writer on one change card of a chapter's changes note, a `Reply:` line under
    * the card (2026-11-12). The ask that has the Writer make a new card from it goes in the same save. */
   | { what: 'change-reply'; id: string; words: string }
@@ -123,7 +123,7 @@ export function validChange(c: unknown): c is TextChange {
   if (x.what === 'change-reply') return typeof x.id === 'string' && /^C-\d+$/i.test(x.id) && typeof x.words === 'string' && x.words.trim().length > 0;
   if (x.what === 'details') return Boolean(x.values) && typeof x.values === 'object' && Object.values(x.values).every((v) => typeof v === 'string') && typeof x.name === 'string';
   if (x.what === 'look') return Boolean(x.values) && typeof x.values === 'object' && Object.values(x.values).every((v) => typeof v === 'string') && typeof x.start === 'string' && typeof x.name === 'string';
-  if (x.what === 'words') return (x.of === 'matter' || x.of === 'braindump') && typeof x.was === 'string' && typeof x.body === 'string' && typeof x.start === 'string' && typeof x.name === 'string';
+  if (x.what === 'words') return (x.of === 'matter' || x.of === 'braindump' || x.of === 'layout') && typeof x.was === 'string' && typeof x.body === 'string' && typeof x.start === 'string' && typeof x.name === 'string';
   return x.what === 'recipe' && typeof x.use_for === 'string' && typeof x.body === 'string';
 }
 
@@ -191,6 +191,7 @@ export function changeMessage(text: string, c: TextChange, path: string): string
   }
   if (c.what === 'words') {
     if (c.of === 'braindump') return 'braindump: notes from the writing screen\n\nWritten in the Sparrow app.';
+    if (c.of === 'layout') return 'book layout: ' + c.name + '\n\nSet in Gull.';
     return 'book matter: ' + (text ? '' : 'start for ') + c.name;
   }
   const m = /^title:[ \t]*(.*)$/m.exec(text);

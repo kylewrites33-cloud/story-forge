@@ -140,6 +140,31 @@ try {
     const lt = fake.headTree().get(BOOK + '/Book Look.md') || '';
     ok(lk && /use: own/.test(lt) && /heading_font: cinzel/.test(lt) && (put !== 'ok' || /heading_image: Heading\.png/.test(lt)), at + ': Save writes the book\'s own look', JSON.stringify(lt.slice(0, 400)));
     ok(/first_paragraph: dropcap/.test(fake.headTree().get('Series/Ember Road/Book Look.md') || '') && !/style:/.test(fake.headTree().get('Series/Ember Road/Book Look.md') || ''), at + ': the series\' look is untouched');
+    // Layout (phase 3): chapter 1 made a prologue, a part started before it, a teaser added; each saves to the book's
+    // Book Layout note and shows in the list and the preview.
+    if (!wide) { await click('Text'); await sleep(200); }
+    await click('Close');
+    await js("location.hash = '#/book/' + encodeURIComponent(arguments[0]) + '/' + encodeURIComponent('ch:CH-001'); return true;", BOOK);
+    await until("return !!document.querySelector('.gull-chapter-settings summary')", 'the chapter settings');
+    await js("document.querySelector('.gull-chapter-settings').open = true; return true;");
+    await js("[...document.querySelectorAll('.gull-settings button')].find((b) => b.textContent.trim() === 'Prologue').click(); return true;");
+    const pro = await wait(() => /## Chapter CH-001\nkind: prologue/.test(fake.headTree().get(BOOK + '/Book Layout.md') || ''), 'the layout save', 15000);
+    ok(pro, at + ': Prologue saves to the book\'s Book Layout note', JSON.stringify((fake.headTree().get(BOOK + '/Book Layout.md') || '').slice(0, 300)));
+    if (!wide) { await click('Preview'); await sleep(300); }
+    await until("const d = document.querySelector('.gull-side iframe').contentDocument; const n = d.querySelector('h1.chapter .num'); return !!(n && n.textContent === 'Prologue')", 'Prologue in the preview', 10000)
+      .then(() => ok(true, at + ': the preview heads it Prologue')).catch(() => ok(false, at + ': the preview heads it Prologue'));
+    if (!wide) { await click('Text'); await sleep(300); }
+    await js("document.querySelector('.gull-chapter-settings').open = true; [...document.querySelectorAll('.gull-settings button')].find((b) => b.textContent.includes('Start a part here')).click(); return true;");
+    await until("return !!document.querySelector('.gull-settings form.gull-add input')", 'the part form');
+    await js("document.querySelector('.gull-settings form.gull-add button[type=submit]').click(); return true;");
+    const pt = await wait(() => /## Part: Part One\nstarts: CH-001/.test(fake.headTree().get(BOOK + '/Book Layout.md') || ''), 'the part save', 15000);
+    ok(pt && /kind: prologue/.test(fake.headTree().get(BOOK + '/Book Layout.md') || ''), at + ': a part starts at the chapter, the prologue kept');
+    await until("return !!document.querySelector('.gull-part.kind-part')", 'the part in the list', 10000).then(() => ok(true, at + ': the part is listed before its chapter')).catch(() => ok(false, at + ': the part is listed before its chapter'));
+    if (!wide) { await click('Parts'); await sleep(400); }
+    await click('+ Teaser');
+    const tz = await wait(() => /## Teaser: Cinder Gate\nchapters: 1/.test(fake.headTree().get(BOOK + '/Book Layout.md') || ''), 'the teaser save', 15000);
+    ok(tz, at + ': + Teaser adds the next book\'s first chapter');
+    if (!wide) { await js("document.querySelector('.gull-scrim') && document.querySelector('.gull-scrim').click(); return true;"); await sleep(300); }
     const g2 = await js('return [document.documentElement.scrollWidth, innerWidth]');
     ok(g2[0] <= g2[1], at + ': no sideways scroll with Look open', JSON.stringify(g2));
     if (process.env.SHOTS) { const png = await wd('GET', '/session/' + sid + '/screenshot'); fs.writeFileSync('gull-look-wk-' + w + '.png', Buffer.from(png, 'base64')); }

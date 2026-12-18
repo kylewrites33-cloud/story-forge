@@ -161,3 +161,14 @@ input:disabled { opacity: 0.7; }
 @media (prefers-reduced-motion: reduce) { .gull-parts { transition: none; } }
 .gull-key { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .gull-key input { flex: 1; min-width: 200px; width: auto; }
+
+/* Chapter settings, parts and teasers (phase 3) */
+.gull-chapter-settings { margin: 10px 0 4px; border: 1px solid var(--g-line); border-radius: 10px; padding: 0 12px; }
+.gull-chapter-settings > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.gull-chapter-settings[open] { padding-bottom: 10px; }
+.gull-settings .gull-look-row:first-child { border-top: 0; }
+.gull-part-line { margin: 8px 0; }
+.gull-part.kind-part .t { font-variant: small-caps; letter-spacing: 0.04em; }
+.gull-chapter-settings { text-align: left; }
+.gull-settings .gull-look-row { grid-template-columns: 7rem 1fr; }
+@media (max-width: 560px) { .gull-settings .gull-look-row { grid-template-columns: 1fr; } }

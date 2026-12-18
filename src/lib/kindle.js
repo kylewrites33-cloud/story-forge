@@ -104,7 +104,20 @@ export const Kindle = (() => {
     'section.dedication p,section.epigraph p{text-align:center;}',
     'nav h2{text-align:center;font-weight:normal;}',
     'nav ol{list-style-type:none;padding-left:0;}',
-    'nav li{margin:0.3em 0;}'
+    'nav li{margin:0.3em 0;}',
+    'nav li ol{padding-left:1.2em;}',
+    'h1.chapter .csub{display:block;font-size:0.9em;font-style:italic;margin-top:0.4em;}',
+    'section.part{text-align:center;}',
+    'h1.part{text-align:center;font-weight:normal;margin:30% 0 1.5em;page-break-before:always;}',
+    'h1.part .num{display:block;font-size:1.4em;letter-spacing:0.12em;text-transform:uppercase;}',
+    'h1.part .ctitle{display:block;font-size:1.1em;font-style:italic;margin-top:0.6em;}',
+    'section.part p{text-align:center;text-indent:0;}',
+    'h2.teaser{text-align:center;font-weight:normal;margin:2em 0 1em;page-break-before:always;}',
+    'section.half-title{text-align:center;margin-top:30%;}',
+    'section.half-title p{text-align:center;font-size:1.4em;}',
+    'section.picture{text-align:center;}',
+    'section.picture p.pic{text-align:center;text-indent:0;margin:0;}',
+    'section.picture img{max-width:100%;}'
   ].join('\n') + '\n';
 
   // Kept for older callers: since 2026-12-17 every screen may split across pages, as in Vellum.
@@ -292,7 +305,7 @@ export const Kindle = (() => {
     const f = FONTS[l.heading_font];
     if (f) {
       out.push('@font-face{font-family:"' + f.family + '";src:url(fonts/' + f.file + ');}');
-      out.push('h1.chapter,section.titlepage h1,section.matter h2,nav h2{font-family:"' + f.family + '",' + f.generic + ';}');
+      out.push('h1.chapter,h1.part,h2.teaser,section.titlepage h1,section.matter h2,nav h2{font-family:"' + f.family + '",' + f.generic + ';}');
     }
     if (l.ornamentsFont) out.push('@font-face{font-family:"' + ORNAMENT_FONT.family + '";src:url(fonts/' + ORNAMENT_FONT.file + ');}');
     if (l.heading_align === 'left') out.push('h1.chapter{text-align:left;}');
@@ -338,12 +351,12 @@ export const Kindle = (() => {
   // page in the plain look first; this is the one place the look changes it.
   function dress(html, look) {
     const l = look || LOOK_DEFAULT;
-    let out = html.replace(/<span class="num">Chapter ([^<]+)<\/span> ?/, (m, n) => {
+    let out = html.replace(/<span class="num">Chapter ([^<]+)<\/span> ?/g, (m, n) => {
       const label = chapterLabel(n, l);
       return label ? '<span class="num">' + label + '</span> ' : '';
     });
     out = out.split('<p class="break">* * *</p>').join(breakHtml(l));
-    if (l.heading_image) out = out.replace('<section epub:type="chapter">', '<section epub:type="chapter"><div class="hpic"><img src="' + pictureName('heading_image', l.heading_image) + '" alt=""/></div>');
+    if (l.heading_image) out = out.replace(/<section epub:type="(?:chapter|prologue|epilogue)">/, (m) => m + '<div class="hpic"><img src="' + pictureName('heading_image', l.heading_image) + '" alt=""/></div>');
     let k = 0;
     out = out.replace(/<p class="first">[^<]*/g, (p) => opening(p, k++ === 0 ? l.first_paragraph : l.after_break));
     return out;
@@ -352,6 +365,9 @@ export const Kindle = (() => {
   // ------------------------------------------------------------------ front and back pages
   const key = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const ALSO = /^also by\b/i;
+  const HALF = /^half[ -]?title$/i;
+  // Pages that carry no heading of their own and stay out of the contents: they are read as what they are.
+  const QUIET = /^(copyright|dedication|epigraph|half[ -]?title)$/i;
 
   // Every heading of a Book Matter note with its words, empty ones too: { place, title, body }.
   function matterSections(body) {
@@ -403,7 +419,7 @@ export const Kindle = (() => {
   // The pages to print: series pages merged in, Also by filled from the series, empty pages left out.
   function bookMatter(bookBody, seriesBody, seriesName, books, current) {
     return mergeMatter(matterSections(bookBody), matterSections(seriesBody))
-      .map((p) => (ALSO.test(p.title) ? alsoBy(p, seriesName, books || [], current || {}) : p))
+      .map((p) => (ALSO.test(p.title) ? alsoBy(p, seriesName, books || [], current || {}) : HALF.test(p.title) ? { place: p.place, title: p.title, body: '**' + String((current && current.title) || '').replace(/\*/g, '') + '**' } : p))
       .filter((p) => p.body);
   }
 
@@ -449,6 +465,141 @@ export const Kindle = (() => {
   // Everything that would embarrass the book, as plain sentences, and what is right. pages: [{ label, html, kind:
   // 'chapter' | 'matter' }] as they go in the file (after the typography); matter: the Book Matter sections, empty ones
   // too; cover: its bytes or null; author.
+  // ------------------------------------------------------------------ the book's layout (Gull, phase 3)
+  // A book's `Book Layout.md` (type book-layout; Gull, phase 3, 2026-12-18; Kyle, 2026-12-17: "build the app as planned")
+  // says how its chapters sit in the book, as Vellum's chapter settings, parts and teasers did. Each section is a
+  // heading, then `key: value` lines, then words:
+  //   ## Chapter CH-001        kind: prologue | epilogue | interlude | unnumbered (default chapter), subtitle: ..., heading: hidden
+  //   ## Part: Part One        starts: CH-001, subtitle: ...; the words go on the part's own page
+  //   ## Teaser: <book title>  chapters: 1; the words go before the next book's first chapters
+  // A chapter is named by its chapter_id, never its number, so moving chapters never moves the settings.
+  const CHAPTER_KINDS = [['chapter', 'Chapter'], ['prologue', 'Prologue'], ['epilogue', 'Epilogue'], ['interlude', 'Interlude'], ['unnumbered', 'No number']];
+  const LAYOUT_KEYS = { chapter: ['kind', 'subtitle', 'heading'], part: ['starts', 'subtitle'], teaser: ['chapters'] };
+
+  function layoutOf(body) {
+    const out = { chapters: {}, parts: [], teasers: [] };
+    let cur = null;
+    const done = () => {
+      if (!cur) return;
+      const words = cur.lines.join('\n').trim();
+      if (cur.type === 'chapter' && /^CH-\d+$/i.test(cur.name)) {
+        const kind = CHAPTER_KINDS.some((k) => k[0] === cur.v.kind) ? cur.v.kind : 'chapter';
+        out.chapters[cur.name.toUpperCase()] = { kind, subtitle: cur.v.subtitle || '', heading: cur.v.heading === 'hidden' ? 'hidden' : 'shown' };
+      }
+      if (cur.type === 'part' && cur.name) out.parts.push({ name: cur.name, starts: String(cur.v.starts || '').toUpperCase(), subtitle: cur.v.subtitle || '', body: words });
+      if (cur.type === 'teaser' && cur.name) out.teasers.push({ book: cur.name, chapters: Math.max(1, Math.min(5, parseInt(cur.v.chapters, 10) || 1)), body: words });
+    };
+    String(body || '').replace(/<!--[\s\S]*?-->/g, '').replace(/\r\n?/g, '\n').split('\n').forEach((line) => {
+      const h = /^##\s+(chapter|part|teaser)\b\s*:?\s*(.*?)\s*$/i.exec(line);
+      if (h) { done(); cur = { type: h[1].toLowerCase(), name: h[2], v: {}, lines: [], words: false }; return; }
+      if (!cur) return;
+      const kv = /^([a-z_]+)\s*:\s*(.*?)\s*$/.exec(line);
+      if (!cur.words && kv && LAYOUT_KEYS[cur.type].indexOf(kv[1]) >= 0) { cur.v[kv[1]] = kv[2]; return; }
+      if (line.trim()) cur.words = true;
+      cur.lines.push(line);
+    });
+    done();
+    return out;
+  }
+
+  // A layout's sections back as text, in the order given: what Gull saves. layout: as layoutOf gives it.
+  function layoutText(layout) {
+    const out = [];
+    Object.keys(layout.chapters || {}).forEach((id) => {
+      const c = layout.chapters[id];
+      const lines = [];
+      if (c.kind && c.kind !== 'chapter') lines.push('kind: ' + c.kind);
+      if (c.subtitle) lines.push('subtitle: ' + c.subtitle);
+      if (c.heading === 'hidden') lines.push('heading: hidden');
+      if (lines.length) out.push('## Chapter ' + id + '\n' + lines.join('\n'));
+    });
+    (layout.parts || []).forEach((p) => out.push('## Part: ' + p.name + '\nstarts: ' + p.starts + (p.subtitle ? '\nsubtitle: ' + p.subtitle : '') + (p.body ? '\n\n' + p.body : '')));
+    (layout.teasers || []).forEach((t) => out.push('## Teaser: ' + t.book + '\nchapters: ' + t.chapters + (t.body ? '\n\n' + t.body : '')));
+    return out.length ? out.join('\n\n') + '\n' : '';
+  }
+
+  // A chapter's heading as written: "Chapter 3: Tank" gives { num: '3', title: 'Tank' }.
+  function headingParts(heading) {
+    const m = /^Chapter\s+(\S+?)\s*:\s*(.+)$/.exec(String(heading || '')) || /^Chapter\s+(\S+)$/.exec(String(heading || ''));
+    return m ? { num: m[1], title: m[2] || '' } : { num: '', title: String(heading || '') };
+  }
+
+  // The book's body pages in reading order: part pages, chapters (numbered past any prologue or unnumbered chapter),
+  // then teasers. chs: [{ id (chapter_id), num, heading, parts }]; teasers: [{ book, body, chapters: [same] }];
+  // f: { prose(text) → html, inline(text) → html }. Each page: { id, label, html, type, kind, level }, html undressed.
+  function arrange(chs, layout, teasers, f) {
+    layout = layout || { chapters: {}, parts: [], teasers: [] };
+    const pages = [];
+    let skipped = 0, inPart = false, partN = 0;
+    const heading = (label, title, subtitle) => '<h1 class="chapter">' + (label ? '<span class="num">' + x(label) + '</span>' + (title || subtitle ? ' ' : '') : '') +
+      (title ? '<span class="ctitle">' + f.inline(title) + '</span>' : '') + (subtitle ? (title ? ' ' : '') + '<span class="csub">' + f.inline(subtitle) + '</span>' : '') + '</h1>';
+    const body = (c) => c.parts.map((part) => f.prose(part)).join('\n<p class="break">* * *</p>\n');
+    chs.forEach((c, i) => {
+      const set = (c.id && layout.chapters[String(c.id).toUpperCase()]) || { kind: 'chapter', subtitle: '', heading: 'shown' };
+      layout.parts.filter((p) => p.starts && c.id && p.starts === String(c.id).toUpperCase()).forEach((p) => {
+        partN++; inPart = true;
+        pages.push({ id: 'part' + partN, label: p.name + (p.subtitle ? ': ' + p.subtitle : ''), kind: 'part', type: 'bodymatter', level: 0,
+          html: '<section class="part" epub:type="part"><h1 class="part"><span class="num">' + f.inline(p.name) + '</span>' + (p.subtitle ? ' <span class="ctitle">' + f.inline(p.subtitle) + '</span>' : '') + '</h1>' +
+            (p.body ? '\n' + f.prose(p.body, 'noindent', true) : '') + '</section>' });
+      });
+      const hp = headingParts(c.heading);
+      const title = hp.title === 'Unnumbered' ? '' : hp.title;
+      let label = '';
+      if (set.kind === 'chapter') label = c.num != null && hp.num ? 'Chapter ' + (/^\d+$/.test(hp.num) ? +hp.num - skipped : hp.num) : '';
+      else { skipped++; if (set.kind !== 'unnumbered') label = CHAPTER_KINDS.find((k) => k[0] === set.kind)[1]; }
+      const toc = label ? label + (title ? ': ' + title : '') : title || 'Unnumbered';
+      const type = set.kind === 'prologue' || set.kind === 'epilogue' ? set.kind : 'chapter';
+      const h = set.heading === 'hidden' ? '' : heading(label, title || (label ? '' : 'Unnumbered'), set.subtitle);
+      pages.push({ id: 'ch' + String(i + 1).padStart(3, '0'), label: toc, kind: 'chapter', type: 'bodymatter', level: inPart ? 1 : 0, chapterKind: set.kind,
+        html: '<section epub:type="' + type + '">' + h + '\n' + body(c) + '</section>' });
+    });
+    // A teaser whose book is not found (null) or has no chapters yet is left out; the others keep their numbers.
+    (teasers || []).forEach((t, i) => {
+      if (!t || !t.chapters || !t.chapters.length) return;
+      const chHtml = t.chapters.map((c) => { const hp = headingParts(c.heading); return heading(hp.num ? 'Chapter ' + hp.num : '', hp.title, '') + '\n' + body(c); }).join('\n');
+      pages.push({ id: 'teaser' + (i + 1), label: 'Read the start of ' + t.book, kind: 'teaser', type: '', level: 0,
+        html: '<section class="teaser" epub:type="chapter"><h2 class="teaser">' + f.inline(t.book) + '</h2>' + (t.body ? '\n' + f.prose(t.body, 'noindent', true) : '') + '\n' + chHtml + '</section>' });
+    });
+    return pages;
+  }
+
+  // The contents as a nested list: chapters inside their part. entries: [{ href, label, level }]; t makes text safe.
+  function navList(entries, t) {
+    let html = '', open = false;
+    entries.forEach((e) => {
+      const li = '<li><a href="' + e.href + '">' + t(e.label) + '</a></li>';
+      if (e.level === 1 && html) {
+        if (!open) { html = html.replace(/<\/li>$/, '') + '<ol>'; open = true; }
+        html += li;
+        return;
+      }
+      if (open) { html += '</ol></li>'; open = false; }
+      html += li;
+    });
+    return html + (open ? '</ol></li>' : '');
+  }
+
+  // Pictures in front and back pages (a map, a full-page picture): `![words](Map.png)` alone on a page. The file lives in
+  // the book's (or the series') Pictures/ folder and goes in the book as pictures/<name>.
+  const PICTURE_LINE = /^!\[([^\]]*)\]\(([^/\\)]+\.(?:png|jpe?g))\)$/i;
+  function picturePage(body) {
+    const m = PICTURE_LINE.exec(String(body || '').trim());
+    return m ? { alt: m[1], file: m[2] } : null;
+  }
+  function pictureAssets(matter, folders) {
+    const out = [], seen = {};
+    (matter || []).forEach((p) => {
+      const pic = picturePage(p.body);
+      if (!pic || seen[pic.file]) return;
+      seen[pic.file] = true;
+      out.push({ key: 'picture', file: pic.file, paths: (folders || []).filter(Boolean).map((f) => f + '/Pictures/' + pic.file), name: 'pictures/' + pic.file, type: /\.png$/i.test(pic.file) ? 'image/png' : 'image/jpeg' });
+    });
+    return out;
+  }
+  function pictureHtml(pic) {
+    return '<section class="matter picture"><p class="pic"><img src="pictures/' + x(pic.file) + '" alt="' + x(pic.alt) + '"/></p></section>';
+  }
+
   function check(input) {
     const problems = [], good = [];
     const chapters = input.pages.filter((p) => p.kind === 'chapter');
@@ -468,7 +619,7 @@ export const Kindle = (() => {
       const fill = /\[(?:ISBN|link|url|tk|todo|placeholder)\]|\bTK\b|\bTODO\b|\bXXX\b/i;
       if ((m = fill.exec(t))) links.push(p.label + ' still has a blank to fill in: ' + around(t, m.index) + '.');
       if (p.kind === 'chapter') {
-        if (!/^Chapter\s+\S+\s*:\s*\S/.test(p.label)) titles.push(p.label);
+        if (/^(Chapter\s+\S+|Unnumbered)$/.test(p.label)) titles.push(p.label);
         const words = t.split(' ').filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
         if (words < 100) short.push(p.label + ' has only ' + words + (words === 1 ? ' word.' : ' words.'));
       }
@@ -482,7 +633,7 @@ export const Kindle = (() => {
     coverProblems(input.cover).forEach((s) => problems.push(s));
     const matter = input.matter || [];
     if (!matter.some((p) => /^copyright$/i.test(p.title) && p.body)) problems.push('There is no copyright page. Add one under Front and back matter.');
-    matter.filter((p) => !p.body && !ALSO.test(p.title)).forEach((p) => problems.push('The page "' + p.title + '" has no words, so it is left out.'));
+    matter.filter((p) => !p.body && !ALSO.test(p.title) && !HALF.test(p.title)).forEach((p) => problems.push('The page "' + p.title + '" has no words, so it is left out.'));
     if (!input.author) problems.push('The book has no author. Add the author on Book details.');
     if (!notes.length && !marks.length) good.push('No { } notes or stray marks.');
     if (!quotes.length) good.push('Every quote mark is curly.');
@@ -493,5 +644,5 @@ export const Kindle = (() => {
     return { problems, good };
   }
 
-  return { smart, CSS, LONG_SCREEN, numberWord, LOOK_OPTIONS, LOOK_DEFAULT, LOOK_PICTURES, FONTS, FONT_DIR, ORNAMENT_FONT, STYLES, lookOf, lookAssets, lookReady, lookFiles, pictureName, chapterLabel, breakHtml, lookCss, dress, subtitleOf, titlePage, matterSections, mergeMatter, alsoBy, bookMatter, imageSize, coverProblems, check };
+  return { smart, CSS, LONG_SCREEN, numberWord, LOOK_OPTIONS, LOOK_DEFAULT, LOOK_PICTURES, FONTS, FONT_DIR, ORNAMENT_FONT, STYLES, lookOf, lookAssets, lookReady, lookFiles, pictureName, chapterLabel, breakHtml, lookCss, dress, subtitleOf, titlePage, QUIET, CHAPTER_KINDS, layoutOf, layoutText, headingParts, arrange, navList, picturePage, pictureAssets, pictureHtml, matterSections, mergeMatter, alsoBy, bookMatter, imageSize, coverProblems, check };
 })();
