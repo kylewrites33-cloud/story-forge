@@ -471,6 +471,7 @@ button.side-add { border: none; background: none; color: var(--muted); display: 
 .md-bi { font-style: italic; font-weight: 700; }
 .md-quote { -webkit-box-decoration-break: clone; box-decoration-break: clone; padding-left: 1.4em; }
 .md-qm, .md-callout { color: var(--muted); }
+.md-fence { color: var(--muted); font-size: 0.85em; }
 .md-qt .md-b { font-variant: small-caps; letter-spacing: 0.04em; }
 /* The Edit room reads like a Kindle page (2026-10-28): indented paragraphs with no blank lines between, System
    screens (format C1) indented with no "> " marks, a lone ">" a small gap, two lines' space before the story goes on. */

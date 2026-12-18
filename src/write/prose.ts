@@ -98,6 +98,8 @@ function decorate(view: EditorView): DecorationSet {
       // A System screen line (format C1): "> " starts it, shown faint, the line indented; an all-bold line is its title.
       const q = /^(\s*>\s?)(.*)$/.exec(line.text);
       let name = q ? 'cm-quote' + (/^\*\*[^*].*\*\*$/.test(q[2].trim()) ? ' md-qt' : /^\[!/.test(q[2]) ? ' md-callout' : '') : '';
+      // A ::: line opens or closes one of Gull's blocks (a letter, text messages; phase 3b): shown faint and small.
+      if (!q && /^\s*:::/.test(line.text)) name = 'md-fence';
       // A line the team or another place added: a dot beside it.
       if (o.added && line.text.trim() && o.added.has(line.text)) name += ' md-added';
       if (name) out.push(Decoration.line({ class: name.trim() }).range(line.from));

@@ -24,7 +24,7 @@ function savedLook(): Look {
 const heard = new WeakSet<Document>();
 
 /** The blocks of a chapter page in order (paragraphs and System screens; scene breaks left out). */
-const BLOCKS = 'section > p:not(.break), section > div.screen';
+const BLOCKS = 'section > p:not(.break), section > div.screen, section > div.letter, section > div.texts, section > blockquote.quote, section > div.verse, section > div.center, section > div.pic';
 const HERE = '.gull-here{background:rgba(242,182,50,0.28);box-shadow:-6px 0 0 rgba(242,182,50,0.28),6px 0 0 rgba(242,182,50,0.28);border-radius:2px;}' +
   'section > p:not(.break), section > div.screen{cursor:pointer;}';
 

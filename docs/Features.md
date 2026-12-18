@@ -2284,6 +2284,24 @@ the Kindle file and `sf compile --epub`. Box sets, and a page only in the ebook 
 built). Checked: EPUBCheck on a laid-out book (tests/epubcheck/), `tests/gull-layout.test.ts` (sf and the app make the
 same part, half title and picture pages), and `tests/webkit/gull.mjs` (Prologue, a part and a teaser saved from Gull).
 
+Phase 3b, text features (2026-12-18): Vellum's letters, text messages, quotes, verse, centred lines, page breaks and
+pictures inside a chapter. They are written in the scene itself as plain Markdown, so Sparrow, Gull and sf read the same
+words: a line `::: letter` (or `texts`, `quote`, `verse`, `center`), the block's words, then a line with `:::` alone;
+`::: page-break` alone; `![words](Map.png)` as a paragraph of its own for a picture from the book's (else the series')
+`Pictures/` folder. In the ebook: a letter is set in from both sides in italics, a last line starting with a dash is the
+signature on the right; text messages are one per line, "Name: words", as bubbles, the name after `::: texts` (else
+whoever speaks first) on the right; a quote is set in, its dash line the source on the right; verse and centred lines
+keep each line. Gull's chapter view has an Insert row (Letter, Text messages, Quote, Verse, Centered, Page break,
+Picture): the block goes in after the paragraph the cursor is in (never inside a sentence or another block), with its
+first sample line selected to type over; selected words go inside it instead. Picture saves the PNG or JPEG into the
+book's `Pictures/` folder at once (a name no other picture has) and puts its line in. In the writing box (Sparrow and
+Gull) the `:::` lines are faint and small; word counts and lint leave them out. A kind not on the list, or a block never
+closed, stays as written and the ready check names its stray `:::`; a picture not found in `Pictures/` is named too. The
+shared builder (`Kindle.segments`, `blockHtml`, `pictureAssets` with the chapters' words) makes them in Gull's preview,
+the Kindle file and `sf compile --epub`. Footnotes wait (phase 3c, only if wanted). Checked: `tests/gull-blocks.test.ts`
+(sf and the app make the same chapter), EPUBCheck on a book with every block, and `tests/webkit/gull.mjs` (Letter and
+Picture from the Insert row, saved to the scene and shown in the preview, at iPad and desktop sizes).
+
 What the Kindle file is, from before Gull:
   The Kindle file (Kyle, 2026-11-04: "Start on step 1", the first step of the vault's `Docs/Sparrow/17 Replacing Vellum.md`)
   sits under Export to Word, on Book details and Publish's first page: Make the Kindle file downloads the book as an EPUB 3

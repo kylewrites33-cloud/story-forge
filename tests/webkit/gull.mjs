@@ -51,7 +51,7 @@ try {
   const pv = (script) => js("const d = document.querySelector('.gull-side iframe').contentDocument; " + script);
   const bodyOf = (t) => t.slice(t.indexOf('\n---\n', 4) + 5);
 
-  for (const [w, h] of [[1180, 820], [820, 1180], [1440, 900]]) {
+  for (const [w, h] of [[1180, 820], [820, 1180], [1440, 900]].filter(([w]) => !process.env.SIZES || process.env.SIZES.split(',').includes(String(w)))) {
     const at = w + 'x' + h;
     console.log('== ' + at);
     const wide = w >= 1100;
@@ -165,6 +165,40 @@ try {
     const tz = await wait(() => /## Teaser: Cinder Gate\nchapters: 1/.test(fake.headTree().get(BOOK + '/Book Layout.md') || ''), 'the teaser save', 15000);
     ok(tz, at + ': + Teaser adds the next book\'s first chapter');
     if (!wide) { await js("document.querySelector('.gull-scrim') && document.querySelector('.gull-scrim').click(); return true;"); await sleep(300); }
+    // Insert (phase 3b): the cursor at the end of the chapter's first paragraph, Letter puts a letter block under it with
+    // its first line selected; typing over it saves to the scene and the preview shows the letter set in. A picture saves
+    // into the book's Pictures folder and goes in the chapter.
+    if (!wide) { await click('Text'); await sleep(300); }
+    await until("return !!document.querySelector('.gull-insert button')", 'the Insert row');
+    // A real click in the chapter's first paragraph, as a finger would: the letter goes in after that paragraph.
+    await js("document.querySelector('.gull-scene .cm-line').scrollIntoView({ block: 'center' }); return true;");
+    const line = await wd('POST', '/session/' + sid + '/element', { using: 'css selector', value: '.gull-scene .cm-content .cm-line' });
+    await wd('POST', '/session/' + sid + '/element/' + Object.values(line)[0] + '/click', {});
+    await sleep(300);
+    await js("[...document.querySelectorAll('.gull-insert button')].find((b) => b.textContent.trim() === 'Letter').click(); return true;");
+    await sleep(200);
+    const picked = await js('return getSelection().toString()');
+    ok(picked === 'Dear name,', at + ': Letter goes in with its first line selected', JSON.stringify(picked));
+    await js("document.execCommand('insertText', false, 'Dear Wren " + w + ",'); return true;");
+    const lt2 = await wait(() => new RegExp('beam\\.[^\\n]*\\n\\n::: letter\\nDear Wren ' + w + ',').test(fake.headTree().get(SCENE) || ''), 'the letter save', 15000);
+    ok(lt2, at + ': the letter saves to the scene as ::: letter', lt2 ? '' : JSON.stringify(await js("return [...document.querySelectorAll('.gull-state, .gull-save, [role=status]')].map((e) => e.className + ':' + e.textContent).join(' | ').slice(0, 400)")));
+    const faint = await js("const f = document.querySelector('.gull-scene .md-fence'), p = f && f.nextElementSibling; return f && p ? [getComputedStyle(f).color, getComputedStyle(p).color] : null");
+    ok(faint && faint[0] !== faint[1], at + ': its ::: lines are faint in the text', JSON.stringify(faint));
+    if (!wide) { await click('Preview'); await sleep(300); }
+    await until("const d = document.querySelector('.gull-side iframe').contentDocument; const l = d.querySelector('div.letter'); return !!(l && l.textContent.includes('Dear Wren " + w + "') && getComputedStyle(l).fontStyle === 'italic' && parseFloat(getComputedStyle(l).marginLeft) > 10)", 'the letter in the preview', 10000)
+      .then(() => ok(true, at + ': the preview sets the letter in, in italics')).catch(() => ok(false, at + ': the preview sets the letter in, in italics'));
+    if (!wide) { await click('Text'); await sleep(300); }
+    const put2 = await js("const i = document.querySelector('.gull-insert input[type=file]'); if (typeof DataTransfer === 'undefined') return 'no DataTransfer'; const bin = atob(arguments[0]); const a = new Uint8Array(bin.length); for (let k = 0; k < bin.length; k++) a[k] = bin.charCodeAt(k); const dt = new DataTransfer(); dt.items.add(new File([a], 'River map.png', { type: 'image/png' })); i.files = dt.files; i.dispatchEvent(new Event('change', { bubbles: true })); return 'ok';", PNG);
+    if (put2 === 'ok') {
+      const pic2 = await wait(() => /^BYTES:/.test(fake.headTree().get(BOOK + '/Pictures/River-map.png') || ''), 'the chapter picture save', 15000);
+      ok(pic2, at + ': a chapter picture saves into the book\'s Pictures folder');
+      const inScene = await wait(() => /:::\n\n!\[\]\(River-map\.png\)\n\n/.test(fake.headTree().get(SCENE) || ''), 'the picture line', 15000);
+      ok(inScene, at + ': and its line goes in the scene, after the letter, not in it', inScene ? '' : JSON.stringify(bodyOf(fake.headTree().get(SCENE) || '').slice(0, 300)));
+      if (!wide) { await click('Preview'); await sleep(300); }
+      await until("const d = document.querySelector('.gull-side iframe').contentDocument; const i = d.querySelector('div.pic img'); return !!(i && i.src.startsWith('data:image/png'))", 'the chapter picture in the preview', 15000)
+        .then(() => ok(true, at + ': and shows in the preview')).catch(async () => ok(false, at + ': and shows in the preview', JSON.stringify(await pv("const p = d.querySelector('div.pic'); return p ? p.outerHTML.slice(0, 160) : 'no div.pic; ' + d.body.textContent.slice(0, 120)"))));
+      if (!wide) { await click('Text'); await sleep(300); }
+    } else console.log('  (skipped the picture: ' + put2 + ')');
     const g2 = await js('return [document.documentElement.scrollWidth, innerWidth]');
     ok(g2[0] <= g2[1], at + ': no sideways scroll with Look open', JSON.stringify(g2));
     if (process.env.SHOTS) { const png = await wd('GET', '/session/' + sid + '/screenshot'); fs.writeFileSync('gull-look-wk-' + w + '.png', Buffer.from(png, 'base64')); }

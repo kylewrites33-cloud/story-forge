@@ -174,9 +174,15 @@ export function pageIdOf(parts: GullPart[], id: string): string {
 export function chapterBlocks(chapter: GullChapter): { path: string; text: string }[] {
   const out: { path: string; text: string }[] = [];
   chapter.parts.forEach((p) => {
-    p.prose.split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean).forEach((b) => {
-      if (/^(#|\*\s?\*\s?\*)$/.test(b)) return;
-      out.push({ path: p.path, text: b });
+    // A letter, text messages and the other blocks (phase 3b) are one block of the page each; a page break is none.
+    Kindle.segments(p.prose).forEach((seg) => {
+      if (seg.type === 'block') { out.push({ path: p.path, text: seg.text }); return; }
+      if (seg.type === 'picture') { out.push({ path: p.path, text: '![' + seg.alt + '](' + seg.file + ')' }); return; }
+      if (seg.type !== 'prose') return;
+      seg.text.split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean).forEach((b) => {
+        if (/^(#|\*\s?\*\s?\*)$/.test(b)) return;
+        out.push({ path: p.path, text: b });
+      });
     });
   });
   return out;
