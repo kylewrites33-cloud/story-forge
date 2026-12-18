@@ -18,6 +18,8 @@ export type KindleLook = Record<string, string>;
 /** A file the look needs: where it is in the vault and the name it takes in the book. */
 /** A scene cut into plain prose and Gull's blocks (phase 3b). */
 export type Segment = { type: 'prose'; text: string } | { type: 'block'; kind: string; opt: string; text: string } | { type: 'page-break' } | { type: 'picture'; alt: string; file: string };
+/** A store Gull makes a file for (phase 4): its key, its name, the Book.md property with a book's link there. */
+export interface KindleStore { key: string; label: string; field: string; host: RegExp | null; suffix: string }
 export interface LookAsset { key: string; path: string; name: string; type: string }
 export interface KindleStyle { key: string; name: string; about: string; values: Record<string, string> }
 export declare const Kindle: {
@@ -63,5 +65,11 @@ export declare const Kindle: {
   pictureFiles(text: string): string[];
   blockHtml(seg: Segment, f: { inline: (text: string) => string }): string;
   pictureHtml(pic: { alt: string; file: string }): string;
-  check(input: { pages: { label: string; html: string; kind: string }[]; matter: KindleSection[]; cover: Uint8Array | null; author: string; pictures?: string[] }): { problems: string[]; good: string[] };
+  check(input: { pages: { label: string; html: string; kind: string }[]; matter: KindleSection[]; cover: Uint8Array | null; author: string; pictures?: string[]; store?: string; dropped?: string[]; gaps?: string[] }): { problems: string[]; good: string[] };
+  STORES: KindleStore[];
+  storeOf(key?: string): KindleStore;
+  storeLink(data: Record<string, unknown> | undefined, key?: string): string;
+  storeLinks(html: string, key?: string): { html: string; dropped: string[] };
+  storeMeta(key: string | undefined, hasFonts: boolean): { prefix: string; meta: string };
+  storeGaps(books: { title: string; url?: string; kindle?: string }[], current: { title: string }, key?: string): string[];
 };

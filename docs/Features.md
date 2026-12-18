@@ -2302,6 +2302,21 @@ the Kindle file and `sf compile --epub`. Footnotes wait (phase 3c, only if wante
 (sf and the app make the same chapter), EPUBCheck on a book with every block, and `tests/webkit/gull.mjs` (Letter and
 Picture from the Insert row, saved to the scene and shown in the preview, at iPad and desktop sizes).
 
+Phase 4, other stores (2026-12-18): Check has a row of stores (Kindle, Apple Books, Kobo, Nook, Google Play, Any store);
+the preview, the check and Make follow the one chosen (Kindle each time Gull opens), and Make downloads that store's
+EPUB, named "<book> (Apple Books).epub" and so on (the Kindle file keeps its name). Each book keeps a link per store on
+its Book.md (`amazon_url`, `apple_url`, `kobo_url`, `nook_url`, `google_url`, `other_url`), typed on Gull's Title page. A
+file links only to its own store, as Vellum's do: Amazon forbids links to other ebook stores in a Kindle book (KDP help
+GQ6JQ7FM6C72HE4X), and Apple, Google, Kobo and Nook turn away books that link to Amazon (Vellum's FAQ). So Also by uses
+each book's link for that store, and any other store's link in the pages is taken out, its words kept
+(`Kindle.storeLinks`); the ready check says which, and names books on sale on Kindle that have no link yet for this store.
+Any store (Draft2Digital and the like, or advance readers) carries no single store's links; its link is your website or
+a universal link. The Apple Books file of a book with its own fonts tells Apple Books to use them
+(`ibooks:specified-fonts`). `sf compile --epub --store apple` makes the same file. Checked: `tests/gull-stores.test.ts`
+(sf and the app make the same Also by), EPUBCheck on an Apple Books file with fonts, Quest Declined 2's Apple Books file
+(0 errors; its Useless Magic Amazon link taken out and named), and `tests/webkit/gull.mjs` (an Apple Books link saved
+from the Title page; Check's store row).
+
 What the Kindle file is, from before Gull:
   The Kindle file (Kyle, 2026-11-04: "Start on step 1", the first step of the vault's `Docs/Sparrow/17 Replacing Vellum.md`)
   sits under Export to Word, on Book details and Publish's first page: Make the Kindle file downloads the book as an EPUB 3

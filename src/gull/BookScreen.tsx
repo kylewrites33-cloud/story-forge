@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Kindle } from '../lib/kindle.js';
 import type { KindleSection } from '../lib/kindle.js';
-import { bookLayout, bookLook, chapterTexts, bookLookPath, coverFile, epubFiles, kindleFile, lookFolder, lookNotePath, matterPath, matterPictures, seriesFolder, seriesMatterPath, splitNote, starterMatter, starterSeriesMatter, teasersOf, type BookLook, type EpubInput } from '../lib/epub.ts';
+import { bookLayout, bookLook, chapterTexts, storeBooks, bookLookPath, coverFile, epubFiles, kindleFile, lookFolder, lookNotePath, matterPath, matterPictures, seriesFolder, seriesMatterPath, splitNote, starterMatter, starterSeriesMatter, teasersOf, type BookLook, type EpubInput } from '../lib/epub.ts';
 import { coverSrc } from '../lib/lookinside.ts';
 import { isUnsaved, loadDrafts } from '../lib/drafts.ts';
 import { PREF, readPref, writePref } from '../lib/prefs.ts';
@@ -86,7 +86,9 @@ export function BookScreen({ source, schema, index, book, part, online, syncing,
   // The pictures on front and back pages (a map; phase 3) and inside chapters (phase 3b), found in the vault's tree. Until
   // the tree is read, the ready check leaves pictures alone (null).
   const [pics, setPics] = useState<LookAsset[] | null>(null);
-  const matterNow = useMemo(() => builtMatter(index, book), [index, book]);
+  // Which store's file the preview, the check and Make show (phase 4); Kindle each time Gull opens.
+  const [shop, setShop] = useState('kindle');
+  const matterNow = useMemo(() => builtMatter(index, book, shop), [index, book, shop]);
   const layout = useMemo(() => bookLayout(index, book), [index, book]);
   const teasers = useMemo(() => teasersOf(schema, index, layout), [schema, index, layout]);
   const ms = useMemo(() => asManuscript(gullChapters(schema, index, book, settled)), [schema, index, book, settled]);
@@ -121,16 +123,18 @@ export function BookScreen({ source, schema, index, book, part, online, syncing,
   // The book as the Kindle file makes it, from the same notes, with this device's waiting words in.
   const built = useMemo(() => {
     const body = (p: string) => (index.notes[p] ? index.notes[p].body : '');
-    const matter = builtMatter(index, book);
+    const matter = matterNow;
     const sections: KindleSection[] = Kindle.mergeMatter(Kindle.matterSections(body(matterPath(book))), Kindle.matterSections(body(seriesMatterPath(book))));
     const input: EpubInput = {
       title: book.title, author, manuscript: ms, matter, cover,
       series: { name: book.seriesName, number: book.number }, subtitle: Kindle.subtitleOf(book.title, data), publisher: str(data.publisher),
-      look: Kindle.lookReady(shown, assets.map((a) => a.key)), assets, layout, teasers
+      look: Kindle.lookReady(shown, assets.map((a) => a.key)), assets, layout, teasers, store: shop
     };
     const made = epubFiles(input);
-    return { made, check: Kindle.check({ pages: made.pages, matter: sections, cover: cover ? cover.bytes : null, author, pictures: pics ? pics.map((p) => p.name) : undefined }) };
-  }, [schema, index, book, ms, layout, teasers, cover, shown, got, wantKey, pics]);
+    const sb = storeBooks(index, book, shop);
+    return { made, check: Kindle.check({ pages: made.pages, matter: sections, cover: cover ? cover.bytes : null, author, pictures: pics ? pics.map((p) => p.name) : undefined,
+      store: shop, dropped: made.dropped, gaps: Kindle.storeGaps(sb.books, sb.current, shop) }) };
+  }, [schema, index, book, ms, matterNow, layout, teasers, cover, shown, got, wantKey, pics, shop]);
 
   // Where each scene's writing box saves, for the line at the top.
   const [states, setStates] = useState<Record<string, { state: SaveState; message?: string }>>({});
@@ -193,7 +197,7 @@ export function BookScreen({ source, schema, index, book, part, online, syncing,
         {list && <div class="gull-scrim" onClick={() => setList(false)} />}
         <main class="gull-text">
           {panel === 'look' ? <LookPanel index={index} book={book} look={look} setLook={setLook} saved={savedLook} scope={lookScope} setScope={setLookScope} ownLook={ownLook} sendText={sendText} sendFiles={sendFiles} onClose={() => setPanel('part')} />
-            : panel === 'check' ? <CheckPanel source={source} schema={schema} index={index} book={book} check={built.check} onClose={() => setPanel('part')} />
+            : panel === 'check' ? <CheckPanel source={source} schema={schema} index={index} book={book} check={built.check} shop={shop} setShop={setShop} onClose={() => setPanel('part')} />
               : <PartPanel key={open.id} source={source} index={index} book={book} part={open} author={author} sendText={sendText} sendFiles={sendFiles} onSaved={onSaved} onLive={onLive}
                 onCaret={onCaret} onState={onState} onCommands={onCommands} cover={cover} onSync={onSync} go={go} />}
         </main>
@@ -429,8 +433,23 @@ const DETAILS: [string, string, string][] = [
   ['subtitle', 'Subtitle', 'As in KDP\'s Subtitle box. Shown on the title page.'],
   ['author', 'Author', 'As on the cover.'],
   ['publisher', 'Publisher', 'Shown at the foot of the title page, as on the copyright page.'],
-  ['amazon_url', 'Store link', 'The book\'s Kindle store link, once it is on sale or on pre-order. Every Also by page in the series links to it.']
+  ['amazon_url', 'Kindle link', 'The book\'s Amazon link, once it is on sale or on pre-order. Every Kindle file\'s Also by page in the series links to it.'],
+  ['apple_url', 'Apple Books link', 'Once it is on sale there. The Apple Books file links here instead of Amazon.'],
+  ['kobo_url', 'Kobo link', 'Once it is on sale there. Used by the Kobo file.'],
+  ['nook_url', 'Nook link', 'Barnes & Noble, once it is on sale there. Used by the Nook file.'],
+  ['google_url', 'Google Play link', 'Once it is on sale there. Used by the Google Play file.'],
+  ['other_url', 'Any store link', 'For the Any store file (Draft2Digital and the like): your website\'s page for the book, or a universal link such as Books2Read.']
 ];
+
+/** What each store's file is for, under Make (phase 4). Each is an EPUB 3; only its links differ. */
+const STORE_HINT: Record<string, string> = {
+  kindle: 'The file is an EPUB, the kind KDP asks for. Upload it on KDP\'s Manuscript step, or send it to your Kindle app to read it as a reader will.',
+  apple: 'An EPUB for Apple Books, linking to Apple Books only (Apple turns away books that link to Amazon). Upload it in Apple Books for Authors.',
+  kobo: 'An EPUB for Kobo Writing Life, linking to Kobo only.',
+  nook: 'An EPUB for Barnes & Noble Press, linking to Nook only.',
+  google: 'An EPUB for Google Play Books Partner Center, linking to Google Play only.',
+  any: 'An EPUB with no single store\'s links, for Draft2Digital and the like, or for advance readers. Its Also by links are your Any store links.'
+};
 
 function TitlePanel({ index, book, sendText, cover }: { index: VaultIndex; book: BookEntry; sendText: SendText; cover: EpubInput['cover'] }) {
   const data = index.notes[book.path] ? index.notes[book.path].data : {};
@@ -465,20 +484,24 @@ function TitlePanel({ index, book, sendText, cover }: { index: VaultIndex; book:
 
 // ---------------------------------------------------------------------------------------------------- check and make
 
-function CheckPanel({ source, schema, index, book, check, onClose }: { source: VaultSource; schema: Schema; index: VaultIndex; book: BookEntry; check: { problems: string[]; good: string[] }; onClose: () => void }) {
+function CheckPanel({ source, schema, index, book, check, shop, setShop, onClose }: {
+  source: VaultSource; schema: Schema; index: VaultIndex; book: BookEntry; check: { problems: string[]; good: string[] };
+  shop: string; setShop: (key: string) => void; onClose: () => void;
+}) {
   const [said, setSaid] = useState<{ error: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const store = Kindle.storeOf(shop);
   const make = async (anyway: boolean) => {
     setBusy(true);
-    setSaid({ error: false, text: 'Making the Kindle file…' });
+    setSaid({ error: false, text: 'Making the ' + store.label + ' file…' });
     try {
       // Made from the vault as it is this moment, so a page saved a second ago is in.
-      const k = await kindleFile(source, schema, index, book);
+      const k = await kindleFile(source, schema, index, book, new Date(), undefined, store.key);
       if (k.check.problems.length && !anyway) { setSaid({ error: true, text: 'Not made: ' + k.check.problems.length + (k.check.problems.length === 1 ? ' thing' : ' things') + ' to fix first (above), or press Download anyway.' }); return; }
       downloadBytes(k.bytes, k.name, 'application/epub+zip');
       setSaid({ error: false, text: 'Made ' + k.name + ': ' + k.chapters + (k.chapters === 1 ? ' chapter, ' : ' chapters, ') + k.words.toLocaleString() + ' words. Look for it in your downloads.' });
     } catch (e) {
-      setSaid({ error: true, text: 'The Kindle file could not be made: ' + (e as Error).message });
+      setSaid({ error: true, text: 'The ' + store.label + ' file could not be made: ' + (e as Error).message });
     } finally {
       setBusy(false);
     }
@@ -486,16 +509,19 @@ function CheckPanel({ source, schema, index, book, check, onClose }: { source: V
   const { problems, good } = check;
   return (
     <div class="gull-panel gull-check">
+      <div class="gull-stores" role="group" aria-label="Which store's file">
+        {Kindle.STORES.map((s) => <button key={s.key} type="button" class={s.key === store.key ? 'on' : ''} aria-pressed={s.key === store.key} onClick={() => { setShop(s.key); setSaid(null); }}>{s.label}</button>)}
+      </div>
       <h2>{problems.length ? 'Before you upload: ' + problems.length + (problems.length === 1 ? ' thing to fix' : ' things to fix') : 'Ready to upload'}</h2>
       {problems.length > 0 && <ul class="gull-problems">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
       {good.length > 0 && <ul class="gull-good">{good.map((p) => <li key={p}>{p}</li>)}</ul>}
       <p class="buttons">
-        <button type="button" class="primary" disabled={busy} onClick={() => void make(false)}>Make the Kindle file</button>
+        <button type="button" class="primary" disabled={busy} onClick={() => void make(false)}>Make the {store.label} file</button>
         {problems.length > 0 && <button type="button" class="link" disabled={busy} onClick={() => void make(true)}>Download anyway</button>}
         <button type="button" class="link" onClick={onClose}>Close</button>
       </p>
       {said && <p class={said.error ? 'error' : 'hint'} role="status">{said.text}</p>}
-      <p class="hint">The file is an EPUB, the kind KDP asks for. Upload it on KDP's Manuscript step, or send it to your Kindle app to read it as a reader will.</p>
+      <p class="hint">{STORE_HINT[store.key] || STORE_HINT.kindle}</p>
     </div>
   );
 }

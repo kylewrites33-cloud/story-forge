@@ -204,6 +204,26 @@
           "type": "string",
           "description": "The book's Kindle store link (https://www.amazon.com/dp/<ASIN>), once it is on sale or on pre-order. Every Also by page in the series links to it (2026-11-14)."
         },
+        "apple_url": {
+          "type": "string",
+          "description": "The book's Apple Books link, once it is on sale there. The Apple Books file's Also by pages link to it; that file never links to Amazon (Gull, 2026-12-18)."
+        },
+        "kobo_url": {
+          "type": "string",
+          "description": "The book's Kobo link, once it is on sale there. Used by the Kobo file, as apple_url is by the Apple Books file."
+        },
+        "nook_url": {
+          "type": "string",
+          "description": "The book's Barnes & Noble (Nook) link, once it is on sale there. Used by the Nook file."
+        },
+        "google_url": {
+          "type": "string",
+          "description": "The book's Google Play Books link, once it is on sale there. Used by the Google Play file."
+        },
+        "other_url": {
+          "type": "string",
+          "description": "The book's link for the Any store file (for Draft2Digital and the like): its page on your website or a universal link such as Books2Read. That file carries no single store's links."
+        },
         "series": {
           "type": "link",
           "to": "series"
