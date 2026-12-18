@@ -5,10 +5,10 @@
 import { chapterGroups, chapterHeading } from '../lib/board.ts';
 import { Prose, wordCount } from '../lib/prose.js';
 import { Kindle } from '../lib/kindle.js';
-import type { KindleSection } from '../lib/kindle.js';
+import type { KindleSection, LayoutPart, LayoutTeaser } from '../lib/kindle.js';
 import type { Manuscript } from '../lib/docx.ts';
 import type { BookEntry, NoteRecord, Schema, VaultIndex } from '../lib/types.ts';
-import { matterPath, seriesMatterPath } from '../lib/epub.ts';
+import { bookLayout, matterPath, seriesMatterPath, teasersOf } from '../lib/epub.ts';
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
@@ -53,7 +53,7 @@ export function gullChapters(schema: Schema, index: VaultIndex, book: BookEntry,
 export function asManuscript(chapters: GullChapter[]): Manuscript {
   const withProse = chapters.filter((c) => c.parts.length);
   return {
-    chapters: withProse.map((c) => ({ heading: c.heading, parts: c.parts.map((p) => p.prose) })),
+    chapters: withProse.map((c) => ({ id: /^CH-\d+$/i.test(c.key) ? c.key : '', num: c.num, heading: c.heading, parts: c.parts.map((p) => p.prose) })),
     words: withProse.reduce((n, c) => n + c.words, 0),
     scenes: withProse.reduce((n, c) => n + c.parts.length, 0)
   };
@@ -78,7 +78,11 @@ export type GullPart =
   | { kind: 'title'; id: 'title'; label: string }
   | { kind: 'matter'; id: string; label: string; page: GullMatter; inBook: boolean }
   | { kind: 'contents'; id: 'contents'; label: string }
-  | { kind: 'chapter'; id: string; label: string; chapter: GullChapter };
+  | { kind: 'chapter'; id: string; label: string; chapter: GullChapter }
+  /** A part page ("Part One"), before the chapter it starts (Gull, phase 3). `n` is its place in the layout. */
+  | { kind: 'part'; id: string; label: string; part: LayoutPart; n: number; inBook: boolean }
+  /** A teaser: another book's first chapters, after the last chapter. */
+  | { kind: 'teaser'; id: string; label: string; teaser: LayoutTeaser; n: number; inBook: boolean };
 
 const body = (index: VaultIndex, path: string) => { const n = index.notes[path]; return n ? n.body : ''; };
 const ALSO = /^also by\b/i;
@@ -115,11 +119,28 @@ export function bookParts(schema: Schema, index: VaultIndex, book: BookEntry, bo
   const goesIn = (m: GullMatter) => made.some((x) => x.place === m.place && x.title.toLowerCase() === m.title.toLowerCase());
   const page = (m: GullMatter, i: number): GullPart => ({ kind: 'matter', id: m.place + ':' + i + ':' + m.title, label: m.title, page: m, inBook: goesIn(m) });
   const front = matter.filter((m) => m.place === 'front'), back = matter.filter((m) => m.place === 'back');
+  // The layout (phase 3): each chapter's name as the book gives it (Prologue, Chapter 1 after it), the parts before
+  // their first chapter, the teasers after the last.
+  const layout = bookLayout(index, book);
+  const chapters = gullChapters(schema, index, book, bodies);
+  const inBook = asManuscript(chapters);
+  const named: string[] = [];
+  Kindle.arrange(inBook.chapters, layout, [], { prose: () => '', inline: (t: string) => t }).forEach((pg) => { if (pg.kind === 'chapter') named.push(pg.label); });
+  let k = 0;
+  const body: GullPart[] = [];
+  chapters.forEach((c) => {
+    const has = c.parts.length > 0;
+    layout.parts.forEach((p, n) => { if (p.starts && p.starts === c.key.toUpperCase()) body.push({ kind: 'part', id: 'part:' + n, label: p.name, part: p, n, inBook: has }); });
+    body.push({ kind: 'chapter', id: 'ch:' + c.key, label: has ? named[k++] || c.heading : c.heading, chapter: c });
+  });
+  const found = teasersOf(schema, index, layout);
+  const teasers = layout.teasers.map((t, n): GullPart => ({ kind: 'teaser', id: 'teaser:' + n, label: t.book, teaser: t, n, inBook: Boolean(found[n] && found[n]!.chapters.length) }));
   return [
     { kind: 'title', id: 'title', label: 'Title page' } as GullPart,
     ...front.map(page),
     { kind: 'contents', id: 'contents', label: 'Contents' } as GullPart,
-    ...gullChapters(schema, index, book, bodies).map((c): GullPart => ({ kind: 'chapter', id: 'ch:' + c.key, label: c.heading, chapter: c })),
+    ...body,
+    ...teasers,
     ...back.map(page)
   ];
 }
@@ -137,6 +158,8 @@ export function pageIdOf(parts: GullPart[], id: string): string {
     return 'ch' + String(n).padStart(3, '0');
   }
   if (!part.inBook) return '';
+  if (part.kind === 'part') return 'part' + (parts.filter((p) => p.kind === 'part' && p.inBook).indexOf(part) + 1);
+  if (part.kind === 'teaser') return 'teaser' + (part.n + 1);
   const same = parts.filter((p) => p.kind === 'matter' && p.page.place === part.page.place && p.inBook);
   return part.page.place + (same.indexOf(part) + 1);
 }

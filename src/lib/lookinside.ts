@@ -36,7 +36,7 @@ function dataUrl(made: Made, name: string): string {
 /** The look's fonts and pictures (Gull, phase 2) put in place as data, in a stylesheet or a page. */
 function inlined(made: Made, s: string): string {
   return s.replace(/url\((fonts\/[^)]+)\)/g, (m, n) => { const u = dataUrl(made, n); return u ? 'url(' + u + ')' : m; })
-    .replace(/src="((?:look-|fonts\/)[^"]+)"/g, (m, n) => { const u = dataUrl(made, n); return u ? 'src="' + u + '"' : m; });
+    .replace(/src="((?:look-|fonts\/|pictures\/)[^"]+)"/g, (m, n) => { const u = dataUrl(made, n); return u ? 'src="' + u + '"' : m; });
 }
 
 /** The body of an XHTML page, its links to other pages turned into links within the preview. */

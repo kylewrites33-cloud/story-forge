@@ -69,7 +69,7 @@ export function screen(p: string): string[] {
   return ['<w:p><w:pPr><w:pStyle w:val="VellumFlushLeft"/><w:spacing w:before="240" w:after="480"/><w:jc w:val="left"/></w:pPr>' + body + '</w:p>'];
 }
 
-export interface Manuscript { chapters: { heading: string; parts: string[] }[]; words: number; scenes: number }
+export interface Manuscript { chapters: { id?: string; num?: number | null; heading: string; parts: string[] }[]; words: number; scenes: number }
 
 /** The book in reading order: every scene with prose (test drives left out), its notes and headings taken away. */
 export function manuscript(schema: Schema, index: VaultIndex, book: BookEntry): Manuscript {
@@ -85,7 +85,8 @@ export function manuscript(schema: Schema, index: VaultIndex, book: BookEntry): 
       scenes++;
       words += wordCount(Prose.proseText(prose));
     });
-    return { heading: g.num == null ? 'Unnumbered' : chapterHeading(g), parts };
+    const first = g.scenes.find((s) => typeof s.data.chapter_id === 'string' && s.data.chapter_id);
+    return { id: first ? String(first.data.chapter_id) : '', num: g.num, heading: g.num == null ? 'Unnumbered' : chapterHeading(g), parts };
   }).filter((c) => c.parts.length);
   return { chapters, words, scenes };
 }

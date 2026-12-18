@@ -1,6 +1,16 @@
 /** Types for kindle.js, the copy of sf.js's Kindle section. */
 export interface KindleSection { place: 'front' | 'back'; title: string; body: string }
-export interface KindlePage { id: string; label: string; html: string; kind: 'title' | 'matter' | 'chapter' }
+export interface KindlePage { id: string; label: string; html: string; kind: 'title' | 'matter' | 'chapter' | 'part' | 'teaser' }
+/** A chapter as the builders take it (a manuscript's chapter). */
+export interface KindleChapter { id?: string; num?: number | null; heading: string; parts: string[] }
+export interface ChapterSetting { kind: string; subtitle: string; heading: 'shown' | 'hidden' }
+export interface LayoutPart { name: string; starts: string; subtitle: string; body: string }
+export interface LayoutTeaser { book: string; chapters: number; body: string }
+/** A book's Book Layout note (Gull, phase 3): chapter settings by chapter_id, parts, teasers. */
+export interface BookLayout { chapters: Record<string, ChapterSetting>; parts: LayoutPart[]; teasers: LayoutTeaser[] }
+/** A body page as Kindle.arrange makes it. */
+export interface ArrangedPage { id: string; label: string; html: string; type: string; kind: 'chapter' | 'part' | 'teaser'; level: number; chapterKind?: string }
+export interface PictureAsset { key: string; file: string; paths: string[]; name: string; type: string }
 export interface KindleBook { title: string; number: number | null; url: string }
 export interface TitleInfo { title: string; subtitle?: string; series?: string; number?: number | null; author?: string; publisher?: string; logo?: string }
 /** A look as the builder takes it: one value per choice, the style it started from, picture file names. */
@@ -37,5 +47,15 @@ export declare const Kindle: {
   bookMatter(bookBody: string, seriesBody: string, seriesName: string, books: KindleBook[], current: { title: string; url?: string }): KindleSection[];
   imageSize(bytes: Uint8Array | null): { width: number; height: number } | null;
   coverProblems(bytes: Uint8Array | null): string[];
+  QUIET: RegExp;
+  CHAPTER_KINDS: [string, string][];
+  layoutOf(body: string): BookLayout;
+  layoutText(layout: BookLayout): string;
+  headingParts(heading: string): { num: string; title: string };
+  arrange(chs: KindleChapter[], layout: BookLayout | undefined, teasers: ({ book: string; body: string; chapters: KindleChapter[] } | null)[] | undefined, f: { prose: (text: string, firstClass?: string, flat?: boolean) => string; inline: (text: string) => string }): ArrangedPage[];
+  navList(entries: { href: string; label: string; level?: number }[], t: (s: string) => string): string;
+  picturePage(body: string): { alt: string; file: string } | null;
+  pictureAssets(matter: KindleSection[], folders: string[]): PictureAsset[];
+  pictureHtml(pic: { alt: string; file: string }): string;
   check(input: { pages: { label: string; html: string; kind: string }[]; matter: KindleSection[]; cover: Uint8Array | null; author: string }): { problems: string[]; good: string[] };
 };

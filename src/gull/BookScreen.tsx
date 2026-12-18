@@ -5,13 +5,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Kindle } from '../lib/kindle.js';
 import type { KindleSection } from '../lib/kindle.js';
-import { bookLook, bookLookPath, coverFile, epubFiles, kindleFile, lookFolder, lookNotePath, matterPath, seriesMatterPath, splitNote, starterMatter, starterSeriesMatter, type BookLook, type EpubInput } from '../lib/epub.ts';
+import { bookLayout, bookLook, bookLookPath, coverFile, epubFiles, kindleFile, lookFolder, lookNotePath, matterPath, matterPictures, seriesFolder, seriesMatterPath, splitNote, starterMatter, starterSeriesMatter, teasersOf, type BookLook, type EpubInput } from '../lib/epub.ts';
 import { coverSrc } from '../lib/lookinside.ts';
 import { isUnsaved, loadDrafts } from '../lib/drafts.ts';
 import { PREF, readPref, writePref } from '../lib/prefs.ts';
 import type { BookEntry, DeviceFile, NoteRecord, Schema, VaultIndex, VaultSource } from '../lib/types.ts';
 import type { LookAsset } from '../lib/kindle.js';
 import { LookPanel } from './LookPanel.tsx';
+import { addTeaser, ChapterSettings, PartPage, TeaserPage } from './LayoutPanels.tsx';
+import { fileBase64 } from '../lib/books.ts';
 import type { TextChange } from '../vault/text.ts';
 import type { EditorCommands } from '../write/prose.ts';
 import { asManuscript, blockAt, builtMatter, blockOffset, bookParts, chapterBlocks, gullChapters, pageIdOf, withNewPage, withPageMoved, withPageOut, withPageTitle, withPageWords, type GullMatter, type GullPart } from './data.ts';
@@ -80,7 +82,15 @@ export function BookScreen({ source, schema, index, book, part, online, syncing,
   const folder = lookFolder(panel === 'look' && lookScope === 'book' ? bookLookPath(book) : lookNotePath(index, book));
   const store = useRef<Record<string, Uint8Array>>({});
   const [got, setGot] = useState(0);
-  const want = Kindle.lookAssets(shown, folder);
+  // The pictures on front and back pages (a map; phase 3), found in the vault's tree.
+  const [pics, setPics] = useState<LookAsset[]>([]);
+  const matterNow = useMemo(() => builtMatter(index, book), [index, book]);
+  useEffect(() => {
+    let gone = false;
+    source.tree().then((t) => { if (!gone) setPics(matterPictures(t.files, matterNow, book)); }).catch(() => { /* offline */ });
+    return () => { gone = true; };
+  }, [source, matterNow, index]);
+  const want = Kindle.lookAssets(shown, folder).concat(pics);
   const wantKey = want.map((a) => a.path).join('|');
   useEffect(() => {
     if (!source.readBytes || !want.length) return;
@@ -105,10 +115,11 @@ export function BookScreen({ source, schema, index, book, part, online, syncing,
     const body = (p: string) => (index.notes[p] ? index.notes[p].body : '');
     const matter = builtMatter(index, book);
     const sections: KindleSection[] = Kindle.mergeMatter(Kindle.matterSections(body(matterPath(book))), Kindle.matterSections(body(seriesMatterPath(book))));
+    const layout = bookLayout(index, book);
     const input: EpubInput = {
       title: book.title, author, manuscript: asManuscript(gullChapters(schema, index, book, settled)), matter, cover,
       series: { name: book.seriesName, number: book.number }, subtitle: Kindle.subtitleOf(book.title, data), publisher: str(data.publisher),
-      look: Kindle.lookReady(shown, assets.map((a) => a.key)), assets
+      look: Kindle.lookReady(shown, assets.map((a) => a.key)), assets, layout, teasers: teasersOf(schema, index, layout)
     };
     const made = epubFiles(input);
     return { made, check: Kindle.check({ pages: made.pages, matter: sections, cover: cover ? cover.bytes : null, author }) };
@@ -176,8 +187,8 @@ export function BookScreen({ source, schema, index, book, part, online, syncing,
         <main class="gull-text">
           {panel === 'look' ? <LookPanel index={index} book={book} look={look} setLook={setLook} saved={savedLook} scope={lookScope} setScope={setLookScope} ownLook={ownLook} sendText={sendText} sendFiles={sendFiles} onClose={() => setPanel('part')} />
             : panel === 'check' ? <CheckPanel source={source} schema={schema} index={index} book={book} check={built.check} onClose={() => setPanel('part')} />
-              : <PartPanel key={open.id} source={source} index={index} book={book} part={open} author={author} sendText={sendText} onSaved={onSaved} onLive={onLive}
-                onCaret={onCaret} onState={onState} onCommands={onCommands} cover={cover} onSync={onSync} />}
+              : <PartPanel key={open.id} source={source} index={index} book={book} part={open} author={author} sendText={sendText} sendFiles={sendFiles} onSaved={onSaved} onLive={onLive}
+                onCaret={onCaret} onState={onState} onCommands={onCommands} cover={cover} onSync={onSync} go={go} />}
         </main>
         <aside class="gull-side" aria-label="Preview">
           <Preview made={built.made as Made} page={pageId} empty={empty} here={panel === 'part' && open.kind === 'chapter' ? here : -1} onBlock={open.kind === 'chapter' ? onBlock : undefined}
@@ -207,21 +218,23 @@ function PartList({ parts, open, go, index, book, author, sendText }: { parts: G
   };
   const row = (p: GullPart) => (
     <li key={p.id}>
-      <button type="button" class={'gull-part kind-' + p.kind + (p.id === open ? ' on' : '') + (p.kind === 'matter' && !p.inBook ? ' out' : '') + (p.kind === 'chapter' && !p.chapter.parts.length ? ' out' : '')}
+      <button type="button" class={'gull-part kind-' + p.kind + (p.id === open ? ' on' : '') + (p.kind === 'matter' && !p.inBook ? ' out' : '') + (p.kind === 'chapter' && !p.chapter.parts.length ? ' out' : '') + ((p.kind === 'part' || p.kind === 'teaser') && !p.inBook ? ' out' : '')}
         aria-current={p.id === open ? 'page' : undefined} onClick={() => go(p.id)}>
         <span class="t">{p.kind === 'chapter' ? chapterLabel(p.label) : p.label}</span>
         {p.kind === 'chapter' && <span class="sub">{p.chapter.title || (p.chapter.num == null ? '' : 'No title yet')}</span>}
+        {p.kind === 'part' && <span class="sub">{p.part.subtitle || 'Part page'}</span>}
+        {p.kind === 'teaser' && <span class="sub">{p.inBook ? 'Teaser: its first ' + (p.teaser.chapters === 1 ? 'chapter' : p.teaser.chapters + ' chapters') : 'Teaser: no chapters yet, left out'}</span>}
         {p.kind === 'matter' && p.page.from === 'series' && <span class="sub">For every {book.seriesName} book</span>}
         {p.kind === 'matter' && !p.inBook && <span class="sub">No words yet, left out</span>}
       </button>
     </li>
   );
   const front = parts.filter((p) => p.kind === 'title' || (p.kind === 'matter' && p.page.place === 'front'));
-  const chapters = parts.filter((p) => p.kind === 'contents' || p.kind === 'chapter');
-  const back = parts.filter((p) => p.kind === 'matter' && p.page.place === 'back');
+  const chapters = parts.filter((p) => p.kind === 'contents' || p.kind === 'chapter' || p.kind === 'part');
+  const back = parts.filter((p) => p.kind === 'teaser' || (p.kind === 'matter' && p.page.place === 'back'));
   const adder = (place: 'front' | 'back') => adding === place ? (
     <form class="gull-add" onSubmit={(e) => { e.preventDefault(); void add(); }}>
-      <input value={name} placeholder={place === 'front' ? 'Dedication, Epigraph…' : 'Acknowledgments, Next in the series…'} aria-label="The new page's name" onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+      <input value={name} placeholder={place === 'front' ? 'Half title, Dedication, Map…' : 'Acknowledgments, Next in the series…'} aria-label="The new page's name" onInput={(e) => setName((e.target as HTMLInputElement).value)} />
       <button type="submit" class="primary" disabled={!name.trim()}>Add</button>
       <button type="button" class="link" onClick={() => setAdding(null)}>Cancel</button>
     </form>
@@ -236,6 +249,7 @@ function PartList({ parts, open, go, index, book, author, sendText }: { parts: G
       <h2>Back</h2>
       <ul>{back.map(row)}</ul>
       {adder('back')}
+      <button type="button" class="link gull-add-link" onClick={() => void addTeaser(index, book, sendText).then((p) => setSaid(p || ''))}>+ Teaser</button>
       {said && <p class="hint" role="status">{said}</p>}
     </>
   );
@@ -249,11 +263,13 @@ function PartPanel(props: {
   source: VaultSource; index: VaultIndex; book: BookEntry; part: GullPart; author: string; sendText: SendText; onSaved: (n: NoteRecord) => void;
   onLive: (path: string, body: string) => void; onCaret: (path: string, body: string, offset: number) => void;
   onState: (path: string, state: SaveState, message?: string) => void; onCommands: (path: string, c: { current: EditorCommands | null }, lead: number) => void;
-  cover: EpubInput['cover']; onSync: () => Promise<void>;
+  cover: EpubInput['cover']; onSync: () => Promise<void>; sendFiles: SendFiles; go: (id: string) => void;
 }) {
   const { part } = props;
-  if (part.kind === 'chapter') return <ChapterPanel {...props} chapter={part.chapter} />;
-  if (part.kind === 'matter') return <MatterPanel index={props.index} book={props.book} page={part.page} author={props.author} sendText={props.sendText} />;
+  if (part.kind === 'chapter') return <ChapterPanel {...props} chapter={part.chapter} label={part.label} />;
+  if (part.kind === 'matter') return <MatterPanel index={props.index} book={props.book} page={part.page} author={props.author} sendText={props.sendText} sendFiles={props.sendFiles} />;
+  if (part.kind === 'part') return <PartPage index={props.index} book={props.book} part={part.part} n={part.n} sendText={props.sendText} />;
+  if (part.kind === 'teaser') return <TeaserPage index={props.index} book={props.book} teaser={part.teaser} n={part.n} inBook={part.inBook} sendText={props.sendText} />;
   if (part.kind === 'title') return <TitlePanel index={props.index} book={props.book} sendText={props.sendText} cover={props.cover} />;
   return (
     <div class="gull-panel">
@@ -263,8 +279,9 @@ function PartPanel(props: {
   );
 }
 
-function ChapterPanel({ source, index, chapter, onSaved, onLive, onCaret, onState, onCommands }: {
-  source: VaultSource; index: VaultIndex; chapter: GullPart extends infer P ? P extends { kind: 'chapter'; chapter: infer C } ? C : never : never;
+function ChapterPanel({ source, index, book, chapter, label, sendText, go, onSaved, onLive, onCaret, onState, onCommands }: {
+  source: VaultSource; index: VaultIndex; book: BookEntry; label: string; sendText: SendText; go: (id: string) => void;
+  chapter: GullPart extends infer P ? P extends { kind: 'chapter'; chapter: infer C } ? C : never : never;
   onSaved: (n: NoteRecord) => void; onLive: (path: string, body: string) => void; onCaret: (path: string, body: string, offset: number) => void;
   onState: (path: string, state: SaveState, message?: string) => void; onCommands: (path: string, c: { current: EditorCommands | null }, lead: number) => void;
 }) {
@@ -276,6 +293,10 @@ function ChapterPanel({ source, index, chapter, onSaved, onLive, onCaret, onStat
         <p class="num">{m ? 'Chapter ' + m[1] : chapter.heading}</p>
         {m && <h2>{m[2]}</h2>}
         <p class="hint">{chapter.words.toLocaleString()} words. Change a line here and it changes in Sparrow too: it is the same chapter.</p>
+        <details class="gull-chapter-settings">
+          <summary>Chapter settings: {label.replace(/:.*$/, '')}</summary>
+          <ChapterSettings index={index} book={book} chapter={chapter} label={chapter.parts.length ? label : ''} sendText={sendText} go={go} />
+        </details>
       </header>
       {notes.map((n, i) => (
         <div key={n.path} class="gull-scene">
@@ -288,7 +309,7 @@ function ChapterPanel({ source, index, chapter, onSaved, onLive, onCaret, onStat
   );
 }
 
-function MatterPanel({ index, book, page, author, sendText }: { index: VaultIndex; book: BookEntry; page: GullMatter; author: string; sendText: SendText }) {
+function MatterPanel({ index, book, page, author, sendText, sendFiles }: { index: VaultIndex; book: BookEntry; page: GullMatter; author: string; sendText: SendText; sendFiles: SendFiles }) {
   const path = page.from === 'book' ? matterPath(book) : seriesMatterPath(book);
   const series = page.from === 'series';
   const note = index.notes[path];
@@ -304,6 +325,22 @@ function MatterPanel({ index, book, page, author, sendText }: { index: VaultInde
     setSaid(problem ? { error: true, text: problem } : { error: false, text: done });
   };
   const saveWords = (w: string) => { clearTimeout(timer.current); timer.current = window.setTimeout(() => void send(withPageWords(noteBody, page.at, w), 'Saved.'), 1500); };
+  // A full-page picture (a map; phase 3): saved at once into the Pictures folder beside the note, then the page's words
+  // become that picture's line.
+  const pic = Kindle.picturePage(words);
+  const addPicture = async (file: File | undefined) => {
+    if (!file) return;
+    if (!/^image\/(png|jpeg)$/.test(file.type)) { setSaid({ error: true, text: 'That picture is not a PNG or JPEG. Save it as one and choose it again.' }); return; }
+    if (file.size > 5 * 1024 * 1024) { setSaid({ error: true, text: 'That picture is over 5 MB, which makes the book heavy to download. Choose a smaller one.' }); return; }
+    const name = (page.title.replace(/[^A-Za-z0-9 _-]+/g, '').trim() || 'Picture') + (file.type === 'image/png' ? '.png' : '.jpg');
+    const folder = series ? seriesFolder(book) : book.folder;
+    setSaid({ error: false, text: 'Saving the picture…' });
+    const problem = await sendFiles([{ path: folder + '/Pictures/' + name, taken: 'replace', base64: await fileBase64(file), message: 'pictures: ' + page.title.toLowerCase() + ' for ' + name }]);
+    if (problem) { setSaid({ error: true, text: problem }); return; }
+    const w = '![' + page.title.replace(/[[\]]/g, '') + '](' + name + ')';
+    setWords(w);
+    await send(withPageWords(noteBody, page.at, w), 'Picture saved. It fills the page.');
+  };
   useEffect(() => () => clearTimeout(timer.current), []);
   return (
     <div class="gull-panel gull-matter">
@@ -316,11 +353,18 @@ function MatterPanel({ index, book, page, author, sendText }: { index: VaultInde
         {series ? 'This page is written once for every ' + book.seriesName + ' book. A change here shows in all of them. ' : 'This page is this book\'s own. '}
         {page.place === 'front' ? 'It comes before chapter 1.' : 'It comes after the last chapter.'}
         {page.auto ? ' It lists the series\' other books that have a store link by itself, then the words below (your other series).' : ''}
-        {/^(copyright|dedication|epigraph)$/i.test(page.title) ? ' It shows without a heading and stays out of the contents.' : ''}
+        {Kindle.QUIET.test(page.title) ? ' It shows without a heading and stays out of the contents.' : ''}
       </p>
       <textarea class="gull-words" value={words} rows={14} spellcheck aria-label={'The words of ' + page.title}
         onInput={(e) => { const w = (e.target as HTMLTextAreaElement).value; setWords(w); setSaid({ error: false, text: 'Typing…' }); saveWords(w); }} />
-      <p class="hint">A blank line starts a new paragraph. A link: [the next book](https://…). *Italic* and **bold** as in Sparrow.</p>
+      <p class="hint">A blank line starts a new paragraph. A link: [the next book](https://…). *Italic* and **bold** as in Sparrow.{/^half[ -]?title$/i.test(page.title) ? ' A Half title page shows the book\'s title alone, whatever is written here.' : ''}</p>
+      <p class="buttons">
+        <label class="button">
+          {pic ? 'Change the picture' : 'Make this page a picture'}
+          <input type="file" accept="image/png,image/jpeg" hidden onChange={(e) => { const i = e.target as HTMLInputElement; void addPicture(i.files ? i.files[0] : undefined); i.value = ''; }} />
+        </label>
+        <span class="hint">{pic ? 'The page is the picture ' + pic.file + ', the width of the screen.' : 'For a map or a full-page picture: PNG or JPEG.'}</span>
+      </p>
       <p class="buttons">
         <button type="button" onClick={() => void send(withPageMoved(noteBody, page.at, -1), 'Moved up.')}>Move up</button>
         <button type="button" onClick={() => void send(withPageMoved(noteBody, page.at, 1), 'Moved down.')}>Move down</button>

@@ -2899,7 +2899,36 @@
           "type": "date"
         }
       },
-      "body": "One `## Front: <page name>` or `## Back: <page name>` heading per page, in reading order: front pages come before chapter 1, back pages after the last chapter. Under it the page's words as plain prose; web links as [words](https://...). Pages named Copyright, Dedication or Epigraph show without a heading. A page whose name starts with \"Also by\" lists the series' other books that have an `amazon_url`, each linked, then its own words (other series); a line that names or links the book it is in is left out. Text above the first heading is a note to the team and is left out of the book."
+      "body": "One `## Front: <page name>` or `## Back: <page name>` heading per page, in reading order: front pages come before chapter 1, back pages after the last chapter. Under it the page's words as plain prose; web links as [words](https://...). Pages named Copyright, Dedication or Epigraph show without a heading. A page whose name starts with \"Also by\" lists the series' other books that have an `amazon_url`, each linked, then its own words (other series); a line that names or links the book it is in is left out. Text above the first heading is a note to the team and is left out of the book. A page named Half title shows the book's title alone (its words are not used). A page whose only words are a picture line, ![words](Map.png), is a full-page picture: the file is in the book's Pictures/ folder (or the series'), PNG or JPEG."
+    },
+    "book-layout": {
+      "description": "How a book's chapters sit in its Kindle file (Gull, phase 3, 2026-12-18; Kyle, 2026-12-17: \"build the app as planned\"): a chapter that is a prologue, epilogue, interlude or has no number, a chapter's subtitle, a hidden heading, parts (\"Part One\") and teasers (the first chapters of another book at the end). One note per book, written by Gull. A chapter is named by its chapter_id, so moving chapters keeps its settings.",
+      "scope": [
+        "book"
+      ],
+      "folder": "",
+      "filename": "Book Layout",
+      "required": [
+        "type",
+        "title"
+      ],
+      "properties": {
+        "type": {
+          "const": "book-layout"
+        },
+        "title": {
+          "type": "string",
+          "description": "\"Book layout\"."
+        },
+        "source": {
+          "type": "string",
+          "description": "Who wrote the first version (Gull, Kyle, or an agent)."
+        },
+        "created": {
+          "type": "date"
+        }
+      },
+      "body": "One section per setting. `## Chapter CH-007`, then `kind: prologue` (or epilogue, interlude, unnumbered; chapter is the default), `subtitle: <words>` and `heading: hidden` as needed. `## Part: <name>`, then `starts: CH-007` (the chapter it comes before) and `subtitle: <words>`, then the part page's words, if any. `## Teaser: <another book's title>`, then `chapters: 1` (1 to 5) and the words that go before them. Numbered chapters count on past a prologue or unnumbered chapter, so the book's first numbered chapter is Chapter 1."
     },
     "book-look": {
       "description": "A look for a book's Kindle file: chapter headings, their font and size, first paragraphs, scene breaks and ornaments, paragraphs and hyphens, a heading picture and a publisher logo. The series' note (Kyle, 2026-11-14, Kindle plan Build 2) sets every book in the series; a book's own Book Look.md beside its Book.md wins whole (Gull, phase 2, 2026-12-18). Chosen in Gull's Look; sf compile --epub reads it too. A property left out is its first choice, the look the file had before. Pictures are file names in the Look/ folder beside the note.",

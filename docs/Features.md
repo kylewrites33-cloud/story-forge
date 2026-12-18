@@ -2269,6 +2269,21 @@ section; what is missing falls back: the reader's font, no picture, the fleuron)
 an unnumbered chapter come with phase 3. The GitHub tests run EPUBCheck on two styled books too (fonts, ornaments,
 pictures), and `tests/webkit/gull.mjs` presses Quest, adds a heading picture and saves the book's own look.
 
+Phase 3a, story pages (2026-12-18): Vellum's chapter settings, parts and teasers, kept in the book's `Book Layout.md`
+(type `book-layout`, written by Gull; a chapter is named there by its chapter_id, so moving chapters keeps its settings).
+A chapter's Chapter settings (over its text): In the book: Chapter, Prologue, Epilogue, Interlude or No number (the
+numbered chapters count on past the others, so the first numbered chapter is Chapter 1); a Subtitle in italics under
+the title; the Heading shown or hidden (the chapter stays in the contents); + Start a part here. A part ("Part One",
+with a subtitle and words of its own) is a page before its first chapter, listed in the parts on the left, and the
+contents list its chapters under it. + Teaser (under Back) puts the first chapters (one to three) of another book after
+the last chapter, with words before them; it starts with the series' next book and shows that book as written in
+Sparrow now. Front and back pages: a page named Half title shows the book's title alone; Make this page a picture
+saves a PNG or JPEG into a `Pictures/` folder beside the matter note and makes the page that picture, the width of the
+screen (a map). The same shared builder (`Kindle.layoutOf`, `arrange`, `navList`, `picturePage`) makes these pages in Gull,
+the Kindle file and `sf compile --epub`. Box sets, and a page only in the ebook or only in print, wait (print is not
+built). Checked: EPUBCheck on a laid-out book (tests/epubcheck/), `tests/gull-layout.test.ts` (sf and the app make the
+same part, half title and picture pages), and `tests/webkit/gull.mjs` (Prologue, a part and a teaser saved from Gull).
+
 What the Kindle file is, from before Gull:
   The Kindle file (Kyle, 2026-11-04: "Start on step 1", the first step of the vault's `Docs/Sparrow/17 Replacing Vellum.md`)
   sits under Export to Word, on Book details and Publish's first page: Make the Kindle file downloads the book as an EPUB 3

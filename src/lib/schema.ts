@@ -84,6 +84,8 @@ EXTRA_TYPES.push('chapter-titles');
 EXTRA_TYPES.push('book-matter');
 // A series' look for its Kindle files (2026-11-14).
 EXTRA_TYPES.push('book-look');
+// A book's layout for its Kindle files: parts, prologue and epilogue, teasers (Gull, phase 3, 2026-12-18).
+EXTRA_TYPES.push('book-layout');
 // Kyle's choices from his phone, put in when the book is opened (Sparrow Pocket, 2026-11-21; src/vault/phone.ts).
 EXTRA_TYPES.push('phone-choices');
 

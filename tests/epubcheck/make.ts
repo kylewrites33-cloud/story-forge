@@ -50,4 +50,15 @@ const styled = (look: Record<string, string>) => {
 };
 fs.writeFileSync(path.join(out, 'styled.epub'), styled({ ...quest, heading_image: 'Heading.png', logo: 'Logo.png' }));
 fs.writeFileSync(path.join(out, 'styled-picture-break.epub'), styled({ ...Kindle.LOOK_DEFAULT, heading_font: 'cinzel', scene_break: 'ornament', ornament: 'picture', break_image: 'Ornament.png' }));
-console.log('Made demo.epub, hard-cases.epub, styled.epub and styled-picture-break.epub in ' + out);
+// Gull, phase 3: parts, a prologue with a subtitle, a hidden heading, an epilogue, a teaser, a half title and a map.
+const lch = (id: string, n: number, title: string) => ({ id, num: n, heading: 'Chapter ' + n + ': ' + title, parts: [chapter] });
+const layout = Kindle.layoutOf('## Chapter CH-001\nkind: prologue\nsubtitle: Long ago\n\n## Chapter CH-003\nheading: hidden\n\n## Chapter CH-004\nkind: epilogue\n\n## Part: Part One\nstarts: CH-002\nsubtitle: The Road\n\nWords on the part page.\n\n## Part: Part Two\nstarts: CH-003');
+const mapAssets = [{ key: 'picture', path: 'Pictures/Map.png', name: 'pictures/Map.png', type: 'image/png', data: pngCover }];
+fs.writeFileSync(path.join(out, 'layout.epub'), buildEpub({
+  title: 'Laid Out', author: 'Test Author', layout, assets: mapAssets,
+  manuscript: { chapters: [lch('CH-001', 1, 'Before'), lch('CH-002', 2, 'Start'), lch('CH-003', 3, 'Middle'), lch('CH-004', 4, 'After')], words: 800, scenes: 4 },
+  teasers: [null, { book: 'Ember Road 2', body: 'Read on for the start of the next book.', chapters: [lch('CH-001', 1, 'Next')] }],
+  matter: matterPages('## Front: Half title\n**Laid Out**\n\n## Front: Copyright\nCopyright © 2026 Test Author.\n\n## Front: Map\n![The road](Map.png)\n\n## Back: About the Author\nWrites.'),
+  cover: { bytes: pngCover, type: 'image/png' }
+}));
+console.log('Made demo.epub, hard-cases.epub, styled.epub, styled-picture-break.epub and layout.epub in ' + out);
