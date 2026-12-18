@@ -72,8 +72,11 @@ export const Kindle = (() => {
   // ------------------------------------------------------------------ the stylesheet
   // Checked against Amazon's Kindle Publishing Guidelines 2026.3 (read 2026-11-14): body text keeps the reader's own
   // font, size, colour and justification; headings say their alignment (11.3.1); side margins and padding are percents
-  // (11.3.5); page breaks are page-break-before (11.3.7). Borders take the text colour, so a screen's box shows in
-  // dark mode too. A long screen may split across pages, so no half-empty page is left before it.
+  // (11.3.5); page breaks are page-break-before (11.3.7). System screens look as they did in Kyle's Vellum file of Book 1
+  // (Kyle, 2026-12-17: "system screen should look how it does in the latest Book 1 Vellum epub"): Vellum's left
+  // Alignment Block with Inset, read from its stylesheet. A margin of 1.5em each side (the paragraph indent), 1.4em
+  // above and below, every line flush left, a gap between parts of 1.4em, the title plain bold. No line, no shading,
+  // no small caps, and nothing holds a screen on one page, so a long one splits at a page turn as in Vellum.
   const CSS = [
     'p{margin:0;text-indent:1.5em;}',
     'p.first,p.noindent{text-indent:0;}',
@@ -81,11 +84,10 @@ export const Kindle = (() => {
     'h1.chapter{text-align:center;font-weight:normal;margin:2em 0 1.5em;page-break-before:always;}',
     'h1.chapter .num{display:block;font-size:0.75em;letter-spacing:0.12em;text-transform:uppercase;}',
     'h1.chapter .ctitle{display:block;font-size:1.3em;margin-top:0.4em;}',
-    'div.screen{margin:1em 2%;padding:0.5em 4%;border:1px solid;page-break-inside:avoid;}',
-    'div.screen.long{page-break-inside:auto;}',
-    'div.screen p{text-indent:0;text-align:left;}',
-    'div.screen p.t{font-weight:bold;font-variant:small-caps;letter-spacing:0.04em;}',
-    'div.screen p.sp{margin-top:0.8em;}',
+    'div.screen{margin:1.4em 1.5em;}',
+    'div.screen p{text-indent:0;text-align:left;margin:0;}',
+    'div.screen p.t{font-weight:bold;}',
+    'div.screen p.sp{margin-top:1.4em;}',
     'section.titlepage{text-align:center;margin-top:25%;}',
     'section.titlepage h1{text-align:center;font-weight:normal;font-size:1.8em;margin:0 0 0.6em;}',
     'section.titlepage p{text-align:center;text-indent:0;}',
@@ -105,7 +107,7 @@ export const Kindle = (() => {
     'nav li{margin:0.3em 0;}'
   ].join('\n') + '\n';
 
-  // A screen longer than this many lines may split across pages.
+  // Kept for older callers: since 2026-12-17 every screen may split across pages, as in Vellum.
   const LONG_SCREEN = 8;
 
   // ------------------------------------------------------------------ the title page

@@ -28,7 +28,7 @@ function unzip(buf: Uint8Array): [string, Uint8Array][] {
 }
 const text = (files: [string, Uint8Array][], name: string) => new TextDecoder().decode(files.find(([n]) => n === name)![1]);
 
-test('a System screen (format C1) is a box: bold title, one line per fact, a lone ">" a gap, no ">" marks left', () => {
+test('a System screen (format C1) is Vellum\'s inset block: bold title, one line per fact, a lone ">" a gap, no ">" marks left', () => {
   const html = screenHtml('> **Common Sparrow**\n> Level 1\n>\n> HP: 3/10\n> *Note: fine print.*');
   assert.equal(html, '<div class="screen"><p class="t">Common Sparrow</p><p>Level 1</p><p class="sp">HP: 3/10</p><p><em>Note: fine print.</em></p></div>');
   assert.equal(screenHtml('> MIND: 79.1 [Status Effect -20 pts]'), '<div class="screen"><p>MIND: 79.1 [Status Effect -20 pts]</p></div>');
@@ -90,4 +90,18 @@ test('the demo book makes a Kindle file with its matter, and says the cover is m
   assert.match(k.name, /\.epub$/);
   assert.deepEqual(k.missing, ['the cover']);
   assert.match(text(unzip(k.bytes), 'OEBPS/front1.xhtml'), /Copyright © 2026 Test Author/);
+});
+
+test('System screens look as in Kyle\'s Vellum file of Book 1: inset both sides, bold title, no box, free to split (2026-12-17)', async () => {
+  const { Kindle } = await import('../src/lib/kindle.js');
+  const css = Kindle.CSS.split('\n').filter((l: string) => /div\.screen/.test(l)).join('\n');
+  // Vellum: div.alignment-block.inset-block { margin-left and margin-right 1.5em }, 1.4em above and below, lines left
+  // with no indent, a gap of 1.4em, the title plain bold.
+  assert.match(css, /div\.screen\{margin:1\.4em 1\.5em;\}/);
+  assert.match(css, /div\.screen p\{text-indent:0;text-align:left;margin:0;\}/);
+  assert.match(css, /div\.screen p\.t\{font-weight:bold;\}/);
+  assert.match(css, /div\.screen p\.sp\{margin-top:1\.4em;\}/);
+  assert.doesNotMatch(css, /border|padding|small-caps|page-break/);
+  const long = screenHtml(Array.from({ length: 12 }, (_, i) => '> line ' + i).join('\n'));
+  assert.match(long, /^<div class="screen">/);
 });

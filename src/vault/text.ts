@@ -47,6 +47,9 @@ export type TextChange =
   /** Book details, Book look (2026-11-14): a series' look for its Kindle files, one property line per choice. `start` is
    * the note's text when the vault does not have it yet; `name` is the series, for the history. */
   | { what: 'look'; values: Record<string, string>; start: string; name: string }
+  /** Gull's title page (2026-12-17): the book's details for the Kindle file (subtitle, author, publisher, store link,
+   * ebook ISBN, language), one property line each on Book.md. `name` is the book, for the history. */
+  | { what: 'details'; values: Record<string, string>; name: string }
   /** Kyle's choices from his phone (2026-11-21, src/vault/phone.ts): this device starts putting a phone note in. The
    * note says `applying` and when; nothing changes when it is applied already, or another device started on it less
    * than ten minutes before `at`. */
@@ -118,6 +121,7 @@ export function validChange(c: unknown): c is TextChange {
   if (x.what === 'log-typed') return typeof x.date === 'string' && typeof x.words === 'number' && x.words > 0 && typeof x.at === 'string' && perBook(x.books);
   if (x.what === 'log-typing') return typeof x.date === 'string' && typeof x.minutes === 'number' && x.minutes > 0 && typeof x.at === 'string' && perBook(x.books);
   if (x.what === 'change-reply') return typeof x.id === 'string' && /^C-\d+$/i.test(x.id) && typeof x.words === 'string' && x.words.trim().length > 0;
+  if (x.what === 'details') return Boolean(x.values) && typeof x.values === 'object' && Object.values(x.values).every((v) => typeof v === 'string') && typeof x.name === 'string';
   if (x.what === 'look') return Boolean(x.values) && typeof x.values === 'object' && Object.values(x.values).every((v) => typeof v === 'string') && typeof x.start === 'string' && typeof x.name === 'string';
   if (x.what === 'words') return (x.of === 'matter' || x.of === 'braindump') && typeof x.was === 'string' && typeof x.body === 'string' && typeof x.start === 'string' && typeof x.name === 'string';
   return x.what === 'recipe' && typeof x.use_for === 'string' && typeof x.body === 'string';
@@ -135,6 +139,7 @@ export function changeText(text: string, c: TextChange): string {
   if (c.what === 'log-typing') return addTypingToDay(text, c.date, c.minutes, new Date(c.at), c.books);
   if (c.what === 'words') return withWords(text, c);
   if (c.what === 'look') return Object.keys(c.values).reduce((t, k) => Frontmatter.setScalar(t, k, c.values[k]) as string, text || c.start);
+  if (c.what === 'details') return Object.keys(c.values).reduce((t, k) => Frontmatter.setScalar(t, k, c.values[k]) as string, text);
   if (c.what === 'change-reply') return addReply(text, c.id, c.words);
   if (c.what === 'phone-claim') return claimText(text, c.at);
   if (c.what === 'phone-results') return resultsText(text, c.results, c.at);
@@ -150,7 +155,7 @@ export function changeRecord(note: NoteRecord, c: TextChange): NoteRecord {
   if (c.what === 'workflow-note') return { ...note, body: addWorkflowNote(note.body, c.note, c.day) };
   // A day of the Writing Log, and a note whose words Kyle wrote in a box, are made again from their properties and
   // words, exactly as their text is.
-  if (startsNote(c) || c.what === 'phone-claim' || c.what === 'phone-results') return makeNote(note.path, note.sha, changeText(Frontmatter.join(note.data, note.body), c));
+  if (startsNote(c) || c.what === 'details' || c.what === 'phone-claim' || c.what === 'phone-results') return makeNote(note.path, note.sha, changeText(Frontmatter.join(note.data, note.body), c));
   if (c.what === 'taken') return takenRecord(note, c.names);
   if (c.what === 'through') {
     const now = rewriteDone(note);
@@ -177,6 +182,7 @@ export function changeMessage(text: string, c: TextChange, path: string): string
   if (c.what === 'log-typing') return 'log: ' + c.minutes + (c.minutes === 1 ? ' minute' : ' minutes') + ' typing on ' + c.date + '\n\nKept by the Sparrow app.';
   if (c.what === 'change-reply') return 'changes: Kyle replied on ' + c.id.toUpperCase() + ' in ' + path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, '') + '\n\nWritten in the Sparrow app.';
   if (c.what === 'look') return 'book look: ' + c.name + '\n\nChosen in the Sparrow app.';
+  if (c.what === 'details') return 'book details: ' + c.name + '\n\nSet in Gull.';
   if (c.what === 'phone-claim') return 'phone: putting in Kyle\'s choices from his phone\n\nSparrow puts them in with its own buttons and writes each result on the note.';
   if (c.what === 'phone-results') {
     const put = c.results.filter((r) => /^applied/.test(r.result)).length;

@@ -31,15 +31,40 @@ function body(xhtml: string): string {
 
 /** The whole book as one page for a sandboxed frame: the cover, then every page in reading order, each starting a new
  * "screen" the way the Kindle starts a new page. */
-export function previewDoc(made: { files: { name: string; data: string | Uint8Array }[]; pages: KindlePage[] }, paper: Paper, size: TypeSize): string {
-  const file = (n: string) => made.files.find((f) => f.name === 'OEBPS/' + n);
-  const css = file('style.css');
-  const cover = made.files.find((f) => /^OEBPS\/cover\.(jpg|png)$/.test(f.name));
+/** The reader's own look (a Kindle's paper, ink and type) and then the file's stylesheet. */
+function readerCss(made: Made, paper: Paper, size: TypeSize): string {
+  const css = made.files.find((f) => f.name === 'OEBPS/style.css');
   const [bg, fg] = PAPER[paper];
-  const reader = 'html{background:' + bg + ';}body{margin:0;padding:24px 6%;background:' + bg + ';color:' + fg + ';font-family:Georgia,"Bookerly","Times New Roman",serif;' +
+  return 'html{background:' + bg + ';}body{margin:0;padding:24px 6%;background:' + bg + ';color:' + fg + ';font-family:Georgia,"Bookerly","Times New Roman",serif;' +
     'font-size:' + SIZE[size] + 'px;line-height:1.5;text-align:justify;-webkit-hyphens:auto;hyphens:auto;}' +
     'a{color:inherit;}.pg{border-top:1px dashed ' + fg + '33;padding-top:1.5em;margin-top:2.5em;}.pg:first-child{border:0;margin:0;padding:0;}' +
-    '.cover{text-align:center;}.cover img{max-width:100%;max-height:90vh;}';
+    '.cover{text-align:center;}.cover img{max-width:100%;max-height:90vh;}' + (css ? text(css.data) : '');
+}
+
+type Made = { files: { name: string; data: string | Uint8Array }[]; pages: KindlePage[] };
+
+/** A picture of the file's cover, ready for an img's src, or ''. */
+export function coverSrc(made: Made): string {
+  const cover = made.files.find((f) => /^OEBPS\/cover\.(jpg|png)$/.test(f.name));
+  return cover && typeof cover.data !== 'string' ? 'data:image/' + (cover.name.endsWith('png') ? 'png' : 'jpeg') + ';base64,' + base64(cover.data) : '';
+}
+
+/** One page of the file (Gull's preview beside the text, 2026-12-17): its stylesheet with the reader's look, and the
+ * page's own body. `id` is the page's name in the file (title, front1, nav, ch007, back2). The contents page is the
+ * file's own. Answers null when the file has no such page. */
+export function previewPage(made: Made, id: string, paper: Paper, size: TypeSize): { css: string; html: string } | null {
+  const css = readerCss(made, paper, size);
+  if (id === 'nav') {
+    const nav = made.files.find((f) => f.name === 'OEBPS/nav.xhtml');
+    return nav ? { css, html: body(text(nav.data)) } : null;
+  }
+  const p = made.pages.find((x) => x.id === id);
+  return p ? { css, html: p.html } : null;
+}
+
+export function previewDoc(made: Made, paper: Paper, size: TypeSize): string {
+  const file = (n: string) => made.files.find((f) => f.name === 'OEBPS/' + n);
+  const cover = made.files.find((f) => /^OEBPS\/cover\.(jpg|png)$/.test(f.name));
   const nav = file('nav.xhtml');
   const out: string[] = [];
   if (cover && typeof cover.data !== 'string') out.push('<div class="pg cover"><img alt="The cover" src="data:image/' + (cover.name.endsWith('png') ? 'png' : 'jpeg') + ';base64,' + base64(cover.data) + '"/></div>');
@@ -48,6 +73,6 @@ export function previewDoc(made: { files: { name: string; data: string | Uint8Ar
     if (!navDone && nav && p.kind === 'chapter') { out.push('<div class="pg" id="nav">' + body(text(nav.data)) + '</div>'); navDone = true; }
     out.push('<div class="pg" id="' + p.id + '">' + p.html + '</div>');
   });
-  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>' + reader + (css ? text(css.data) : '') +
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>' + readerCss(made, paper, size) +
     '</style></head><body>' + out.join('\n') + '</body></html>';
 }
