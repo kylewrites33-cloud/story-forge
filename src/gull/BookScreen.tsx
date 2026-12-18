@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Kindle } from '../lib/kindle.js';
 import type { KindleSection } from '../lib/kindle.js';
-import { bookLayout, bookLook, bookLookPath, coverFile, epubFiles, kindleFile, lookFolder, lookNotePath, matterPath, matterPictures, seriesFolder, seriesMatterPath, splitNote, starterMatter, starterSeriesMatter, teasersOf, type BookLook, type EpubInput } from '../lib/epub.ts';
+import { bookLayout, bookLook, chapterTexts, bookLookPath, coverFile, epubFiles, kindleFile, lookFolder, lookNotePath, matterPath, matterPictures, seriesFolder, seriesMatterPath, splitNote, starterMatter, starterSeriesMatter, teasersOf, type BookLook, type EpubInput } from '../lib/epub.ts';
 import { coverSrc } from '../lib/lookinside.ts';
 import { isUnsaved, loadDrafts } from '../lib/drafts.ts';
 import { PREF, readPref, writePref } from '../lib/prefs.ts';
@@ -16,6 +16,7 @@ import { addTeaser, ChapterSettings, PartPage, TeaserPage } from './LayoutPanels
 import { fileBase64 } from '../lib/books.ts';
 import type { TextChange } from '../vault/text.ts';
 import type { EditorCommands } from '../write/prose.ts';
+import { INSERTS, insertion, pictureName, type InsertKind } from './insert.ts';
 import { asManuscript, blockAt, builtMatter, blockOffset, bookParts, chapterBlocks, gullChapters, pageIdOf, withNewPage, withPageMoved, withPageOut, withPageTitle, withPageWords, type GullMatter, type GullPart } from './data.ts';
 import { GullMark } from './Mark.tsx';
 import { Preview, type Made } from './Preview.tsx';
@@ -82,15 +83,22 @@ export function BookScreen({ source, schema, index, book, part, online, syncing,
   const folder = lookFolder(panel === 'look' && lookScope === 'book' ? bookLookPath(book) : lookNotePath(index, book));
   const store = useRef<Record<string, Uint8Array>>({});
   const [got, setGot] = useState(0);
-  // The pictures on front and back pages (a map; phase 3), found in the vault's tree.
-  const [pics, setPics] = useState<LookAsset[]>([]);
+  // The pictures on front and back pages (a map; phase 3) and inside chapters (phase 3b), found in the vault's tree. Until
+  // the tree is read, the ready check leaves pictures alone (null).
+  const [pics, setPics] = useState<LookAsset[] | null>(null);
   const matterNow = useMemo(() => builtMatter(index, book), [index, book]);
+  const layout = useMemo(() => bookLayout(index, book), [index, book]);
+  const teasers = useMemo(() => teasersOf(schema, index, layout), [schema, index, layout]);
+  const ms = useMemo(() => asManuscript(gullChapters(schema, index, book, settled)), [schema, index, book, settled]);
+  const texts = useMemo(() => chapterTexts(ms, teasers), [ms, teasers]);
+  // Looked for again only when the pictures named change, not at every letter typed.
+  const picKey = Kindle.pictureAssets(matterNow, [], texts).map((a) => a.file).join('|');
   useEffect(() => {
     let gone = false;
-    source.tree().then((t) => { if (!gone) setPics(matterPictures(t.files, matterNow, book)); }).catch(() => { /* offline */ });
+    source.tree().then((t) => { if (!gone) setPics(matterPictures(t.files, matterNow, book, texts)); }).catch(() => { /* offline */ });
     return () => { gone = true; };
-  }, [source, matterNow, index]);
-  const want = Kindle.lookAssets(shown, folder).concat(pics);
+  }, [source, picKey, index]);
+  const want = Kindle.lookAssets(shown, folder).concat(pics || []);
   const wantKey = want.map((a) => a.path).join('|');
   useEffect(() => {
     if (!source.readBytes || !want.length) return;
@@ -115,15 +123,14 @@ export function BookScreen({ source, schema, index, book, part, online, syncing,
     const body = (p: string) => (index.notes[p] ? index.notes[p].body : '');
     const matter = builtMatter(index, book);
     const sections: KindleSection[] = Kindle.mergeMatter(Kindle.matterSections(body(matterPath(book))), Kindle.matterSections(body(seriesMatterPath(book))));
-    const layout = bookLayout(index, book);
     const input: EpubInput = {
-      title: book.title, author, manuscript: asManuscript(gullChapters(schema, index, book, settled)), matter, cover,
+      title: book.title, author, manuscript: ms, matter, cover,
       series: { name: book.seriesName, number: book.number }, subtitle: Kindle.subtitleOf(book.title, data), publisher: str(data.publisher),
-      look: Kindle.lookReady(shown, assets.map((a) => a.key)), assets, layout, teasers: teasersOf(schema, index, layout)
+      look: Kindle.lookReady(shown, assets.map((a) => a.key)), assets, layout, teasers
     };
     const made = epubFiles(input);
-    return { made, check: Kindle.check({ pages: made.pages, matter: sections, cover: cover ? cover.bytes : null, author }) };
-  }, [schema, index, book, settled, cover, shown, got, wantKey]);
+    return { made, check: Kindle.check({ pages: made.pages, matter: sections, cover: cover ? cover.bytes : null, author, pictures: pics ? pics.map((p) => p.name) : undefined }) };
+  }, [schema, index, book, ms, layout, teasers, cover, shown, got, wantKey, pics]);
 
   // Where each scene's writing box saves, for the line at the top.
   const [states, setStates] = useState<Record<string, { state: SaveState; message?: string }>>({});
@@ -279,14 +286,49 @@ function PartPanel(props: {
   );
 }
 
-function ChapterPanel({ source, index, book, chapter, label, sendText, go, onSaved, onLive, onCaret, onState, onCommands }: {
-  source: VaultSource; index: VaultIndex; book: BookEntry; label: string; sendText: SendText; go: (id: string) => void;
+function ChapterPanel({ source, index, book, chapter, label, sendText, sendFiles, go, onSaved, onLive, onCaret, onState, onCommands }: {
+  source: VaultSource; index: VaultIndex; book: BookEntry; label: string; sendText: SendText; sendFiles: SendFiles; go: (id: string) => void;
   chapter: GullPart extends infer P ? P extends { kind: 'chapter'; chapter: infer C } ? C : never : never;
   onSaved: (n: NoteRecord) => void; onLive: (path: string, body: string) => void; onCaret: (path: string, body: string, offset: number) => void;
   onState: (path: string, state: SaveState, message?: string) => void; onCommands: (path: string, c: { current: EditorCommands | null }, lead: number) => void;
 }) {
   const notes = chapter.scenes.map((p) => index.notes[p]).filter(Boolean) as NoteRecord[];
   const m = /^Chapter\s+(\S+)\s*:\s*(.+)$/.exec(chapter.heading);
+  // The Insert row (phase 3b) puts a block where the cursor was last, in whichever scene that was; before Kyle has been
+  // in the chapter, at the end of its last scene.
+  const last = useRef('');
+  const boxes = useRef<Record<string, { current: EditorCommands | null }>>({});
+  const caret = useCallback((p: string, body: string, at: number) => { last.current = p; onCaret(p, body, at); }, [onCaret]);
+  const commands = useCallback((p: string, c: { current: EditorCommands | null }, lead: number) => { boxes.current[p] = c; onCommands(p, c, lead); }, [onCommands]);
+  const [said, setSaid] = useState<{ error: boolean; text: string } | null>(null);
+  const put = (kind: InsertKind, file = ''): boolean => {
+    const path = last.current && boxes.current[last.current] ? last.current : notes.length ? notes[notes.length - 1].path : '';
+    const c = path && boxes.current[path] ? boxes.current[path].current : null;
+    if (!c) { setSaid({ error: true, text: 'This chapter has no words to put it in yet.' }); return false; }
+    const text = c.text();
+    const sel = c.selection() || { start: text.length, end: text.length };
+    const ins = insertion(kind, text, sel.start, sel.end, file);
+    c.replaceRange(ins.start, ins.end, ins.text);
+    c.select(ins.select[0], ins.select[1]);
+    setSaid(null);
+    return true;
+  };
+  const addPicture = async (f: File | undefined) => {
+    if (!f) return;
+    if (!/^image\/(png|jpeg)$/.test(f.type)) { setSaid({ error: true, text: 'That picture is not a PNG or JPEG. Save it as one and choose it again.' }); return; }
+    if (f.size > 5 * 1024 * 1024) { setSaid({ error: true, text: 'That picture is over 5 MB, which makes the book heavy to download. Choose a smaller one.' }); return; }
+    setSaid({ error: false, text: 'Saving the picture…' });
+    // A name no other picture of the book has, so no picture is written over.
+    let name = pictureName(f.name, f.type);
+    try {
+      const have = new Set((await source.tree()).files.map((x) => x.path.toLowerCase()));
+      const stem = name.replace(/\.[^.]+$/, ''), ext = name.slice(stem.length);
+      for (let n = 2; have.has((book.folder + '/Pictures/' + name).toLowerCase()); n++) name = stem + '-' + n + ext;
+    } catch { /* offline: the save below says so */ }
+    const problem = await sendFiles([{ path: book.folder + '/Pictures/' + name, taken: 'refuse', base64: await fileBase64(f), message: 'pictures: ' + name + ' for ' + book.title }]);
+    if (problem) { setSaid({ error: true, text: problem }); return; }
+    if (put('picture', name)) setSaid({ error: false, text: 'Picture saved in the book\'s Pictures folder and put in the chapter.' });
+  };
   return (
     <div class="gull-panel gull-chapter">
       <header class="gull-chapter-head">
@@ -297,11 +339,18 @@ function ChapterPanel({ source, index, book, chapter, label, sendText, go, onSav
           <summary>Chapter settings: {label.replace(/:.*$/, '')}</summary>
           <ChapterSettings index={index} book={book} chapter={chapter} label={chapter.parts.length ? label : ''} sendText={sendText} go={go} />
         </details>
+        <div class="gull-insert" role="toolbar" aria-label="Insert in the chapter">
+          <span class="gull-insert-label">Insert</span>
+          {INSERTS.map((it) => it.kind === 'picture'
+            ? <label key={it.kind} class="button" title={it.hint}>{it.label}<input type="file" accept="image/png,image/jpeg" hidden onChange={(e) => { const i = e.target as HTMLInputElement; void addPicture(i.files ? i.files[0] : undefined); i.value = ''; }} /></label>
+            : <button key={it.kind} type="button" class="button" title={it.hint} onMouseDown={(e) => e.preventDefault()} onClick={() => put(it.kind)}>{it.label}</button>)}
+        </div>
+        {said && <p class={said.error ? 'error' : 'hint'} role="status">{said.text}</p>}
       </header>
       {notes.map((n, i) => (
         <div key={n.path} class="gull-scene">
           {i > 0 && <p class="gull-break" aria-hidden="true">* * *</p>}
-          <SceneBox source={source} note={n} label={'The words of ' + (str(n.data.title) || 'this scene')} onLive={onLive} onCaret={onCaret} onSaved={onSaved} onState={onState} commands={onCommands} />
+          <SceneBox source={source} note={n} label={'The words of ' + (str(n.data.title) || 'this scene')} onLive={onLive} onCaret={caret} onSaved={onSaved} onState={onState} commands={commands} />
         </div>
       ))}
       {!notes.length && <p class="hint">This chapter has no scenes.</p>}

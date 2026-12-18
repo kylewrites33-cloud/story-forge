@@ -16,6 +16,8 @@ export interface TitleInfo { title: string; subtitle?: string; series?: string; 
 /** A look as the builder takes it: one value per choice, the style it started from, picture file names. */
 export type KindleLook = Record<string, string>;
 /** A file the look needs: where it is in the vault and the name it takes in the book. */
+/** A scene cut into plain prose and Gull's blocks (phase 3b). */
+export type Segment = { type: 'prose'; text: string } | { type: 'block'; kind: string; opt: string; text: string } | { type: 'page-break' } | { type: 'picture'; alt: string; file: string };
 export interface LookAsset { key: string; path: string; name: string; type: string }
 export interface KindleStyle { key: string; name: string; about: string; values: Record<string, string> }
 export declare const Kindle: {
@@ -55,7 +57,11 @@ export declare const Kindle: {
   arrange(chs: KindleChapter[], layout: BookLayout | undefined, teasers: ({ book: string; body: string; chapters: KindleChapter[] } | null)[] | undefined, f: { prose: (text: string, firstClass?: string, flat?: boolean) => string; inline: (text: string) => string }): ArrangedPage[];
   navList(entries: { href: string; label: string; level?: number }[], t: (s: string) => string): string;
   picturePage(body: string): { alt: string; file: string } | null;
-  pictureAssets(matter: KindleSection[], folders: string[]): PictureAsset[];
+  pictureAssets(matter: KindleSection[], folders: string[], texts?: string[]): PictureAsset[];
+  BLOCK_KINDS: string[];
+  segments(text: string): Segment[];
+  pictureFiles(text: string): string[];
+  blockHtml(seg: Segment, f: { inline: (text: string) => string }): string;
   pictureHtml(pic: { alt: string; file: string }): string;
-  check(input: { pages: { label: string; html: string; kind: string }[]; matter: KindleSection[]; cover: Uint8Array | null; author: string }): { problems: string[]; good: string[] };
+  check(input: { pages: { label: string; html: string; kind: string }[]; matter: KindleSection[]; cover: Uint8Array | null; author: string; pictures?: string[] }): { problems: string[]; good: string[] };
 };

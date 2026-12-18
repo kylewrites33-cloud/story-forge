@@ -124,6 +124,7 @@ input:disabled { opacity: 0.7; }
 .gull .md-bi { font-style: italic; font-weight: 700; }
 .gull .md-quote { -webkit-box-decoration-break: clone; box-decoration-break: clone; padding-left: 1.4em; }
 .gull .md-qm, .gull .md-callout { color: var(--g-muted); }
+.gull .md-fence { color: var(--g-muted); font-size: 0.85em; }
 .gull .md-hl { background: #fff1a8; color: inherit; border-radius: 3px; }
 .gull .md-ask { background: var(--g-accent-soft); color: var(--g-accent); border-radius: 4px; }
 .gull [class*="lit-"], .gull .lit-show { background: rgba(242, 182, 50, 0.3); border-radius: 2px; }
@@ -172,3 +173,8 @@ input:disabled { opacity: 0.7; }
 .gull-chapter-settings { text-align: left; }
 .gull-settings .gull-look-row { grid-template-columns: 7rem 1fr; }
 @media (max-width: 560px) { .gull-settings .gull-look-row { grid-template-columns: 1fr; } }
+
+/* The Insert row: letters, text messages, quotes, verse, page breaks, pictures (phase 3b) */
+.gull-insert { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 4px; }
+.gull-insert-label { font-weight: 600; margin-right: 4px; }
+.gull-insert label.button { cursor: pointer; }

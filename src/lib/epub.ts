@@ -60,13 +60,15 @@ export function screenHtml(p: string): string {
 /** A run of prose (a scene, or a page of matter) as paragraphs; the first has no indent. */
 function proseHtml(text: string, firstClass = 'first', flat = false): string {
   let first = true;
-  return text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).map((p) => {
+  // Letters, text messages, quotes, verse, centred lines, page breaks and pictures (Gull, phase 3b) are made by the
+  // shared Kindle section; the paragraphs between them as before.
+  return Kindle.segments(text).map((seg) => (seg.type !== 'prose' ? Kindle.blockHtml(seg, { inline: inlineHtml }) : seg.text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).map((p) => {
     if (/^(#|\*\s?\*\s?\*)$/.test(p)) { first = true; return '<p class="break">* * *</p>'; }
     if (isScreen(p)) return screenHtml(p);
     const html = '<p' + (first || flat ? ' class="' + firstClass + '"' : '') + '>' + inlineHtml(p.replace(/\n/g, ' ')) + '</p>';
     first = false;
     return html;
-  }).join('\n');
+  }).join('\n'))).join('\n');
 }
 
 /** "Chapter 3: The Water Tank" shows as a small "Chapter 3" over the title. */
@@ -282,10 +284,18 @@ export function teasersOf(schema: Schema, index: VaultIndex, layout: BookLayout)
     return b ? { book: t.book, body: t.body, chapters: manuscript(schema, index, b).chapters.slice(0, t.chapters) } : null;
   });
 }
-/** The pictures on front and back pages (a map), found in the book's Pictures/ folder, else the series'. */
-export function matterPictures(files: { path: string; sha: string }[], matter: MatterPage[], book: BookEntry): (LookAsset & { sha: string })[] {
+/** The words of the book's chapters and its teasers' chapters, where pictures inside chapters are found. */
+export function chapterTexts(m: Manuscript, teasers: (Teaser | null)[] = []): string[] {
+  const all = m.chapters.slice();
+  teasers.forEach((t) => { if (t) t.chapters.forEach((c) => all.push(c)); });
+  return all.map((c) => c.parts.join('\n\n'));
+}
+
+/** The pictures on front and back pages (a map) and inside chapters, found in the book's Pictures/ folder, else the
+ * series'. One that is not there is left out, and the ready check names it. */
+export function matterPictures(files: { path: string; sha: string }[], matter: MatterPage[], book: BookEntry, texts: string[] = []): (LookAsset & { sha: string })[] {
   const out: (LookAsset & { sha: string })[] = [];
-  Kindle.pictureAssets(matter, [book.folder, seriesFolder(book)]).forEach((a) => {
+  Kindle.pictureAssets(matter, [book.folder, seriesFolder(book)], texts).forEach((a) => {
     const f = a.paths.map((p) => files.find((x) => x.path === p)).find(Boolean);
     if (f) out.push({ key: a.key, path: f.path, name: a.name, type: a.type, sha: f.sha });
   });
@@ -352,16 +362,17 @@ export async function kindleFile(source: VaultSource, schema: Schema, index: Vau
   if (!cover) missing.push('the cover');
   const ready = await readyLook(source, index, book, look);
   const assets = ready.assets.slice();
+  const layout = bookLayout(index, book);
+  const teasers = teasersOf(schema, index, layout);
   if (source.readBytes) {
     try {
-      for (const p of matterPictures((await source.tree()).files, matter, book)) assets.push({ key: p.key, path: p.path, name: p.name, type: p.type, data: new Uint8Array(await (await source.readBytes(p.path, p.sha)).arrayBuffer()) });
+      for (const p of matterPictures((await source.tree()).files, matter, book, chapterTexts(m, teasers))) assets.push({ key: p.key, path: p.path, name: p.name, type: p.type, data: new Uint8Array(await (await source.readBytes(p.path, p.sha)).arrayBuffer()) });
     } catch { /* offline: made without the picture */ }
   }
-  const layout = bookLayout(index, book);
   const input: EpubInput = { title: book.title, author, manuscript: m, matter, cover, series: { name: book.seriesName, number: book.number },
-    subtitle: Kindle.subtitleOf(book.title, data), publisher: str(data.publisher), look: ready.look, assets, layout, teasers: teasersOf(schema, index, layout) };
+    subtitle: Kindle.subtitleOf(book.title, data), publisher: str(data.publisher), look: ready.look, assets, layout, teasers };
   const made = epubFiles(input, when);
-  const check = Kindle.check({ pages: made.pages, matter: sections, cover: cover ? cover.bytes : null, author });
+  const check = Kindle.check({ pages: made.pages, matter: sections, cover: cover ? cover.bytes : null, author, pictures: assets.filter((a) => a.key === 'picture').map((a) => a.name) });
   return { bytes: zip(made.files, when), name: exportName(book, when).replace(/\.docx$/, '.epub'), chapters: m.chapters.length, words: m.words, missing, check, files: made.files, pages: made.pages, input };
 }
 

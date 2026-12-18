@@ -465,6 +465,122 @@ export const Kindle = (() => {
   // Everything that would embarrass the book, as plain sentences, and what is right. pages: [{ label, html, kind:
   // 'chapter' | 'matter' }] as they go in the file (after the typography); matter: the Book Matter sections, empty ones
   // too; cover: its bytes or null; author.
+  // ------------------------------------------------------------------ blocks inside a chapter (Gull, phase 3b)
+  // Vellum's letters, text conversations, quotations, verse, centred text, page breaks and pictures, written in the
+  // scene as plain Markdown so Sparrow, Gull and sf read the same words:
+  //   ::: letter | texts [who is on the right] | quote | verse | center      the block's words, then a line with ::: alone
+  //   ::: page-break                                                            alone, needs no closing line
+  //   ![words](Map.png)                                                         a paragraph alone: a picture from Pictures/
+  // A ::: line whose kind is not one of these stays as written, and the ready check lists it.
+  const BLOCK_KINDS = ['letter', 'texts', 'quote', 'verse', 'center'];
+  const FENCE_OPEN = /^\s*:::\s*([a-z-]+)\s*(.*?)\s*$/i;
+  const FENCE_CLOSE = /^\s*:::\s*$/;
+  const PICTURE_PARA = /^!\[([^\]]*)\]\(([^/\\)\s]+\.(?:png|jpe?g))\)$/i;
+
+  // A scene's prose cut into runs of plain prose and blocks: [{ type: 'prose', text } | { type: 'block', kind, opt, text }
+  // | { type: 'page-break' } | { type: 'picture', alt, file }].
+  function segments(text) {
+    const out = [];
+    let prose = [], block = null;
+    const flush = () => {
+      const t = prose.join('\n');
+      prose = [];
+      t.split(/\n\s*\n/).forEach((para) => {
+        const pic = PICTURE_PARA.exec(para.trim());
+        if (pic) out.push({ type: 'picture', alt: pic[1], file: pic[2] });
+        else if (para.trim()) {
+          const last = out[out.length - 1];
+          if (last && last.type === 'prose') last.text += '\n\n' + para; else out.push({ type: 'prose', text: para });
+        }
+      });
+    };
+    String(text || '').split('\n').forEach((line) => {
+      if (block) {
+        if (FENCE_CLOSE.test(line)) { out.push(block); block = null; } else block.lines.push(line);
+        return;
+      }
+      const o = FENCE_OPEN.exec(line);
+      if (o && o[1].toLowerCase() === 'page-break') { flush(); out.push({ type: 'page-break' }); return; }
+      if (o && BLOCK_KINDS.indexOf(o[1].toLowerCase()) >= 0) { flush(); block = { type: 'block', kind: o[1].toLowerCase(), opt: o[2], open: line, lines: [] }; return; }
+      prose.push(line);
+    });
+    // A block never closed stays as written, so the ready check shows its ::: line instead of losing the chapter's end.
+    if (block) prose.push(block.open, ...block.lines);
+    flush();
+    out.forEach((s) => { if (s.type === 'block') { s.text = s.lines.join('\n').replace(/^\n+|\n+$/g, ''); delete s.lines; delete s.open; } });
+    return out;
+  }
+
+  // Every picture file a run of text names on a paragraph of its own (for gathering them from the vault).
+  function pictureFiles(text) {
+    return segments(text).filter((s) => s.type === 'picture').map((s) => s.file);
+  }
+
+  // A block as XHTML. f: { inline(text) → html }.
+  function blockHtml(seg, f) {
+    if (seg.type === 'page-break') return '<hr class="pagebreak"/>';
+    if (seg.type === 'picture') return '<div class="pic"><img src="pictures/' + x(seg.file) + '" alt="' + x(seg.alt) + '"/></div>';
+    const paras = seg.text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+    const lines = seg.text.split('\n');
+    const dash = /^(?:—|--|-)\s*/;
+    if (seg.kind === 'letter') {
+      return '<div class="letter">' + paras.map((p, i) => {
+        const sign = i === paras.length - 1 && i > 0 && dash.test(p);
+        return '<p' + (sign ? ' class="sign"' : '') + '>' + f.inline(p.replace(/\n/g, ' ')) + '</p>';
+      }).join('') + '</div>';
+    }
+    if (seg.kind === 'quote') {
+      return '<blockquote class="quote">' + paras.map((p, i) => {
+        const cite = i === paras.length - 1 && i > 0 && dash.test(p);
+        return '<p' + (cite ? ' class="cite"' : '') + '>' + f.inline(cite ? '— ' + p.replace(dash, '') : p.replace(/\n/g, ' ')) + '</p>';
+      }).join('') + '</blockquote>';
+    }
+    if (seg.kind === 'verse' || seg.kind === 'center') {
+      let gap = false;
+      const out = [];
+      lines.forEach((l) => {
+        if (!l.trim()) { gap = out.length > 0; return; }
+        out.push('<p' + (gap ? ' class="sp"' : '') + '>' + f.inline(l.trim()) + '</p>');
+        gap = false;
+      });
+      return '<div class="' + seg.kind + '">' + out.join('') + '</div>';
+    }
+    // texts: one message a line, "Name: words". The right side is the name given after ::: texts, else whoever speaks first.
+    const msgs = lines.map((l) => /^\s*([^:]{1,40}?):\s+(.+)$/.exec(l)).filter(Boolean).map((m) => ({ who: m[1].trim(), words: m[2] }));
+    const me = (seg.opt || (msgs[0] ? msgs[0].who : '')).toLowerCase();
+    let last = '';
+    return '<div class="texts">' + msgs.map((m) => {
+      const mine = m.who.toLowerCase() === me;
+      const name = m.who !== last ? '<span class="who">' + f.inline(m.who) + '</span>' : '';
+      last = m.who;
+      return '<p class="msg ' + (mine ? 'me' : 'them') + '">' + name + f.inline(m.words) + '</p>';
+    }).join('') + '</div>';
+  }
+
+  // How the blocks look in the ebook (Vellum's own look, as plain as a Kindle shows well).
+  const BLOCK_CSS = [
+    'div.letter{margin:1.2em 1.5em;font-style:italic;}',
+    'div.letter p{text-indent:0;margin:0 0 0.6em;}',
+    'div.letter p.sign{text-align:right;}',
+    'blockquote.quote{margin:1.2em 1.5em;}',
+    'blockquote.quote p{text-indent:0;margin:0 0 0.5em;}',
+    'blockquote.quote p.cite{text-align:right;font-style:italic;}',
+    'div.verse{margin:1.2em 1.5em;}',
+    'div.verse p,div.center p{text-indent:0;margin:0;}',
+    'div.verse p.sp,div.center p.sp{margin-top:0.8em;}',
+    'div.center{margin:1.2em 0;}',
+    'div.center p{text-align:center;}',
+    'div.texts{margin:1.2em 0;}',
+    'div.texts p.msg{text-indent:0;margin:0.3em 0;padding:0.35em 0.7em;border:1px solid;border-radius:0.8em;}',
+    'div.texts p.them{margin-right:25%;}',
+    'div.texts p.me{margin-left:25%;text-align:right;}',
+    'div.texts span.who{display:block;font-size:0.75em;font-weight:bold;}',
+    'div.texts p.me span.who{display:none;}',
+    'div.pic{text-align:center;margin:1em 0;}',
+    'div.pic img{max-width:100%;}',
+    'hr.pagebreak{border:0;margin:0;page-break-after:always;}'
+  ].join('\n') + '\n';
+
   // ------------------------------------------------------------------ the book's layout (Gull, phase 3)
   // A book's `Book Layout.md` (type book-layout; Gull, phase 3, 2026-12-18; Kyle, 2026-12-17: "build the app as planned")
   // says how its chapters sit in the book, as Vellum's chapter settings, parts and teasers did. Each section is a
@@ -586,11 +702,13 @@ export const Kindle = (() => {
     const m = PICTURE_LINE.exec(String(body || '').trim());
     return m ? { alt: m[1], file: m[2] } : null;
   }
-  function pictureAssets(matter, folders) {
+  function pictureAssets(matter, folders, texts) {
     const out = [], seen = {};
-    (matter || []).forEach((p) => {
-      const pic = picturePage(p.body);
-      if (!pic || seen[pic.file]) return;
+    const files = (matter || []).map((p) => picturePage(p.body)).filter(Boolean).map((p) => p.file);
+    (texts || []).forEach((t) => pictureFiles(t).forEach((f) => files.push(f)));
+    files.forEach((file) => {
+      const pic = { file };
+      if (seen[pic.file]) return;
       seen[pic.file] = true;
       out.push({ key: 'picture', file: pic.file, paths: (folders || []).filter(Boolean).map((f) => f + '/Pictures/' + pic.file), name: 'pictures/' + pic.file, type: /\.png$/i.test(pic.file) ? 'image/png' : 'image/jpeg' });
     });
@@ -610,12 +728,14 @@ export const Kindle = (() => {
       let m;
       const braces = /[{}]/g;
       if ((m = braces.exec(t))) notes.push(p.label + ' still has a { } note: ' + around(t, m.index) + '.');
-      const stray = /\*|==|\[\[|\]\]|(?:^|\s)_|_(?:\s|$)|(?:^|\s)>\s/g;
+      const stray = /\*|==|\[\[|\]\]|:::|(?:^|\s)_|_(?:\s|$)|(?:^|\s)>\s/g;
       if ((m = stray.exec(t))) marks.push(p.label + ' has a stray writing mark: ' + around(t, m.index) + '.');
       const straight = /["']/g;
       if ((m = straight.exec(t)) && !/\d['"]/.test(t.slice(m.index - 1, m.index + 1))) quotes.push(p.label + ' has a straight quote mark: ' + around(t, m.index) + '.');
       const hrefs = /<a href="([^"]*)"/g;
       while ((m = hrefs.exec(p.html))) if (!/^(?:https?:\/\/[^\s/]+\.[^\s]+|mailto:\S+@\S+)$/i.test(m[1])) links.push(p.label + ' has a link that goes nowhere: ' + m[1] + '.');
+      const srcs = /src="pictures\/([^"]+)"/g;
+      if (input.pictures) while ((m = srcs.exec(p.html))) if (input.pictures.indexOf('pictures/' + m[1]) < 0) links.push(p.label + ' shows a picture that is not in the Pictures folder: ' + m[1] + '.');
       const fill = /\[(?:ISBN|link|url|tk|todo|placeholder)\]|\bTK\b|\bTODO\b|\bXXX\b/i;
       if ((m = fill.exec(t))) links.push(p.label + ' still has a blank to fill in: ' + around(t, m.index) + '.');
       if (p.kind === 'chapter') {
@@ -644,5 +764,5 @@ export const Kindle = (() => {
     return { problems, good };
   }
 
-  return { smart, CSS, LONG_SCREEN, numberWord, LOOK_OPTIONS, LOOK_DEFAULT, LOOK_PICTURES, FONTS, FONT_DIR, ORNAMENT_FONT, STYLES, lookOf, lookAssets, lookReady, lookFiles, pictureName, chapterLabel, breakHtml, lookCss, dress, subtitleOf, titlePage, QUIET, CHAPTER_KINDS, layoutOf, layoutText, headingParts, arrange, navList, picturePage, pictureAssets, pictureHtml, matterSections, mergeMatter, alsoBy, bookMatter, imageSize, coverProblems, check };
+  return { smart, CSS: CSS + BLOCK_CSS, LONG_SCREEN, BLOCK_KINDS, segments, pictureFiles, blockHtml, numberWord, LOOK_OPTIONS, LOOK_DEFAULT, LOOK_PICTURES, FONTS, FONT_DIR, ORNAMENT_FONT, STYLES, lookOf, lookAssets, lookReady, lookFiles, pictureName, chapterLabel, breakHtml, lookCss, dress, subtitleOf, titlePage, QUIET, CHAPTER_KINDS, layoutOf, layoutText, headingParts, arrange, navList, picturePage, pictureAssets, pictureHtml, matterSections, mergeMatter, alsoBy, bookMatter, imageSize, coverProblems, check };
 })();

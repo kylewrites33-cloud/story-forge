@@ -61,4 +61,13 @@ fs.writeFileSync(path.join(out, 'layout.epub'), buildEpub({
   matter: matterPages('## Front: Half title\n**Laid Out**\n\n## Front: Copyright\nCopyright © 2026 Test Author.\n\n## Front: Map\n![The road](Map.png)\n\n## Back: About the Author\nWrites.'),
   cover: { bytes: pngCover, type: 'image/png' }
 }));
-console.log('Made demo.epub, hard-cases.epub, styled.epub, styled-picture-break.epub and layout.epub in ' + out);
+// Gull, phase 3b: a letter, text messages, a quote, verse, centred lines, a page break and a picture inside a chapter.
+const blocks = [chapter, '::: letter\nDear Wren,\n\nYou owe me *three* silver.\n\n— Tam\n:::', '::: texts Wren\nWren: where are you\nTam: the inn\nTam: hurry\n:::',
+  '::: quote\nNever trust a ferry.\n\n— Old saying\n:::', '::: verse\nRoses are red,\nthe river is grey.\n\nThe end.\n:::', '::: center\nNO ENTRY\n:::',
+  '::: page-break', '![A river](River.png)', chapter].join('\n\n');
+fs.writeFileSync(path.join(out, 'blocks.epub'), buildEpub({
+  title: 'Blocks', author: 'Test Author', assets: [{ key: 'picture', path: 'Pictures/River.png', name: 'pictures/River.png', type: 'image/png', data: pngCover }],
+  manuscript: { chapters: [{ id: 'CH-001', num: 1, heading: 'Chapter 1: Letters', parts: [blocks] }], words: 400, scenes: 1 },
+  matter: matterPages('## Front: Copyright\nCopyright © 2026 Test Author.'), cover: { bytes: pngCover, type: 'image/png' }
+}));
+console.log('Made demo.epub, hard-cases.epub, styled.epub, styled-picture-break.epub, layout.epub and blocks.epub in ' + out);

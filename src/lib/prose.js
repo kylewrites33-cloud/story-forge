@@ -46,7 +46,7 @@ export const Prose = (() => {
       if (inFence) return '';
       if (/^\s*>\s*\[!/.test(l)) { inCallout = true; return ''; }
       if (inCallout) { if (/^\s*>/.test(l)) return ''; inCallout = false; }
-      if (RE_HEAD.test(l) || RE_HR.test(l)) return '';
+      if (RE_HEAD.test(l) || RE_HR.test(l) || /^\s*:::/.test(l)) return '';
       return l
         .replace(/!\[\[[^\]]*\]\]/g, '')
         .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2')
