@@ -2902,8 +2902,11 @@
       "body": "One `## Front: <page name>` or `## Back: <page name>` heading per page, in reading order: front pages come before chapter 1, back pages after the last chapter. Under it the page's words as plain prose; web links as [words](https://...). Pages named Copyright, Dedication or Epigraph show without a heading. A page whose name starts with \"Also by\" lists the series' other books that have an `amazon_url`, each linked, then its own words (other series); a line that names or links the book it is in is left out. Text above the first heading is a note to the team and is left out of the book."
     },
     "book-look": {
-      "description": "A series' look for its Kindle files (Kyle, 2026-11-14, Kindle plan Build 2): chapter headings, first paragraphs and scene breaks, set once so every book in the series matches. Chosen on Book details in the app (Book look); sf compile --epub reads it too. A property left out is its first choice, the look the file had before.",
-      "scope": "series",
+      "description": "A look for a book's Kindle file: chapter headings, their font and size, first paragraphs, scene breaks and ornaments, paragraphs and hyphens, a heading picture and a publisher logo. The series' note (Kyle, 2026-11-14, Kindle plan Build 2) sets every book in the series; a book's own Book Look.md beside its Book.md wins whole (Gull, phase 2, 2026-12-18). Chosen in Gull's Look; sf compile --epub reads it too. A property left out is its first choice, the look the file had before. Pictures are file names in the Look/ folder beside the note.",
+      "scope": [
+        "series",
+        "book"
+      ],
       "folder": "",
       "filename": "Book Look",
       "required": [
@@ -2916,6 +2919,18 @@
         "title": {
           "type": "string",
           "description": "\"Book look\"."
+        },
+        "style": {
+          "type": "string",
+          "description": "The named look it started from (classic, quest, storybook, elegant, heirloom, romance, modern, bold, typewriter, minimal), or custom. Gull shows it; the choices below are what the file uses."
+        },
+        "use": {
+          "enum": [
+            "own",
+            "series"
+          ],
+          "default": "own",
+          "description": "On a book's own Book Look only: own (this look wins over the series') or series (the book uses the series' look again; this note is kept)."
         },
         "chapter_number": {
           "enum": [
@@ -2946,6 +2961,34 @@
           "default": "classic",
           "description": "classic (the title under a small spaced number), caps (the title in spaced capitals), rule (a short line over the title), bold (a bold title)."
         },
+        "heading_size": {
+          "enum": [
+            "medium",
+            "small",
+            "large"
+          ],
+          "default": "medium",
+          "description": "The chapter title's size."
+        },
+        "heading_font": {
+          "enum": [
+            "body",
+            "cinzel",
+            "cormorant",
+            "fell",
+            "baskerville",
+            "playfair",
+            "josefin",
+            "oswald",
+            "courier"
+          ],
+          "default": "body",
+          "description": "The font of chapter headings and the title page: body (the reader's own) or one of the free fonts in System/Look/Fonts/."
+        },
+        "heading_image": {
+          "type": "string",
+          "description": "A picture over every chapter heading: a file name in the Look/ folder beside this note. Empty for none."
+        },
         "first_paragraph": {
           "enum": [
             "plain",
@@ -2969,10 +3012,49 @@
             "stars",
             "dots",
             "line",
-            "space"
+            "space",
+            "ornament"
           ],
           "default": "stars",
-          "description": "The scene break: stars (* * *), dots, line (a short line) or space (a blank gap)."
+          "description": "The scene break: stars (* * *), dots, line (a short line), space (a blank gap) or ornament."
+        },
+        "ornament": {
+          "enum": [
+            "fleuron",
+            "leaf",
+            "diamonds",
+            "star",
+            "flower",
+            "lozenge",
+            "picture"
+          ],
+          "default": "fleuron",
+          "description": "The ornament when scene_break is ornament: a letter of the ornament font, or picture (break_image)."
+        },
+        "break_image": {
+          "type": "string",
+          "description": "The ornament picture when ornament is picture: a file name in the Look/ folder beside this note."
+        },
+        "paragraphs": {
+          "enum": [
+            "indented",
+            "spaced"
+          ],
+          "default": "indented",
+          "description": "indented (the first line in, no gap) or spaced (no indent, a gap between paragraphs)."
+        },
+        "hyphenation": {
+          "enum": [
+            "reader",
+            "auto",
+            "off"
+          ],
+          "default": "reader",
+          "description": "reader (the device decides), auto (words split at line ends) or off."
+        },
+        "logo": {
+          "type": "string",
+          "description": "The publisher's logo under the title page: a file name in the Look/ folder beside this note."
         },
         "source": {
           "type": "string"

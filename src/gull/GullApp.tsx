@@ -9,10 +9,10 @@ import { GitHubSource } from '../lib/github.ts';
 import { parseSchema } from '../lib/schema.ts';
 import { isConnected, loadSettings, saveSettings, type Settings } from '../lib/settings.ts';
 import { sync } from '../lib/sync.ts';
-import type { BookEntry, NoteRecord, Snapshot, VaultSource } from '../lib/types.ts';
+import type { BookEntry, DeviceFile, NoteRecord, Snapshot, VaultSource } from '../lib/types.ts';
 import { foldSaved, overlayActions } from '../vault/apply.ts';
 import { add, loadOutbox, saveOutbox, settle } from '../vault/outbox.ts';
-import { textAction, type Action } from '../vault/ops.ts';
+import { filesAction, textAction, type Action } from '../vault/ops.ts';
 import { pushAll } from '../vault/push.ts';
 import type { TextChange } from '../vault/text.ts';
 import { readJson, writeJson, PREF } from '../lib/prefs.ts';
@@ -120,6 +120,19 @@ export function GullApp({ fromLink }: { fromLink: Settings | null }) {
     return left ? (left.error || 'It is kept on this device and saves when the connection is back.') : null;
   }, [source, sendMine]);
 
+  /** Pictures for the look (a heading picture, a logo, an ornament): saved at once, as Sparrow saves a cover. A picture
+   * never waits on the device (too big for the small store the waiting saves live in), so it needs the connection.
+   * Answers a plain sentence when it did not save. */
+  const sendFiles = useCallback(async (files: DeviceFile[]): Promise<string | null> => {
+    if (!source.commit) return 'Pictures can be added once Gull is connected to your vault.';
+    if (!navigator.onLine) return 'Adding a picture needs the connection. Try again when you are back online.';
+    const action = filesAction(files);
+    const res = await pushAll(source, [action], { known: snapRef.current ? snapRef.current.index.notes : undefined });
+    if (res.failed[action.id] || res.error) return 'The picture did not save: ' + (res.failed[action.id] || res.error);
+    await runSync();
+    return null;
+  }, [source, runSync]);
+
   /** A scene the writing box just saved: into the copy on screen at once. */
   const onSaved = useCallback((note: NoteRecord) => {
     const cur = snapRef.current;
@@ -140,7 +153,7 @@ export function GullApp({ fromLink }: { fromLink: Settings | null }) {
         <div class="gull-loading"><GullMark size={56} /><p>{syncing ? 'Opening your books…' : 'Gull could not read the vault yet.'}</p></div>
       ) : book ? (
         <BookScreen key={book.folder} source={source} schema={schema} index={index} book={book} part={place ? place.part : ''}
-          online={online} syncing={syncing} onSync={runSync} sendText={sendText} onSaved={onSaved} />
+          online={online} syncing={syncing} onSync={runSync} sendText={sendText} sendFiles={sendFiles} onSaved={onSaved} />
       ) : (
         <Books books={index.books} syncing={syncing} missing={Boolean(place)} />
       )}

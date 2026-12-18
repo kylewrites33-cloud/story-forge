@@ -43,6 +43,12 @@ export class FsSource implements VaultSource {
     this.reads.push(p);
     return fs.readFileSync(path.join(this.dir, p), 'utf8');
   }
+
+  /** A file's bytes (a cover, a font, a picture), as GitHub's blob read gives them. */
+  async readBytes(p: string, _sha?: string): Promise<Blob> {
+    this.reads.push(p);
+    return new Blob([fs.readFileSync(path.join(this.dir, p))]);
+  }
 }
 
 export const demoSchemaText = () => fs.readFileSync(path.join(DEMO, 'System', 'schema.json'), 'utf8');

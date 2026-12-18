@@ -35,4 +35,19 @@ fs.writeFileSync(path.join(out, 'hard-cases.epub'), buildEpub({
   cover: { bytes: pngCover, type: 'image/png' }, series: { name: 'Ember Road', number: 2 },
   look: Kindle.lookOf({ chapter_number: 'word', heading_style: 'rule', first_paragraph: 'dropcap', after_break: 'smallcaps', scene_break: 'line' }) as BookLook
 }));
-console.log('Made demo.epub and hard-cases.epub in ' + out);
+// Gull, phase 2: a named look with its fonts (Cinzel and the ornaments, from the demo vault), a heading picture, a logo
+// on the title page, and the same book with a picture for its scene breaks.
+const quest = Kindle.STYLES.find((s) => s.key === 'quest')!.values;
+const font = (f: string) => Uint8Array.from(fs.readFileSync(path.join(DEMO, 'System/Look/Fonts', f)));
+const styled = (look: Record<string, string>) => {
+  const assets = Kindle.lookAssets(look, 'S').map((a) => ({ ...a, data: a.key === 'font' ? font('Cinzel.ttf') : a.key === 'ornaments' ? font('GullOrnaments.ttf') : pngCover }));
+  return buildEpub({
+    title: 'Styled', author: 'Test Author', publisher: 'Demo Press', series: { name: 'Ember Road', number: 3 },
+    manuscript: { chapters: [{ heading: 'Chapter 1: The One', parts: [chapter, chapter] }, { heading: 'Chapter 2', parts: [chapter, chapter] }], words: 400, scenes: 4 },
+    matter: matterPages('## Front: Copyright\nCopyright © 2026 Test Author.'), cover: { bytes: pngCover, type: 'image/png' },
+    look: Kindle.lookReady(look, assets.map((a) => a.key)) as BookLook, assets
+  });
+};
+fs.writeFileSync(path.join(out, 'styled.epub'), styled({ ...quest, heading_image: 'Heading.png', logo: 'Logo.png' }));
+fs.writeFileSync(path.join(out, 'styled-picture-break.epub'), styled({ ...Kindle.LOOK_DEFAULT, heading_font: 'cinzel', scene_break: 'ornament', ornament: 'picture', break_image: 'Ornament.png' }));
+console.log('Made demo.epub, hard-cases.epub, styled.epub and styled-picture-break.epub in ' + out);

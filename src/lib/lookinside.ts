@@ -23,6 +23,22 @@ function base64(bytes: Uint8Array): string {
   return btoa(s);
 }
 
+const b64 = new WeakMap<Uint8Array, string>();
+/** A file of the book as a data: address, so the frame can show it with nothing to fetch. */
+function dataUrl(made: Made, name: string): string {
+  const f = made.files.find((x) => x.name === 'OEBPS/' + name);
+  if (!f || typeof f.data === 'string') return '';
+  let enc = b64.get(f.data);
+  if (!enc) { enc = base64(f.data); b64.set(f.data, enc); }
+  const type = /\.ttf$/.test(name) ? 'font/ttf' : /\.png$/.test(name) ? 'image/png' : 'image/jpeg';
+  return 'data:' + type + ';base64,' + enc;
+}
+/** The look's fonts and pictures (Gull, phase 2) put in place as data, in a stylesheet or a page. */
+function inlined(made: Made, s: string): string {
+  return s.replace(/url\((fonts\/[^)]+)\)/g, (m, n) => { const u = dataUrl(made, n); return u ? 'url(' + u + ')' : m; })
+    .replace(/src="((?:look-|fonts\/)[^"]+)"/g, (m, n) => { const u = dataUrl(made, n); return u ? 'src="' + u + '"' : m; });
+}
+
 /** The body of an XHTML page, its links to other pages turned into links within the preview. */
 function body(xhtml: string): string {
   const m = /<body[^>]*>([\s\S]*)<\/body>/.exec(xhtml);
@@ -38,7 +54,7 @@ function readerCss(made: Made, paper: Paper, size: TypeSize): string {
   return 'html{background:' + bg + ';}body{margin:0;padding:24px 6%;background:' + bg + ';color:' + fg + ';font-family:Georgia,"Bookerly","Times New Roman",serif;' +
     'font-size:' + SIZE[size] + 'px;line-height:1.5;text-align:justify;-webkit-hyphens:auto;hyphens:auto;}' +
     'a{color:inherit;}.pg{border-top:1px dashed ' + fg + '33;padding-top:1.5em;margin-top:2.5em;}.pg:first-child{border:0;margin:0;padding:0;}' +
-    '.cover{text-align:center;}.cover img{max-width:100%;max-height:90vh;}' + (css ? text(css.data) : '');
+    '.cover{text-align:center;}.cover img{max-width:100%;max-height:90vh;}' + (css ? inlined(made, text(css.data)) : '');
 }
 
 type Made = { files: { name: string; data: string | Uint8Array }[]; pages: KindlePage[] };
@@ -59,7 +75,7 @@ export function previewPage(made: Made, id: string, paper: Paper, size: TypeSize
     return nav ? { css, html: body(text(nav.data)) } : null;
   }
   const p = made.pages.find((x) => x.id === id);
-  return p ? { css, html: p.html } : null;
+  return p ? { css, html: inlined(made, p.html) } : null;
 }
 
 export function previewDoc(made: Made, paper: Paper, size: TypeSize): string {
@@ -71,7 +87,7 @@ export function previewDoc(made: Made, paper: Paper, size: TypeSize): string {
   let navDone = false;
   made.pages.forEach((p) => {
     if (!navDone && nav && p.kind === 'chapter') { out.push('<div class="pg" id="nav">' + body(text(nav.data)) + '</div>'); navDone = true; }
-    out.push('<div class="pg" id="' + p.id + '">' + p.html + '</div>');
+    out.push('<div class="pg" id="' + p.id + '">' + inlined(made, p.html) + '</div>');
   });
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>' + readerCss(made, paper, size) +
     '</style></head><body>' + out.join('\n') + '</body></html>';

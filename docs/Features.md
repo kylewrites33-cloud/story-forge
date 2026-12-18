@@ -2250,6 +2250,25 @@ of it, it loads none of Sparrow's screens or Pocket, and it never writes Sparrow
 frame runs no script of its own (its page allows none); it is not a sandboxed frame because Safari does not pass a press
 inside one out to Gull. WebKit check: `tests/webkit/gull.mjs`.
 
+Phase 2, Styles (2026-12-18): Look in Gull is Vellum's Styles. Ten named looks, each one press that sets every choice
+(Classic, Quest, Storybook, Elegant, Heirloom, Romance, Modern, Bold, Typewriter, Minimal); any choice can change after,
+and the card says "Quest, with your changes". The choices: the heading font (the book's own, or one of eight free fonts
+kept in the vault's `System/Look/Fonts/`, put inside the file: Cinzel, Cormorant, IM Fell, Baskerville, Playfair, Josefin
+Sans, Oswald, Courier Prime), the chapter number, style, size (small, medium, large) and place; a chapter's first paragraph
+and the one after a break; the scene break (adds an ornament: fleuron, leaf, diamonds, star, flower or lozenge, drawn from
+a small font in the file so it stays the ink's colour in a Kindle's dark mode, or a picture of Kyle's own); paragraphs
+indented or spaced; words split at line ends as the reader likes, always, or never. Pictures: a heading picture over every
+chapter heading, a publisher logo on the title page, an ornament picture (PNG or JPEG, 2 MB at most), saved at once into a
+`Look/` folder beside the look's note. A look is the series' (every book) or one book's own: For: Every <series> book |
+Only <book>. A book's own look is its `Book Look.md` with `use: own` and wins whole over the series'; going back to the
+series' look leaves that note with `use: series`. "Or start from another book's look" copies any other series' or book's
+look (Vellum's saved styles). The body text keeps the reader's font and justification (Amazon's guidelines). The
+preview shows the fonts and pictures the file holds, put in the page as data. Saves only on Save the look. Gull and
+`sf compile --epub` read the same notes and fonts (`Kindle.lookAssets`, `lookReady`, `lookFiles` in the shared Kindle
+section; what is missing falls back: the reader's font, no picture, the fleuron). Chapter subtitles, a hidden heading and
+an unnumbered chapter come with phase 3. The GitHub tests run EPUBCheck on two styled books too (fonts, ornaments,
+pictures), and `tests/webkit/gull.mjs` presses Quest, adds a heading picture and saves the book's own look.
+
 What the Kindle file is, from before Gull:
   The Kindle file (Kyle, 2026-11-04: "Start on step 1", the first step of the vault's `Docs/Sparrow/17 Replacing Vellum.md`)
   sits under Export to Word, on Book details and Publish's first page: Make the Kindle file downloads the book as an EPUB 3

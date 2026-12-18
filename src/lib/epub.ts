@@ -9,7 +9,7 @@
 import { exportName, isScreen, manuscript, pieces, zip } from './docx.ts';
 import { Frontmatter } from './frontmatter.js';
 import { Kindle } from './kindle.js';
-import type { KindlePage, KindleSection } from './kindle.js';
+import type { KindleLook, KindlePage, KindleSection, LookAsset } from './kindle.js';
 import type { Manuscript } from './docx.ts';
 import type { BookEntry, Schema, VaultIndex, VaultSource } from './types.ts';
 
@@ -109,12 +109,16 @@ export interface EpubInput {
   series?: { name: string; number: number | null };
   subtitle?: string;
   publisher?: string;
-  /** The series' Book Look (Kindle.lookOf): chapter headings, first paragraphs, scene breaks. */
+  /** The look (Kindle.lookOf, then Kindle.lookReady for what was found): chapter headings, first paragraphs, scene
+   * breaks, fonts and pictures. */
   look?: BookLook;
+  /** The look's fonts and pictures as read from the vault (Kindle.lookAssets with their bytes; Gull, phase 2). */
+  assets?: (LookAsset & { data: Uint8Array })[];
 }
 
-/** A series' look for its Kindle files (Build 2, 2026-11-14): one value per choice in Kindle.LOOK_OPTIONS. */
-export type BookLook = Record<'chapter_number' | 'heading_align' | 'heading_style' | 'first_paragraph' | 'after_break' | 'scene_break', string>;
+/** A book's look for its Kindle files (Build 2, 2026-11-14; Gull's styles, 2026-12-18): one value per choice in
+ * Kindle.LOOK_OPTIONS, the style it started from and its pictures' file names. */
+export type BookLook = KindleLook;
 
 /** The files of the .epub in order, and its pages as a reader meets them (for the ready check and Look inside). Quotes,
  * dashes and ellipses are made curly and long here, as the pages are made; the vault keeps its own marks. */
@@ -149,8 +153,11 @@ export function epubFiles(input: EpubInput, when: Date = new Date()): { files: {
     files.push({ name: 'OEBPS/cover.' + ext, data: input.cover.bytes });
     items.push('<item id="cover" href="cover.' + ext + '" media-type="' + input.cover.type + '" properties="cover-image"/>');
   }
+  // The look's fonts and pictures (Gull, phase 2).
+  Kindle.lookFiles(input.assets).forEach((f) => { files.push({ name: f.name, data: f.data }); items.push(f.item); });
   const s = input.series;
-  add('title', title, Kindle.titlePage({ title, subtitle: input.subtitle, series: s && s.name, number: s ? s.number : null, author, publisher: input.publisher }), false, '', 'title');
+  const logo = input.look && input.look.logo ? Kindle.pictureName('logo', input.look.logo) : '';
+  add('title', title, Kindle.titlePage({ title, subtitle: input.subtitle, series: s && s.name, number: s ? s.number : null, author, publisher: input.publisher, logo }), false, '', 'title');
   matter.filter((p) => p.place === 'front').forEach((p, i) => add('front' + (i + 1), p.title, matterHtml(p), !QUIET.test(p.title), '', 'matter'));
   spine.push('<itemref idref="nav"/>');
   let firstChapter = '';
@@ -234,11 +241,44 @@ export const seriesFolder = (book: BookEntry) => book.folder.replace(/\/Books\/[
 export const seriesMatterPath = (book: BookEntry) => seriesFolder(book) + '/Book Matter.md';
 /** Where the series' look lives (Build 2): its chapter headings, first paragraphs and scene breaks. */
 export const lookPath = (book: BookEntry) => seriesFolder(book) + '/Book Look.md';
+/** Where a book's own look lives (Gull, phase 2): when it is there it wins whole over the series'. */
+export const bookLookPath = (book: BookEntry) => book.folder + '/Book Look.md';
+/** The note the book's look comes from: its own when it has one, else the series'. */
+export function lookNotePath(index: VaultIndex, book: BookEntry): string {
+  const own = index.notes[bookLookPath(book)];
+  return own && own.data.use !== 'series' ? bookLookPath(book) : lookPath(book);
+}
 
-/** The series' look as the vault (or this device) has it now. */
+/** The book's look as the vault (or this device) has it now: its own, else the series'. */
 export function bookLook(index: VaultIndex, book: BookEntry): BookLook {
-  const n = index.notes[lookPath(book)];
-  return Kindle.lookOf(n ? n.data : {}) as BookLook;
+  const n = index.notes[lookNotePath(index, book)];
+  return Kindle.lookOf(n ? n.data : {});
+}
+
+/** The folder whose Look/ holds a look's pictures: the folder of the note it comes from. */
+export const lookFolder = (notePath: string) => notePath.replace(/\/[^/]+$/, '');
+
+/** A look's fonts and pictures read from the vault (by blob sha, so each is fetched once). What is missing or cannot be
+ * read is left out, and Kindle.lookReady takes the look back to what was found. */
+export async function loadLookAssets(source: VaultSource, look: BookLook, folder: string, files?: { path: string; sha: string }[]): Promise<(LookAsset & { data: Uint8Array })[]> {
+  if (!source.readBytes) return [];
+  const want = Kindle.lookAssets(look, folder);
+  if (!want.length) return [];
+  const tree = files || (await source.tree()).files;
+  const out: (LookAsset & { data: Uint8Array })[] = [];
+  for (const a of want) {
+    const f = tree.find((x) => x.path === a.path);
+    if (!f) continue;
+    try { out.push({ ...a, data: new Uint8Array(await (await source.readBytes(f.path, f.sha)).arrayBuffer()) }); } catch { /* offline: made without it */ }
+  }
+  return out;
+}
+
+/** The look ready to build with, and what it needs, read from the vault. */
+export async function readyLook(source: VaultSource, index: VaultIndex, book: BookEntry, look?: BookLook): Promise<{ look: BookLook; assets: (LookAsset & { data: Uint8Array })[] }> {
+  const wanted = look || bookLook(index, book);
+  const assets = await loadLookAssets(source, wanted, lookFolder(lookNotePath(index, book)));
+  return { look: Kindle.lookReady(wanted, assets.map((a) => a.key)), assets };
 }
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -276,8 +316,9 @@ export async function kindleFile(source: VaultSource, schema: Schema, index: Vau
     } catch { /* offline: made without the cover, and said so */ }
   }
   if (!cover) missing.push('the cover');
+  const ready = await readyLook(source, index, book, look);
   const input: EpubInput = { title: book.title, author, manuscript: m, matter, cover, series: { name: book.seriesName, number: book.number },
-    subtitle: Kindle.subtitleOf(book.title, data), publisher: str(data.publisher), look: look || bookLook(index, book) };
+    subtitle: Kindle.subtitleOf(book.title, data), publisher: str(data.publisher), look: ready.look, assets: ready.assets };
   const made = epubFiles(input, when);
   const check = Kindle.check({ pages: made.pages, matter: sections, cover: cover ? cover.bytes : null, author });
   return { bytes: zip(made.files, when), name: exportName(book, when).replace(/\.docx$/, '.epub'), chapters: m.chapters.length, words: m.words, missing, check, files: made.files, pages: made.pages, input };
