@@ -2,7 +2,12 @@
 export interface KindleSection { place: 'front' | 'back'; title: string; body: string }
 export interface KindlePage { id: string; label: string; html: string; kind: 'title' | 'matter' | 'chapter' }
 export interface KindleBook { title: string; number: number | null; url: string }
-export interface TitleInfo { title: string; subtitle?: string; series?: string; number?: number | null; author?: string; publisher?: string }
+export interface TitleInfo { title: string; subtitle?: string; series?: string; number?: number | null; author?: string; publisher?: string; logo?: string }
+/** A look as the builder takes it: one value per choice, the style it started from, picture file names. */
+export type KindleLook = Record<string, string>;
+/** A file the look needs: where it is in the vault and the name it takes in the book. */
+export interface LookAsset { key: string; path: string; name: string; type: string }
+export interface KindleStyle { key: string; name: string; about: string; values: Record<string, string> }
 export declare const Kindle: {
   smart(markup: string): string;
   CSS: string;
@@ -10,11 +15,20 @@ export declare const Kindle: {
   numberWord(n: number): string;
   LOOK_OPTIONS: Record<string, [string, string][]>;
   LOOK_DEFAULT: Record<string, string>;
-  lookOf(data: Record<string, unknown>): Record<string, string>;
-  chapterLabel(num: string | number, look?: Record<string, string>): string;
-  breakHtml(look?: Record<string, string>): string;
-  lookCss(look?: Record<string, string>): string;
-  dress(html: string, look?: Record<string, string>): string;
+  LOOK_PICTURES: string[];
+  FONTS: Record<string, { family: string; file: string; generic: string }>;
+  FONT_DIR: string;
+  ORNAMENT_FONT: { family: string; file: string };
+  STYLES: KindleStyle[];
+  lookOf(data: Record<string, unknown>): KindleLook;
+  lookAssets(look: KindleLook | undefined, folder?: string): LookAsset[];
+  lookReady(look: KindleLook | undefined, found: string[]): KindleLook;
+  lookFiles(read: (LookAsset & { data: Uint8Array })[] | undefined): { name: string; data: Uint8Array; item: string }[];
+  pictureName(key: string, file: string): string;
+  chapterLabel(num: string | number, look?: KindleLook): string;
+  breakHtml(look?: KindleLook): string;
+  lookCss(look?: KindleLook): string;
+  dress(html: string, look?: KindleLook): string;
   subtitleOf(title: string, data: Record<string, unknown>): string;
   titlePage(info: TitleInfo): string;
   matterSections(body: string): KindleSection[];

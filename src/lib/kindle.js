@@ -128,37 +128,133 @@ export const Kindle = (() => {
     return long.toLowerCase().indexOf(pre.toLowerCase()) === 0 ? long.slice(pre.length).trim() : '';
   }
 
-  // info: { title, subtitle, series, number, author, publisher }
+  // info: { title, subtitle, series, number, author, publisher, logo (the look's logo file name, or '') }
   function titlePage(info) {
     const line = (cls, t) => (t ? '<p class="' + cls + '">' + x(t) + '</p>' : '');
     const series = info.series ? info.series + (info.number != null ? ', Book ' + numberWord(info.number) : '') : '';
+    const logo = info.logo ? '<p class="logo"><img src="' + x(info.logo) + '" alt="' + x(info.publisher || 'Publisher') + ' logo"/></p>' : '';
     return '<section class="titlepage" epub:type="titlepage"><h1>' + x(info.title) + '</h1>' + line('subtitle', info.subtitle) +
-      line('series', series) + line('author', info.author) + line('publisher', info.publisher) + '</section>';
+      line('series', series) + line('author', info.author) + line('publisher', info.publisher) + logo + '</section>';
   }
 
-  // ------------------------------------------------------------------ the book look (Build 2)
-  // One look per series (Kyle, 2026-11-14, Kindle plan Build 2), kept in the series' `Book Look.md`: the chapter
-  // heading, the first paragraph of a chapter and after a scene break, and the scene break. Fewer choices than Vellum, on
-  // purpose; each is a few lines of CSS a Kindle is documented to show (Kindle Publishing Guidelines 2026.3: drop caps
-  // 11.3.6, small caps and borders in the supported CSS table). The defaults are the look the file had before.
+  // ------------------------------------------------------------------ the book look (Build 2, then Gull's styles)
+  // One look per series (Kyle, 2026-11-14, Kindle plan Build 2), kept in the series' `Book Look.md`; a book may have its
+  // own `Book Look.md` beside its Book.md, which wins whole (Gull, phase 2, 2026-12-18; Kyle, 2026-12-17: "build the app
+  // as planned"). Fewer choices than Vellum, on purpose; each is a few lines of CSS a Kindle is documented to show
+  // (Kindle Publishing Guidelines 2026.3: drop caps 11.3.6, small caps and borders in the supported CSS table, embedded
+  // fonts). The body keeps the reader's own font, size and justification; only headings get a font of their own.
+  // The defaults are the look the file had before.
   const LOOK_OPTIONS = {
     chapter_number: [['numeral', 'Chapter 3'], ['word', 'Chapter Three'], ['roman', 'Chapter III'], ['bare', '3'], ['none', 'No number']],
     heading_align: [['center', 'Centred'], ['left', 'Left']],
     heading_style: [['classic', 'Classic'], ['caps', 'Spaced capitals'], ['rule', 'With a line'], ['bold', 'Bold title']],
+    heading_size: [['medium', 'Medium'], ['small', 'Small'], ['large', 'Large']],
+    heading_font: [['body', 'The book\'s own'], ['cinzel', 'Cinzel'], ['cormorant', 'Cormorant'], ['fell', 'IM Fell'], ['baskerville', 'Baskerville'],
+      ['playfair', 'Playfair'], ['josefin', 'Josefin Sans'], ['oswald', 'Oswald'], ['courier', 'Courier Prime']],
     first_paragraph: [['plain', 'Plain'], ['dropcap', 'Drop cap'], ['smallcaps', 'First words in small caps']],
     after_break: [['plain', 'Plain'], ['dropcap', 'Drop cap'], ['smallcaps', 'First words in small caps']],
-    scene_break: [['stars', '* * *'], ['dots', '\u00b7 \u00b7 \u00b7'], ['line', 'A short line'], ['space', 'A blank space']]
+    scene_break: [['stars', '* * *'], ['dots', '\u00b7 \u00b7 \u00b7'], ['line', 'A short line'], ['space', 'A blank space'], ['ornament', 'An ornament']],
+    ornament: [['fleuron', '\u2766'], ['leaf', '\u2767'], ['diamonds', '\u25c6 \u25c6 \u25c6'], ['star', '\u2726'], ['flower', '\u2741'], ['lozenge', '\u2756'], ['picture', 'My own picture']],
+    paragraphs: [['indented', 'Indented'], ['spaced', 'Spaced, no indent']],
+    hyphenation: [['reader', 'As the reader\'s device does'], ['auto', 'On'], ['off', 'Off']]
   };
-  const LOOK_DEFAULT = { chapter_number: 'numeral', heading_align: 'center', heading_style: 'classic', first_paragraph: 'plain', after_break: 'plain', scene_break: 'stars' };
+  const LOOK_DEFAULT = { chapter_number: 'numeral', heading_align: 'center', heading_style: 'classic', heading_size: 'medium', heading_font: 'body',
+    first_paragraph: 'plain', after_break: 'plain', scene_break: 'stars', ornament: 'fleuron', paragraphs: 'indented', hyphenation: 'reader' };
+  // Pictures the look can carry, each a file in the `Look/` folder beside the look's note (a name, not a path).
+  const LOOK_PICTURES = ['heading_image', 'logo', 'break_image'];
 
-  // A Book Look note's properties as a whole look: anything missing or unknown is the default.
+  // The heading fonts: free fonts under the SIL Open Font License, kept in the vault's System/Look/Fonts/ with their
+  // licences (Decision Ledger, 2026-12-18). Only headings and the title page use them; a font that is missing falls
+  // back to the book's own.
+  const FONTS = {
+    cinzel: { family: 'Cinzel', file: 'Cinzel.ttf', generic: 'serif' },
+    cormorant: { family: 'Cormorant Garamond', file: 'CormorantGaramond.ttf', generic: 'serif' },
+    fell: { family: 'IM Fell English', file: 'IMFellEnglish.ttf', generic: 'serif' },
+    baskerville: { family: 'Libre Baskerville', file: 'LibreBaskerville.ttf', generic: 'serif' },
+    playfair: { family: 'Playfair Display', file: 'PlayfairDisplay.ttf', generic: 'serif' },
+    josefin: { family: 'Josefin Sans', file: 'JosefinSans.ttf', generic: 'sans-serif' },
+    oswald: { family: 'Oswald', file: 'Oswald.ttf', generic: 'sans-serif' },
+    courier: { family: 'Courier Prime', file: 'CourierPrime.ttf', generic: 'monospace' }
+  };
+  const FONT_DIR = 'System/Look/Fonts/';
+  // The ornaments are letters of a font (Noto Sans Symbols 2, cut to these few), so they take the reader's text colour
+  // in dark mode, where a black picture would vanish.
+  const ORNAMENT_FONT = { family: 'Gull Ornaments', file: 'GullOrnaments.ttf' };
+  const ORNAMENT_TEXT = { fleuron: '\u2766', leaf: '\u2767', diamonds: '\u25c6 \u25c6 \u25c6', star: '\u2726', flower: '\u2741', lozenge: '\u2756' };
+
+  // Named looks: one press sets every choice (Vellum's styles, in our own words; any choice can change after).
+  const STYLES = [
+    ['classic', 'Classic', 'Quiet and bookish: a small number over the title.', {}],
+    ['quest', 'Quest', 'Carved capitals, a drop cap and a fleuron. For fantasy.',
+      { heading_font: 'cinzel', heading_style: 'caps', heading_size: 'large', chapter_number: 'word', first_paragraph: 'dropcap', after_break: 'smallcaps', scene_break: 'ornament', ornament: 'fleuron' }],
+    ['storybook', 'Storybook', 'An old printer\'s type, first words in small caps, a leaf.',
+      { heading_font: 'fell', heading_size: 'large', chapter_number: 'word', first_paragraph: 'smallcaps', after_break: 'smallcaps', scene_break: 'ornament', ornament: 'leaf' }],
+    ['elegant', 'Elegant', 'Tall Garamond, Roman numerals, three dots.',
+      { heading_font: 'cormorant', heading_size: 'large', chapter_number: 'roman', first_paragraph: 'dropcap', scene_break: 'dots' }],
+    ['heirloom', 'Heirloom', 'Baskerville with a line over the title and a flower.',
+      { heading_font: 'baskerville', heading_style: 'rule', chapter_number: 'word', first_paragraph: 'smallcaps', scene_break: 'ornament', ornament: 'flower' }],
+    ['romance', 'Romance', 'Playfair titles, a drop cap and a lozenge.',
+      { heading_font: 'playfair', heading_size: 'large', chapter_number: 'word', first_paragraph: 'dropcap', scene_break: 'ornament', ornament: 'lozenge' }],
+    ['modern', 'Modern', 'Clean capitals on the left, a plain number, a short line.',
+      { heading_font: 'josefin', heading_align: 'left', heading_style: 'caps', chapter_number: 'bare', scene_break: 'line' }],
+    ['bold', 'Bold', 'Tall heavy capitals, for thrillers and LitRPG.',
+      { heading_font: 'oswald', heading_style: 'caps', heading_size: 'large', first_paragraph: 'smallcaps', scene_break: 'ornament', ornament: 'diamonds' }],
+    ['typewriter', 'Typewriter', 'A typewriter\'s letters on the left, a blank space between scenes.',
+      { heading_font: 'courier', heading_align: 'left', heading_style: 'bold', scene_break: 'space' }],
+    ['minimal', 'Minimal', 'No number, just the title, and a star.',
+      { chapter_number: 'none', heading_size: 'large', scene_break: 'ornament', ornament: 'star' }]
+  ].map(([key, name, about, values]) => ({ key, name, about, values: Object.assign({}, LOOK_DEFAULT, values) }));
+
+  // A Book Look note's properties as a whole look: anything missing or unknown is the default. `style` names the named
+  // look it started from (or 'custom'); the pictures are file names in the look's Look/ folder.
   function lookOf(data) {
     const out = {};
     Object.keys(LOOK_DEFAULT).forEach((k) => {
       const v = String((data && data[k]) || '').trim();
       out[k] = LOOK_OPTIONS[k].some((o) => o[0] === v) ? v : LOOK_DEFAULT[k];
     });
+    const st = String((data && data.style) || '').trim();
+    out.style = STYLES.some((s) => s.key === st) ? st : 'custom';
+    LOOK_PICTURES.forEach((k) => {
+      const v = String((data && data[k]) || '').trim();
+      out[k] = /^[^/\\]+\.(png|jpe?g)$/i.test(v) ? v : '';
+    });
     return out;
+  }
+
+  // The name a picture of the look takes in the book.
+  const pictureName = (k, file) => 'look-' + k.replace('_image', '').replace('_', '-') + (/\.png$/i.test(file) ? '.png' : '.jpg');
+
+  // The files a look needs, as vault paths, and the names they take in the book. `folder` is the folder of the look's
+  // note (the series' or the book's). key: font, ornaments, heading_image, logo, break_image.
+  function lookAssets(look, folder) {
+    const l = Object.assign({}, LOOK_DEFAULT, look || {}), out = [];
+    const f = FONTS[l.heading_font];
+    if (f) out.push({ key: 'font', path: FONT_DIR + f.file, name: 'fonts/' + f.file, type: 'font/ttf' });
+    if (l.scene_break === 'ornament' && l.ornament !== 'picture') out.push({ key: 'ornaments', path: FONT_DIR + ORNAMENT_FONT.file, name: 'fonts/' + ORNAMENT_FONT.file, type: 'font/ttf' });
+    LOOK_PICTURES.forEach((k) => {
+      if (!l[k] || (k === 'break_image' && !(l.scene_break === 'ornament' && l.ornament === 'picture'))) return;
+      out.push({ key: k, path: (folder ? folder + '/' : '') + 'Look/' + l[k], name: pictureName(k, l[k]), type: /\.png$/i.test(l[k]) ? 'image/png' : 'image/jpeg' });
+    });
+    return out;
+  }
+
+  // The look as the book can be made with what was found: a missing font is the book's own, a missing picture is left
+  // out, and a missing ornament picture is the fleuron. `found` lists the keys of lookAssets that were read.
+  function lookReady(look, found) {
+    const l = Object.assign({}, LOOK_DEFAULT, look || {}), has = (k) => (found || []).indexOf(k) >= 0;
+    if (FONTS[l.heading_font] && !has('font')) l.heading_font = 'body';
+    LOOK_PICTURES.forEach((k) => { if (l[k] && !has(k)) l[k] = ''; });
+    if (l.scene_break === 'ornament' && l.ornament === 'picture' && !l.break_image) l.ornament = 'fleuron';
+    l.ornamentsFont = l.scene_break === 'ornament' && l.ornament !== 'picture' && has('ornaments') ? 'yes' : '';
+    return l;
+  }
+
+  // The files the look puts in the book, from what was read ([{ key, name, type, data }]): each file under OEBPS/ and
+  // its line for the manifest.
+  function lookFiles(read) {
+    return (read || []).map((a, i) => ({ name: 'OEBPS/' + a.name, data: a.data,
+      item: '<item id="look' + (i + 1) + '" href="' + a.name + '" media-type="' + a.type + '"/>' }));
   }
 
   function roman(n) {
@@ -179,20 +275,34 @@ export const Kindle = (() => {
   }
 
   function breakHtml(look) {
-    const b = (look || LOOK_DEFAULT).scene_break;
+    const l = Object.assign({}, LOOK_DEFAULT, look || {}), b = l.scene_break;
     if (b === 'line') return '<hr class="break"/>';
     if (b === 'space') return '<p class="break space">\u00a0</p>';
+    if (b === 'ornament') {
+      if (l.ornament === 'picture' && l.break_image) return '<p class="break"><img class="orn" src="' + pictureName('break_image', l.break_image) + '" alt=""/></p>';
+      return '<p class="break"><span class="orn">' + (ORNAMENT_TEXT[l.ornament] || ORNAMENT_TEXT.fleuron) + '</span></p>';
+    }
     return '<p class="break">' + (b === 'dots' ? '\u00b7 \u00b7 \u00b7' : '* * *') + '</p>';
   }
 
   // The look's own CSS, after the stylesheet.
   function lookCss(look) {
-    const l = look || LOOK_DEFAULT;
+    const l = Object.assign({}, LOOK_DEFAULT, look || {});
     const out = [];
+    const f = FONTS[l.heading_font];
+    if (f) {
+      out.push('@font-face{font-family:"' + f.family + '";src:url(fonts/' + f.file + ');}');
+      out.push('h1.chapter,section.titlepage h1,section.matter h2,nav h2{font-family:"' + f.family + '",' + f.generic + ';}');
+    }
+    if (l.ornamentsFont) out.push('@font-face{font-family:"' + ORNAMENT_FONT.family + '";src:url(fonts/' + ORNAMENT_FONT.file + ');}');
     if (l.heading_align === 'left') out.push('h1.chapter{text-align:left;}');
-    if (l.heading_style === 'caps') out.push('h1.chapter .ctitle{text-transform:uppercase;letter-spacing:0.12em;font-size:1.1em;}');
+    if (l.heading_size === 'small') out.push('h1.chapter .ctitle{font-size:1.1em;}');
+    if (l.heading_size === 'large') out.push('h1.chapter{margin-top:3em;}', 'h1.chapter .num{font-size:0.8em;}', 'h1.chapter .ctitle{font-size:1.7em;}');
+    if (l.heading_style === 'caps') out.push('h1.chapter .ctitle{text-transform:uppercase;letter-spacing:0.12em;' + (l.heading_size === 'large' ? '' : 'font-size:1.1em;') + '}');
     if (l.heading_style === 'rule') out.push('h1.chapter .ctitle{border-top:1px solid;padding-top:0.5em;' + (l.heading_align === 'left' ? 'margin-right:60%;' : 'margin-left:30%;margin-right:30%;') + '}');
     if (l.heading_style === 'bold') out.push('h1.chapter .ctitle{font-weight:bold;}');
+    if (l.heading_image) out.push('div.hpic{text-align:center;margin:1.5em 0 0;page-break-before:always;}', 'div.hpic img{max-width:60%;max-height:8em;}', 'div.hpic + h1.chapter{page-break-before:avoid;margin-top:0.8em;}');
+    if (l.logo) out.push('section.titlepage p.logo{margin-top:3em;}', 'section.titlepage p.logo img{max-width:30%;max-height:5em;}');
     if (l.first_paragraph === 'dropcap' || l.after_break === 'dropcap') {
       // Amazon's own drop cap (Kindle Publishing Guidelines 2026.3, 11.3.6).
       out.push('span.dropcap{font-weight:normal;font-size:320%;float:left;margin-top:-0.3225em;margin-bottom:-0.3245em;margin-right:0.03em;}');
@@ -201,6 +311,13 @@ export const Kindle = (() => {
     if (l.first_paragraph === 'smallcaps' || l.after_break === 'smallcaps') out.push('span.lead{font-variant:small-caps;letter-spacing:0.05em;}');
     if (l.scene_break === 'line') out.push('hr.break{border:0;border-top:1px solid;width:25%;margin:1.2em auto;}');
     if (l.scene_break === 'space') out.push('p.break.space{margin:0.6em 0;}');
+    if (l.scene_break === 'ornament') {
+      out.push('p.break span.orn{font-size:1.4em;' + (l.ornamentsFont ? 'font-family:"' + ORNAMENT_FONT.family + '",serif;' : '') + '}');
+      out.push('p.break img.orn{max-width:30%;max-height:2.5em;}');
+    }
+    if (l.paragraphs === 'spaced') out.push('p{text-indent:0;margin-bottom:0.8em;}', 'div.screen p{margin-bottom:0;}');
+    if (l.hyphenation === 'auto') out.push('p{-webkit-hyphens:auto;hyphens:auto;adobe-hyphenate:auto;}');
+    if (l.hyphenation === 'off') out.push('p{-webkit-hyphens:none;hyphens:none;adobe-hyphenate:none;}');
     return out.length ? out.join('\n') + '\n' : '';
   }
 
@@ -226,6 +343,7 @@ export const Kindle = (() => {
       return label ? '<span class="num">' + label + '</span> ' : '';
     });
     out = out.split('<p class="break">* * *</p>').join(breakHtml(l));
+    if (l.heading_image) out = out.replace('<section epub:type="chapter">', '<section epub:type="chapter"><div class="hpic"><img src="' + pictureName('heading_image', l.heading_image) + '" alt=""/></div>');
     let k = 0;
     out = out.replace(/<p class="first">[^<]*/g, (p) => opening(p, k++ === 0 ? l.first_paragraph : l.after_break));
     return out;
@@ -375,5 +493,5 @@ export const Kindle = (() => {
     return { problems, good };
   }
 
-  return { smart, CSS, LONG_SCREEN, numberWord, LOOK_OPTIONS, LOOK_DEFAULT, lookOf, chapterLabel, breakHtml, lookCss, dress, subtitleOf, titlePage, matterSections, mergeMatter, alsoBy, bookMatter, imageSize, coverProblems, check };
+  return { smart, CSS, LONG_SCREEN, numberWord, LOOK_OPTIONS, LOOK_DEFAULT, LOOK_PICTURES, FONTS, FONT_DIR, ORNAMENT_FONT, STYLES, lookOf, lookAssets, lookReady, lookFiles, pictureName, chapterLabel, breakHtml, lookCss, dress, subtitleOf, titlePage, matterSections, mergeMatter, alsoBy, bookMatter, imageSize, coverProblems, check };
 })();

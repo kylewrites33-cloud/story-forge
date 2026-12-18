@@ -2,7 +2,9 @@
 // opens with its parts, its text and the Kindle file's own page side by side (Parts and Text|Preview on a narrow
 // screen); a System screen in the preview has Vellum's look (side margins, no box); pressing a paragraph in the preview
 // finds it in the text; typing shows in the preview and saves to the same scene Sparrow writes; a page of back matter
-// saves to the book's Book Matter note. iPad landscape and portrait, and a desktop.
+// saves to the book's Book Matter note. Look (phase 2): one press on a named look shows its font and ornament in the
+// preview; a picture of Kyle's saves at once and shows over the heading; Save writes the book's own Book Look note.
+// iPad landscape and portrait, and a desktop.
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { DEMO, makeFake } from './fake.mjs';
@@ -11,7 +13,10 @@ const BOOK = 'Series/Ember Road/Books/1 Ash Bell';
 const SCENE = BOOK + '/Scenes/S-001 The Crack.md';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const SCREEN = '\n\n> **Quest Offered: Ring the Bell**\n> Reward: 10 XP\n>\n> *Decline at your own risk.*\n';
-const patch = (m) => m.set(SCENE, m.get(SCENE).replace(/\n*$/, '') + SCREEN);
+import fs from 'node:fs';
+const fontsIn = (m) => ['Cinzel.ttf', 'GullOrnaments.ttf'].forEach((f) => m.set('System/Look/Fonts/' + f, 'BYTES:' + fs.readFileSync(DEMO + '/System/Look/Fonts/' + f).toString('base64')));
+const patch = (m) => { m.set(SCENE, m.get(SCENE).replace(/\n*$/, '') + SCREEN); fontsIn(m); };
+const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
 let fake = makeFake(DEMO, patch);
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
@@ -112,9 +117,35 @@ try {
     const mt = fake.headTree().get(BOOK + '/Book Matter.md') || '';
     ok(mt.includes('## Front: Copyright') && mt.includes('## Front: Dedication'), at + ': the other pages are untouched');
     await until("const d = document.querySelector('.gull-side iframe').contentDocument; return d.body.textContent.includes('Gull wrote this " + w + "')", 'matter in preview', 5000).then(() => ok(true, at + ': the page shows in the preview')).catch(() => ok(false, at + ': the page shows in the preview'));
+    // Look: the Quest style's font and ornament in the preview, a heading picture, the book's own look saved.
+    if (!wide) { await click('Preview'); await sleep(300); await click('Text'); await sleep(200); }
+    await click('Look');
+    await until("return !!document.querySelector('.gull-look .gull-style')", 'the Look panel');
+    await js("[...document.querySelectorAll('.gull-style')].find((b) => b.textContent.includes('Quest')).click(); return true;");
+    if (!wide) { await click('Preview'); await sleep(300); }
+    const font = await until("const d = document.querySelector('.gull-side iframe').contentDocument; const h = d.querySelector('h1.chapter'); if (!h || !/Cinzel/.test(getComputedStyle(h).fontFamily)) return null; const f = [...d.fonts].filter((x) => /Cinzel|Gull Ornaments/.test(x.family)); f.forEach((x) => x.load()); return f.length && f.every((x) => x.status === 'loaded') ? { fonts: f.map((x) => x.family + ':' + x.status), orn: d.querySelectorAll('.orn').length, word: h.textContent.slice(0, 30), drop: !!d.querySelector('.dropcap') } : null;", 'the Quest look in the preview', 15000).catch(() => null);
+    ok(font && /One/.test(font.word) && font.drop, at + ': Quest shows its carved font, word numbers and a drop cap', JSON.stringify(font));
+    ok(font && font.orn > 0, at + ': and its fleuron between scenes');
+    if (!wide) { await click('Text'); await sleep(300); }
+    await js("[...document.querySelectorAll('.gull-look button')].find((b) => b.textContent.startsWith('Only ')).click(); return true;");
+    await sleep(150);
+    const put = await js("const i = [...document.querySelectorAll('.gull-look input[type=file]')][0]; if (typeof DataTransfer === 'undefined') return 'no DataTransfer'; const bin = atob(arguments[0]); const a = new Uint8Array(bin.length); for (let k = 0; k < bin.length; k++) a[k] = bin.charCodeAt(k); const dt = new DataTransfer(); dt.items.add(new File([a], 'emblem.png', { type: 'image/png' })); i.files = dt.files; i.dispatchEvent(new Event('change', { bubbles: true })); return 'ok';", PNG);
+    if (put === 'ok') {
+      const pic = await wait(() => /^BYTES:/.test(fake.headTree().get(BOOK + '/Look/Heading.png') || ''), 'the picture save', 15000);
+      ok(pic, at + ': a heading picture saves at once into the book\'s Look folder');
+      await until("const d = document.querySelector('.gull-side iframe').contentDocument; const i = d.querySelector('.hpic img'); return !!(i && i.src.startsWith('data:image/png'))", 'the picture in the preview', 10000).then(() => ok(true, at + ': and shows over the chapter heading')).catch(() => ok(false, at + ': and shows over the chapter heading'));
+    } else console.log('     (no picture step: ' + put + ')');
+    await click('Save the look');
+    const lk = await wait(() => /style: quest/.test(fake.headTree().get(BOOK + '/Book Look.md') || ''), 'the look save', 15000);
+    const lt = fake.headTree().get(BOOK + '/Book Look.md') || '';
+    ok(lk && /use: own/.test(lt) && /heading_font: cinzel/.test(lt) && (put !== 'ok' || /heading_image: Heading\.png/.test(lt)), at + ': Save writes the book\'s own look', JSON.stringify(lt.slice(0, 400)));
+    ok(/first_paragraph: dropcap/.test(fake.headTree().get('Series/Ember Road/Book Look.md') || '') && !/style:/.test(fake.headTree().get('Series/Ember Road/Book Look.md') || ''), at + ': the series\' look is untouched');
+    const g2 = await js('return [document.documentElement.scrollWidth, innerWidth]');
+    ok(g2[0] <= g2[1], at + ': no sideways scroll with Look open', JSON.stringify(g2));
+    if (process.env.SHOTS) { const png = await wd('GET', '/session/' + sid + '/screenshot'); fs.writeFileSync('gull-look-wk-' + w + '.png', Buffer.from(png, 'base64')); }
     const errs = await js('return window.__errs');
     ok(!errs.length, at + ': no errors on the page', JSON.stringify(errs));
-    if (process.env.SHOTS) { const png = await wd('GET', '/session/' + sid + '/screenshot'); (await import('node:fs')).writeFileSync('gull-wk-' + w + '.png', Buffer.from(png, 'base64')); }
+    if (process.env.SHOTS) { const png = await wd('GET', '/session/' + sid + '/screenshot'); fs.writeFileSync('gull-wk-' + w + '.png', Buffer.from(png, 'base64')); }
   }
   console.log(fail ? 'FAILED ' + fail : 'all good');
   await done(fail ? 1 : 0);

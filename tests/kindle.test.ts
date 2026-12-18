@@ -165,7 +165,8 @@ test('Look inside shows the file\'s own pages in reading order, the contents aft
 
 test('the Book look: chapter numbers, first paragraphs and scene breaks, the plain look unchanged', () => {
   const look = (o: Record<string, string>) => Kindle.lookOf(o);
-  assert.deepEqual(Kindle.lookOf({ chapter_number: 'nonsense' }), Kindle.LOOK_DEFAULT);
+  const plain = Kindle.lookOf({ chapter_number: 'nonsense' });
+  for (const k of Object.keys(Kindle.LOOK_DEFAULT)) assert.equal(plain[k], Kindle.LOOK_DEFAULT[k], k);
   assert.equal(Kindle.chapterLabel('3', look({ chapter_number: 'word' })), 'Chapter Three');
   assert.equal(Kindle.chapterLabel('37', look({ chapter_number: 'word' })), 'Chapter Thirty-Seven');
   assert.equal(Kindle.chapterLabel('14', look({ chapter_number: 'roman' })), 'Chapter XIV');

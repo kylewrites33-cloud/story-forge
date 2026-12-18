@@ -5,11 +5,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Kindle } from '../lib/kindle.js';
 import type { KindleSection } from '../lib/kindle.js';
-import { bookLook, coverFile, epubFiles, kindleFile, lookPath, matterPath, seriesMatterPath, splitNote, starterMatter, starterSeriesMatter, type BookLook, type EpubInput } from '../lib/epub.ts';
+import { bookLook, bookLookPath, coverFile, epubFiles, kindleFile, lookFolder, lookNotePath, matterPath, seriesMatterPath, splitNote, starterMatter, starterSeriesMatter, type BookLook, type EpubInput } from '../lib/epub.ts';
 import { coverSrc } from '../lib/lookinside.ts';
 import { isUnsaved, loadDrafts } from '../lib/drafts.ts';
 import { PREF, readPref, writePref } from '../lib/prefs.ts';
-import type { BookEntry, NoteRecord, Schema, VaultIndex, VaultSource } from '../lib/types.ts';
+import type { BookEntry, DeviceFile, NoteRecord, Schema, VaultIndex, VaultSource } from '../lib/types.ts';
+import type { LookAsset } from '../lib/kindle.js';
+import { LookPanel } from './LookPanel.tsx';
 import type { TextChange } from '../vault/text.ts';
 import type { EditorCommands } from '../write/prose.ts';
 import { asManuscript, blockAt, builtMatter, blockOffset, bookParts, chapterBlocks, gullChapters, pageIdOf, withNewPage, withPageMoved, withPageOut, withPageTitle, withPageWords, type GullMatter, type GullPart } from './data.ts';
@@ -20,12 +22,13 @@ import { placeHref } from './place.ts';
 import { downloadBytes } from './download.ts';
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
-type SendText = (changes: { path: string; change: TextChange }[]) => Promise<string | null>;
+export type SendText = (changes: { path: string; change: TextChange }[]) => Promise<string | null>;
+export type SendFiles = (files: DeviceFile[]) => Promise<string | null>;
 type Panel = 'part' | 'look' | 'check';
 
-export function BookScreen({ source, schema, index, book, part, online, syncing, onSync, sendText, onSaved }: {
+export function BookScreen({ source, schema, index, book, part, online, syncing, onSync, sendText, sendFiles, onSaved }: {
   source: VaultSource; schema: Schema; index: VaultIndex; book: BookEntry; part: string; online: boolean; syncing: boolean;
-  onSync: () => Promise<void>; sendText: SendText; onSaved: (note: NoteRecord) => void;
+  onSync: () => Promise<void>; sendText: SendText; sendFiles: SendFiles; onSaved: (note: NoteRecord) => void;
 }) {
   const data = index.notes[book.path] ? index.notes[book.path].data : {};
   const author = str(data.author);
@@ -52,7 +55,10 @@ export function BookScreen({ source, schema, index, book, part, online, syncing,
   const [list, setList] = useState(false);
   const [view, setView] = useState<'text' | 'preview'>('text');
   const [look, setLook] = useState<BookLook>(() => bookLook(index, book));
-  const savedLook = bookLook(index, book);
+  const savedLook = useMemo(() => bookLook(index, book), [index, book]);
+  // Whose look Look is changing: the series' (every book) or this book's own.
+  const ownLook = lookNotePath(index, book) === bookLookPath(book);
+  const [lookScope, setLookScope] = useState<'series' | 'book'>(ownLook ? 'book' : 'series');
 
   // The cover's bytes, read once (the Kindle file carries the full-size picture in the book's Cover folder).
   const [cover, setCover] = useState<EpubInput['cover']>(undefined);
@@ -68,6 +74,32 @@ export function BookScreen({ source, schema, index, book, part, online, syncing,
     return () => { gone = true; };
   }, [source, book.folder, book.cover]);
 
+  // The look's fonts and pictures (Gull, phase 2), read once each by path and blob sha; the look being tried in Look
+  // fetches what it needs as it is chosen. `got` counts reads, so the book is made again when one arrives.
+  const shown = panel === 'look' ? look : savedLook;
+  const folder = lookFolder(panel === 'look' && lookScope === 'book' ? bookLookPath(book) : lookNotePath(index, book));
+  const store = useRef<Record<string, Uint8Array>>({});
+  const [got, setGot] = useState(0);
+  const want = Kindle.lookAssets(shown, folder);
+  const wantKey = want.map((a) => a.path).join('|');
+  useEffect(() => {
+    if (!source.readBytes || !want.length) return;
+    let gone = false;
+    (async () => {
+      const files = (await source.tree()).files;
+      for (const a of want) {
+        const f = files.find((x) => x.path === a.path);
+        if (!f || store.current[a.path + '@' + f.sha]) continue;
+        const bytes = new Uint8Array(await (await source.readBytes!(f.path, f.sha)).arrayBuffer());
+        store.current[a.path + '@' + f.sha] = bytes;
+        store.current[a.path] = bytes;
+        if (!gone) setGot((n) => n + 1);
+      }
+    })().catch(() => { /* offline: the preview goes without it until it can be read */ });
+    return () => { gone = true; };
+  }, [source, wantKey, index]);
+  const assets: (LookAsset & { data: Uint8Array })[] = want.filter((a) => store.current[a.path]).map((a) => ({ ...a, data: store.current[a.path] }));
+
   // The book as the Kindle file makes it, from the same notes, with this device's waiting words in.
   const built = useMemo(() => {
     const body = (p: string) => (index.notes[p] ? index.notes[p].body : '');
@@ -76,11 +108,11 @@ export function BookScreen({ source, schema, index, book, part, online, syncing,
     const input: EpubInput = {
       title: book.title, author, manuscript: asManuscript(gullChapters(schema, index, book, settled)), matter, cover,
       series: { name: book.seriesName, number: book.number }, subtitle: Kindle.subtitleOf(book.title, data), publisher: str(data.publisher),
-      look: panel === 'look' ? look : savedLook
+      look: Kindle.lookReady(shown, assets.map((a) => a.key)), assets
     };
     const made = epubFiles(input);
     return { made, check: Kindle.check({ pages: made.pages, matter: sections, cover: cover ? cover.bytes : null, author }) };
-  }, [schema, index, book, settled, cover, panel === 'look' ? look : savedLook]);
+  }, [schema, index, book, settled, cover, shown, got, wantKey]);
 
   // Where each scene's writing box saves, for the line at the top.
   const [states, setStates] = useState<Record<string, { state: SaveState; message?: string }>>({});
@@ -128,7 +160,7 @@ export function BookScreen({ source, schema, index, book, part, online, syncing,
             <button type="button" class={view === 'text' ? 'on' : ''} aria-pressed={view === 'text'} onClick={() => setView('text')}>Text</button>
             <button type="button" class={view === 'preview' ? 'on' : ''} aria-pressed={view === 'preview'} onClick={() => setView('preview')}>Preview</button>
           </div>
-          <button type="button" class={panel === 'look' ? 'on' : ''} aria-pressed={panel === 'look'} onClick={() => { setPanel(panel === 'look' ? 'part' : 'look'); setLook(bookLook(index, book)); }}>Look</button>
+          <button type="button" class={panel === 'look' ? 'on' : ''} aria-pressed={panel === 'look'} onClick={() => { setPanel(panel === 'look' ? 'part' : 'look'); setLook(bookLook(index, book)); setLookScope(ownLook ? 'book' : 'series'); }}>Look</button>
           <button type="button" class={(panel === 'check' ? 'on ' : '') + (problems ? 'warn' : 'good')} aria-pressed={panel === 'check'} onClick={() => setPanel(panel === 'check' ? 'part' : 'check')}>
             {problems ? 'Check (' + problems + ')' : 'Ready'}
           </button>
@@ -142,7 +174,7 @@ export function BookScreen({ source, schema, index, book, part, online, syncing,
         </nav>
         {list && <div class="gull-scrim" onClick={() => setList(false)} />}
         <main class="gull-text">
-          {panel === 'look' ? <LookPanel book={book} look={look} setLook={setLook} saved={savedLook} sendText={sendText} onClose={() => setPanel('part')} />
+          {panel === 'look' ? <LookPanel index={index} book={book} look={look} setLook={setLook} saved={savedLook} scope={lookScope} setScope={setLookScope} ownLook={ownLook} sendText={sendText} sendFiles={sendFiles} onClose={() => setPanel('part')} />
             : panel === 'check' ? <CheckPanel source={source} schema={schema} index={index} book={book} check={built.check} onClose={() => setPanel('part')} />
               : <PartPanel key={open.id} source={source} index={index} book={book} part={open} author={author} sendText={sendText} onSaved={onSaved} onLive={onLive}
                 onCaret={onCaret} onState={onState} onCommands={onCommands} cover={cover} onSync={onSync} />}
@@ -334,48 +366,6 @@ function TitlePanel({ index, book, sendText, cover }: { index: VaultIndex; book:
       {said && <p class={said.error ? 'error' : 'hint'} role="status">{said.text}</p>}
       <h3>Cover</h3>
       {coverSaid.length ? <ul class="gull-problems">{coverSaid.map((s) => <li key={s}>{s}</li>)}</ul> : <p class="hint">The cover is the right size for Kindle.</p>}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------------------------------- the look
-
-const LOOK_NAMES: [keyof BookLook, string][] = [['chapter_number', 'Chapter number'], ['heading_align', 'Heading'], ['heading_style', 'Heading style'],
-  ['first_paragraph', 'A chapter\'s first paragraph'], ['after_break', 'After a scene break'], ['scene_break', 'Scene break']];
-
-function LookPanel({ book, look, setLook, saved, sendText, onClose }: { book: BookEntry; look: BookLook; setLook: (l: BookLook) => void; saved: BookLook; sendText: SendText; onClose: () => void }) {
-  const [said, setSaid] = useState<{ error: boolean; text: string } | null>(null);
-  const same = LOOK_NAMES.every(([k]) => look[k] === saved[k]);
-  const save = async () => {
-    const day = new Date();
-    const start = '---\ntype: book-look\ntitle: "Book look"\nsource: Sparrow app\ncreated: ' + day.getFullYear() + '-' + String(day.getMonth() + 1).padStart(2, '0') + '-' + String(day.getDate()).padStart(2, '0') + '\n---\n';
-    const problem = await sendText([{ path: lookPath(book), change: { what: 'look', values: { ...look }, start, name: book.seriesName } }]);
-    setSaid(problem ? { error: true, text: problem } : { error: false, text: 'Saved. Every ' + book.seriesName + ' book now has this look.' });
-  };
-  return (
-    <div class="gull-panel gull-look">
-      <h2>{'The look of every ' + book.seriesName + ' book'}</h2>
-      <p class="hint">Set once for the series. The page on the right shows each choice as you make it; nothing changes in the book until you save.</p>
-      {LOOK_NAMES.map(([k, label]) => (
-        <div class="gull-look-row" key={k}>
-          <span class="gull-look-label">{label}</span>
-          <div class="gull-choices" role="group" aria-label={label}>
-            {Kindle.LOOK_OPTIONS[k].map(([v, name]) => (
-              <button key={v} type="button" aria-pressed={look[k] === v} class={look[k] === v ? 'on' : ''} onClick={() => setLook({ ...look, [k]: v })}>{name}</button>
-            ))}
-          </div>
-        </div>
-      ))}
-      <div class="gull-look-row">
-        <span class="gull-look-label">System screens</span>
-        <p class="hint">As in your Vellum file of Book 1: indented on both sides like an inset block, the title in bold, every line on the left, no box.</p>
-      </div>
-      <p class="buttons">
-        <button type="button" class="primary" disabled={same} onClick={() => void save()}>Save the look</button>
-        <button type="button" class="link" onClick={() => setLook(saved)} disabled={same}>Put it back</button>
-        <button type="button" class="link" onClick={onClose}>Close</button>
-      </p>
-      {said && <p class={said.error ? 'error' : 'hint'} role="status">{said.text}</p>}
     </div>
   );
 }
