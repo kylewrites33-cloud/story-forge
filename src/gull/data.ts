@@ -8,7 +8,7 @@ import { Kindle } from '../lib/kindle.js';
 import type { KindleSection, LayoutPart, LayoutTeaser } from '../lib/kindle.js';
 import type { Manuscript } from '../lib/docx.ts';
 import type { BookEntry, NoteRecord, Schema, VaultIndex } from '../lib/types.ts';
-import { bookLayout, matterPath, seriesMatterPath, teasersOf } from '../lib/epub.ts';
+import { bookLayout, matterPath, seriesMatterPath, storeBooks, teasersOf } from '../lib/epub.ts';
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
@@ -103,12 +103,9 @@ export function matterOf(index: VaultIndex, book: BookEntry): GullMatter[] {
 
 /** The pages of matter that go in the file, made exactly as the Kindle file makes them: an Also by page lists the
  * series' other books that have a store link, and a page that ends up with no words is left out. */
-export function builtMatter(index: VaultIndex, book: BookEntry): KindleSection[] {
-  const sf = book.seriesFolder;
-  const books = index.books.filter((b) => b.folder.indexOf(sf + '/Books/') === 0)
-    .map((b) => ({ title: b.title, number: b.number, url: str(index.notes[b.path] ? index.notes[b.path].data.amazon_url : '') }));
-  const own = index.notes[book.path];
-  return Kindle.bookMatter(body(index, matterPath(book)), body(index, seriesMatterPath(book)), book.seriesName, books, { title: book.title, url: str(own ? own.data.amazon_url : '') });
+export function builtMatter(index: VaultIndex, book: BookEntry, store = 'kindle'): KindleSection[] {
+  const { books, current } = storeBooks(index, book, store);
+  return Kindle.bookMatter(body(index, matterPath(book)), body(index, seriesMatterPath(book)), book.seriesName, books, current);
 }
 
 /** Every part of the book in reading order. A chapter with no prose yet, or a page of matter that makes no page, is

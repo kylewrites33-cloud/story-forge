@@ -199,6 +199,20 @@ try {
         .then(() => ok(true, at + ': and shows in the preview')).catch(async () => ok(false, at + ': and shows in the preview', JSON.stringify(await pv("const p = d.querySelector('div.pic'); return p ? p.outerHTML.slice(0, 160) : 'no div.pic; ' + d.body.textContent.slice(0, 120)"))));
       if (!wide) { await click('Text'); await sleep(300); }
     } else console.log('  (skipped the picture: ' + put2 + ')');
+    // Stores (phase 4): the Title page saves the book's Apple Books link to Book.md; Check offers each store's file.
+    await js("location.hash = '#/book/' + encodeURIComponent(arguments[0]) + '/title'; return true;", BOOK);
+    await until("return [...document.querySelectorAll('.gull-field span')].some((s) => s.textContent === 'Apple Books link')", 'the store links');
+    await js("const f = [...document.querySelectorAll('.gull-field')].find((l) => l.querySelector('span').textContent === 'Apple Books link'); const i = f.querySelector('input'); i.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'https://books.apple.com/us/book/id" + w + "'); i.dispatchEvent(new Event('input', { bubbles: true })); i.blur(); return true;");
+    const ap = await wait(() => new RegExp('apple_url: "?https://books\\.apple\\.com/us/book/id' + w).test(fake.headTree().get(BOOK + '/Book.md') || ''), 'the Apple link save', 15000);
+    ok(ap, at + ': the Apple Books link saves to the book\'s Book.md', ap ? '' : JSON.stringify((fake.headTree().get(BOOK + '/Book.md') || '').slice(0, 300)));
+    await js("[...document.querySelectorAll('.gull-actions > button')].find((b) => /^(Check|Ready)/.test(b.textContent.trim())).click(); return true;");
+    await until("return !!document.querySelector('.gull-stores')", 'the store buttons');
+    await js("[...document.querySelectorAll('.gull-stores button')].find((b) => b.textContent === 'Apple Books').click(); return true;");
+    const shopped = await until("const on = document.querySelector('.gull-stores button.on'); const mk = [...document.querySelectorAll('.gull-check button.primary')][0]; return on && mk && on.textContent === 'Apple Books' && mk.textContent === 'Make the Apple Books file' ? [on.getBoundingClientRect().height, mk.textContent] : null", 'Apple Books chosen', 5000).catch(() => null);
+    ok(shopped && shopped[0] >= 44, at + ': Check offers the Apple Books file, buttons a finger can press', JSON.stringify(shopped));
+    await js("[...document.querySelectorAll('.gull-stores button')].find((b) => b.textContent === 'Kindle').click(); return true;");
+    await js("[...document.querySelectorAll('.gull-check button')].find((b) => b.textContent.trim() === 'Close').click(); return true;");
+    await sleep(200);
     const g2 = await js('return [document.documentElement.scrollWidth, innerWidth]');
     ok(g2[0] <= g2[1], at + ': no sideways scroll with Look open', JSON.stringify(g2));
     if (process.env.SHOTS) { const png = await wd('GET', '/session/' + sid + '/screenshot'); fs.writeFileSync('gull-look-wk-' + w + '.png', Buffer.from(png, 'base64')); }

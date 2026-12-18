@@ -124,6 +124,9 @@ export interface EpubInput {
   layout?: BookLayout;
   /** Each teaser's book and its first chapters, gathered from the vault. */
   teasers?: (Teaser | null)[];
+  /** Which store's file (Gull, phase 4): kindle (the default), apple, kobo, nook, google or any. Links to other stores
+   * are taken out of its pages. */
+  store?: string;
 }
 
 /** A teaser as the builder takes it: another book's title, the words before it, its first chapters. */
@@ -135,7 +138,7 @@ export type BookLook = KindleLook;
 
 /** The files of the .epub in order, and its pages as a reader meets them (for the ready check and Look inside). Quotes,
  * dashes and ellipses are made curly and long here, as the pages are made; the vault keeps its own marks. */
-export function epubFiles(input: EpubInput, when: Date = new Date()): { files: { name: string; data: string | Uint8Array }[]; pages: KindlePage[] } {
+export function epubFiles(input: EpubInput, when: Date = new Date()): { files: { name: string; data: string | Uint8Array }[]; pages: KindlePage[]; dropped: string[] } {
   const { title, author, manuscript: m } = input;
   const matter = input.matter || [];
   const modified = when.toISOString().replace(/\.\d+Z$/, 'Z');
@@ -152,8 +155,12 @@ export function epubFiles(input: EpubInput, when: Date = new Date()): { files: {
   const spine: string[] = [];
   const toc: { href: string; label: string; level: number }[] = [];
   const pages: KindlePage[] = [];
+  const dropped: string[] = [];
   const add = (id: string, label: string, html: string, inToc: boolean, type: string, kind: KindlePage['kind'], level = 0) => {
-    const body = Kindle.smart(html);
+    // Links to another store's site are taken out for this file's store (Gull, phase 4).
+    const sl = Kindle.storeLinks(html, input.store);
+    sl.dropped.forEach((d) => dropped.push(d));
+    const body = Kindle.smart(sl.html);
     files.push({ name: 'OEBPS/' + id + '.xhtml', data: page(label, body, type) });
     items.push('<item id="' + id + '" href="' + id + '.xhtml" media-type="application/xhtml+xml"/>');
     spine.push('<itemref idref="' + id + '"/>');
@@ -192,12 +199,13 @@ export function epubFiles(input: EpubInput, when: Date = new Date()): { files: {
     ? '<meta property="belongs-to-collection" id="series">' + t(s.name) + '</meta><meta refines="#series" property="collection-type">series</meta>' +
       (s.number != null ? '<meta refines="#series" property="group-position">' + s.number + '</meta>' : '')
     : '';
-  files.push({ name: 'OEBPS/content.opf', data: '<?xml version="1.0" encoding="UTF-8"?>\n<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid" xml:lang="en"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">' +
+  const sm = Kindle.storeMeta(input.store, (input.assets || []).some((a) => a.key === 'font' || a.key === 'ornaments'));
+  files.push({ name: 'OEBPS/content.opf', data: '<?xml version="1.0" encoding="UTF-8"?>\n<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid" xml:lang="en"' + sm.prefix + '><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">' +
     '<dc:identifier id="bookid">urn:uuid:' + id + '</dc:identifier><dc:title>' + t(title) + '</dc:title><dc:language>en</dc:language>' + (author ? '<dc:creator>' + t(author) + '</dc:creator>' : '') +
     (input.publisher ? '<dc:publisher>' + t(input.publisher) + '</dc:publisher>' : '') +
-    series + '<meta property="dcterms:modified">' + modified + '</meta>' + (input.cover ? '<meta name="cover" content="cover"/>' : '') + '</metadata><manifest>' + items.join('') +
+    series + '<meta property="dcterms:modified">' + modified + '</meta>' + sm.meta + (input.cover ? '<meta name="cover" content="cover"/>' : '') + '</metadata><manifest>' + items.join('') +
     '</manifest><spine toc="ncx">' + spine.join('') + '</spine></package>\n' });
-  return { files, pages };
+  return { files, pages, dropped };
 }
 
 /** The .epub itself. */
@@ -336,8 +344,19 @@ export function starterSeriesMatter(author: string, when: Date = new Date()): st
     '## Back: Also by ' + (author || 'the Author') + '\n';
 }
 
-/** Everything the Kindle button needs, gathered from the vault: the book, its matter and the series', its cover. */
-export async function kindleFile(source: VaultSource, schema: Schema, index: VaultIndex, book: BookEntry, when: Date = new Date(), look?: BookLook): Promise<KindleMade> {
+/** The series' books with their link for one store (Gull, phase 4), for Also by, and the book's own. */
+export function storeBooks(index: VaultIndex, book: BookEntry, store = 'kindle'): { books: { title: string; number: number | null; url: string; kindle: string }[]; current: { title: string; url: string } } {
+  const sf = seriesFolder(book);
+  const dataOf = (p: string) => (index.notes[p] ? index.notes[p].data : {});
+  const books = index.books.filter((b) => b.folder.indexOf(sf + '/Books/') === 0)
+    .map((b) => ({ title: b.title, number: b.number, url: Kindle.storeLink(dataOf(b.path), store), kindle: str(dataOf(b.path).amazon_url) }));
+  return { books, current: { title: book.title, url: Kindle.storeLink(dataOf(book.path), store) } };
+}
+
+/** Everything the Kindle button needs, gathered from the vault: the book, its matter and the series', its cover. With a
+ * store (Gull, phase 4) it is that store's file instead: its own links, named "<book> (Apple Books)". */
+export async function kindleFile(source: VaultSource, schema: Schema, index: VaultIndex, book: BookEntry, when: Date = new Date(), look?: BookLook, store = 'kindle'): Promise<KindleMade> {
+  const shop = Kindle.storeOf(store);
   const m = manuscript(schema, index, book);
   if (!m.scenes) throw new Error('This book has no written scenes yet, so there is nothing to put in a Kindle file.');
   const data = index.notes[book.path] ? index.notes[book.path].data : {};
@@ -345,10 +364,8 @@ export async function kindleFile(source: VaultSource, schema: Schema, index: Vau
   const fresh = await loadMatter(source, index, book);
   const seriesNote = await loadNote(source, index, seriesMatterPath(book));
   const bookBody = fresh ? splitNote(fresh.text).body : '', seriesBody = seriesNote ? splitNote(seriesNote.text).body : '';
-  const sf = seriesFolder(book);
-  const books = index.books.filter((b) => b.folder.indexOf(sf + '/Books/') === 0)
-    .map((b) => ({ title: b.title, number: b.number, url: str(index.notes[b.path] ? index.notes[b.path].data.amazon_url : '') }));
-  const matter = Kindle.bookMatter(bookBody, seriesBody, book.seriesName, books, { title: book.title, url: str(data.amazon_url) }) as MatterPage[];
+  const { books, current } = storeBooks(index, book, shop.key);
+  const matter = Kindle.bookMatter(bookBody, seriesBody, book.seriesName, books, current) as MatterPage[];
   const sections: KindleSection[] = Kindle.mergeMatter(Kindle.matterSections(bookBody), Kindle.matterSections(seriesBody));
   const missing: string[] = [];
   if (!matter.some((p) => /^copyright$/i.test(p.title))) missing.push('the copyright page');
@@ -370,10 +387,11 @@ export async function kindleFile(source: VaultSource, schema: Schema, index: Vau
     } catch { /* offline: made without the picture */ }
   }
   const input: EpubInput = { title: book.title, author, manuscript: m, matter, cover, series: { name: book.seriesName, number: book.number },
-    subtitle: Kindle.subtitleOf(book.title, data), publisher: str(data.publisher), look: ready.look, assets, layout, teasers };
+    subtitle: Kindle.subtitleOf(book.title, data), publisher: str(data.publisher), look: ready.look, assets, layout, teasers, store: shop.key };
   const made = epubFiles(input, when);
-  const check = Kindle.check({ pages: made.pages, matter: sections, cover: cover ? cover.bytes : null, author, pictures: assets.filter((a) => a.key === 'picture').map((a) => a.name) });
-  return { bytes: zip(made.files, when), name: exportName(book, when).replace(/\.docx$/, '.epub'), chapters: m.chapters.length, words: m.words, missing, check, files: made.files, pages: made.pages, input };
+  const check = Kindle.check({ pages: made.pages, matter: sections, cover: cover ? cover.bytes : null, author, pictures: assets.filter((a) => a.key === 'picture').map((a) => a.name),
+    store: shop.key, dropped: made.dropped, gaps: Kindle.storeGaps(books, current, shop.key) });
+  return { bytes: zip(made.files, when), name: exportName(book, when).replace(/\.docx$/, shop.suffix + '.epub'), chapters: m.chapters.length, words: m.words, missing, check, files: made.files, pages: made.pages, input };
 }
 
 /** A note as the vault has it now (fresh when the source can), or as the app shows it, or null. */

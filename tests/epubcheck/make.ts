@@ -39,13 +39,13 @@ fs.writeFileSync(path.join(out, 'hard-cases.epub'), buildEpub({
 // on the title page, and the same book with a picture for its scene breaks.
 const quest = Kindle.STYLES.find((s) => s.key === 'quest')!.values;
 const font = (f: string) => Uint8Array.from(fs.readFileSync(path.join(DEMO, 'System/Look/Fonts', f)));
-const styled = (look: Record<string, string>) => {
+const styled = (look: Record<string, string>, store?: string) => {
   const assets = Kindle.lookAssets(look, 'S').map((a) => ({ ...a, data: a.key === 'font' ? font('Cinzel.ttf') : a.key === 'ornaments' ? font('GullOrnaments.ttf') : pngCover }));
   return buildEpub({
     title: 'Styled', author: 'Test Author', publisher: 'Demo Press', series: { name: 'Ember Road', number: 3 },
     manuscript: { chapters: [{ heading: 'Chapter 1: The One', parts: [chapter, chapter] }, { heading: 'Chapter 2', parts: [chapter, chapter] }], words: 400, scenes: 4 },
     matter: matterPages('## Front: Copyright\nCopyright © 2026 Test Author.'), cover: { bytes: pngCover, type: 'image/png' },
-    look: Kindle.lookReady(look, assets.map((a) => a.key)) as BookLook, assets
+    look: Kindle.lookReady(look, assets.map((a) => a.key)) as BookLook, assets, store
   });
 };
 fs.writeFileSync(path.join(out, 'styled.epub'), styled({ ...quest, heading_image: 'Heading.png', logo: 'Logo.png' }));
@@ -70,4 +70,6 @@ fs.writeFileSync(path.join(out, 'blocks.epub'), buildEpub({
   manuscript: { chapters: [{ id: 'CH-001', num: 1, heading: 'Chapter 1: Letters', parts: [blocks] }], words: 400, scenes: 1 },
   matter: matterPages('## Front: Copyright\nCopyright © 2026 Test Author.'), cover: { bytes: pngCover, type: 'image/png' }
 }));
-console.log('Made demo.epub, hard-cases.epub, styled.epub, styled-picture-break.epub, layout.epub and blocks.epub in ' + out);
+// Gull, phase 4: the Apple Books file of a styled book (Apple's own-fonts tag in the package file).
+fs.writeFileSync(path.join(out, 'styled-apple.epub'), styled({ ...quest, heading_image: 'Heading.png', logo: 'Logo.png' }, 'apple'));
+console.log('Made demo.epub, hard-cases.epub, styled.epub, styled-picture-break.epub, layout.epub, blocks.epub and styled-apple.epub in ' + out);

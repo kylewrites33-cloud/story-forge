@@ -465,6 +465,45 @@ export const Kindle = (() => {
   // Everything that would embarrass the book, as plain sentences, and what is right. pages: [{ label, html, kind:
   // 'chapter' | 'matter' }] as they go in the file (after the typography); matter: the Book Matter sections, empty ones
   // too; cover: its bytes or null; author.
+  // ------------------------------------------------------------------ the stores (Gull, phase 4)
+  // One EPUB per store, as Vellum makes them. Each book keeps a link per store on its Book.md; a file links only to its
+  // own store: Amazon's rules forbid links to other ebook stores in a Kindle book, and Apple, Google, Kobo and Nook
+  // reject books that link to Amazon. "Any store" is the file for an aggregator (Draft2Digital and the like): its link
+  // is your website or a universal link (Books2Read), and it carries no store's links.
+  const STORES = [
+    { key: 'kindle', label: 'Kindle', field: 'amazon_url', host: /(^|\.)(amazon\.[a-z.]+|amzn\.(?:to|com|eu))$/i, suffix: '' },
+    { key: 'apple', label: 'Apple Books', field: 'apple_url', host: /(^|\.)(books\.apple\.com|itunes\.apple\.com|apple\.co)$/i, suffix: ' (Apple Books)' },
+    { key: 'kobo', label: 'Kobo', field: 'kobo_url', host: /(^|\.)kobo\.com$/i, suffix: ' (Kobo)' },
+    { key: 'nook', label: 'Nook', field: 'nook_url', host: /(^|\.)barnesandnoble\.com$/i, suffix: ' (Nook)' },
+    { key: 'google', label: 'Google Play', field: 'google_url', host: /(^|\.)(play\.google\.com|books\.google\.[a-z.]+)$/i, suffix: ' (Google Play)' },
+    { key: 'any', label: 'Any store', field: 'other_url', host: null, suffix: ' (any store)' }
+  ];
+  function storeOf(k) { return STORES.find((s) => s.key === k) || STORES[0]; }
+  // A book's link for this store, from its Book.md properties.
+  function storeLink(data, k) { return String((data || {})[storeOf(k).field] || '').trim(); }
+  // A page with its links to other stores taken out (their words stay), and the words of each link taken out.
+  function storeLinks(html, k) {
+    const me = storeOf(k), dropped = [];
+    const out = String(html).replace(/<a href="([^"]*)">([\s\S]*?)<\/a>/g, (m, href, label) => {
+      const host = (/^https?:\/\/([^/:?#]+)/i.exec(href) || [])[1] || '';
+      if (!host || !STORES.some((s) => s.host && s !== me && s.host.test(host))) return m;
+      dropped.push(label.replace(/<[^>]+>/g, ''));
+      return label;
+    });
+    return { html: out, dropped };
+  }
+  // What the package file needs for this store: Apple Books shows a book's own fonts only when it is told to.
+  function storeMeta(k, hasFonts) {
+    if (storeOf(k).key !== 'apple' || !hasFonts) return { prefix: '', meta: '' };
+    return { prefix: ' prefix="ibooks: http://vocabulary.itunes.apple.com/rdf/ibooks/vocabulary-extensions-1.0/"', meta: '<meta property="ibooks:specified-fonts">true</meta>' };
+  }
+  // The series' books that are on sale (they have a Kindle link) but have no link for this store, so Also by leaves
+  // them out. books: [{ title, url (this store's), kindle (the Amazon link) }].
+  function storeGaps(books, current, k) {
+    if (storeOf(k).key === 'kindle') return [];
+    return (books || []).filter((b) => b.kindle && !b.url && key(b.title) !== key((current || {}).title || '')).map((b) => b.title);
+  }
+
   // ------------------------------------------------------------------ blocks inside a chapter (Gull, phase 3b)
   // Vellum's letters, text conversations, quotations, verse, centred text, page breaks and pictures, written in the
   // scene as plain Markdown so Sparrow, Gull and sf read the same words:
@@ -744,6 +783,9 @@ export const Kindle = (() => {
         if (words < 100) short.push(p.label + ' has only ' + words + (words === 1 ? ' word.' : ' words.'));
       }
     });
+    const shop = storeOf(input.store);
+    if (input.dropped && input.dropped.length) problems.push('The ' + shop.label + ' file leaves out ' + (input.dropped.length === 1 ? 'a link' : input.dropped.length + ' links') + ' to another store, which ' + (shop.key === 'kindle' ? 'Amazon does' : shop.key === 'any' ? 'stores may' : shop.label + ' does') + ' not allow: ' + input.dropped.slice(0, 3).map((d) => '"' + d + '"').join(', ') + (input.dropped.length > 3 ? ' and more' : '') + '. The words stay, without the link.');
+    if (input.gaps && input.gaps.length && (input.matter || []).some((p) => ALSO.test(p.title))) problems.push('Also by leaves out ' + input.gaps.join(', ') + ': ' + (input.gaps.length === 1 ? 'it has' : 'they have') + ' no ' + shop.label + ' link yet. Add ' + (input.gaps.length === 1 ? 'it' : 'them') + ' on the Title page in Gull.');
     say(notes, 5, (n) => 'And ' + n + ' more { } notes.');
     say(marks, 5, (n) => 'And ' + n + ' more pages with stray marks.');
     say(quotes, 5, (n) => 'And ' + n + ' more straight quote marks.');
@@ -764,5 +806,5 @@ export const Kindle = (() => {
     return { problems, good };
   }
 
-  return { smart, CSS: CSS + BLOCK_CSS, LONG_SCREEN, BLOCK_KINDS, segments, pictureFiles, blockHtml, numberWord, LOOK_OPTIONS, LOOK_DEFAULT, LOOK_PICTURES, FONTS, FONT_DIR, ORNAMENT_FONT, STYLES, lookOf, lookAssets, lookReady, lookFiles, pictureName, chapterLabel, breakHtml, lookCss, dress, subtitleOf, titlePage, QUIET, CHAPTER_KINDS, layoutOf, layoutText, headingParts, arrange, navList, picturePage, pictureAssets, pictureHtml, matterSections, mergeMatter, alsoBy, bookMatter, imageSize, coverProblems, check };
+  return { STORES, storeOf, storeLink, storeLinks, storeMeta, storeGaps, smart, CSS: CSS + BLOCK_CSS, LONG_SCREEN, BLOCK_KINDS, segments, pictureFiles, blockHtml, numberWord, LOOK_OPTIONS, LOOK_DEFAULT, LOOK_PICTURES, FONTS, FONT_DIR, ORNAMENT_FONT, STYLES, lookOf, lookAssets, lookReady, lookFiles, pictureName, chapterLabel, breakHtml, lookCss, dress, subtitleOf, titlePage, QUIET, CHAPTER_KINDS, layoutOf, layoutText, headingParts, arrange, navList, picturePage, pictureAssets, pictureHtml, matterSections, mergeMatter, alsoBy, bookMatter, imageSize, coverProblems, check };
 })();
