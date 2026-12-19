@@ -360,10 +360,11 @@ function ChapterPanel({ source, index, book, chapter, label, sendText, sendFiles
     if (!c) { setSaid({ error: true, text: 'This chapter has no words to put it in yet.' }); return; }
     const text = c.text();
     const sel = c.selection() || { start: text.length, end: text.length };
-    const ins = storeLinkInsertion(text, sel.start, sel.end, title);
+    const series = title.startsWith('series:'), name = series ? title.slice(7) : title;
+    const ins = storeLinkInsertion(text, sel.start, sel.end, name, series);
     c.replaceRange(ins.start, ins.end, ins.text);
     c.select(ins.select[0], ins.select[1]);
-    setSaid({ error: false, text: 'Store link put in. Each store\'s file links to ' + title + ' in that store.' });
+    setSaid({ error: false, text: 'Store link put in. Each store\'s file links to ' + (series ? 'the ' + name + ' series' : name) + ' in that store.' });
   };
   // The book's pictures, for a chapter's own heading picture (2026-12-19).
   const [pictures, setPictures] = useState<string[]>([]);
@@ -611,7 +612,8 @@ function MatterPanel({ index, book, page, author, sendText, sendFiles }: { index
   const putLink = (title: string) => {
     const a = area.current;
     const start = a ? a.selectionStart : words.length, end = a ? a.selectionEnd : words.length;
-    const ins = storeLinkInsertion(words, start, end, title);
+    const series = title.startsWith('series:');
+    const ins = storeLinkInsertion(words, start, end, series ? title.slice(7) : title, series);
     const w = words.slice(0, ins.start) + ins.text + words.slice(ins.end);
     change(w);
     requestAnimationFrame(() => { if (area.current) { area.current.focus(); area.current.setSelectionRange(ins.select[0], ins.select[1]); } });
@@ -665,13 +667,16 @@ function MatterPanel({ index, book, page, author, sendText, sendFiles }: { index
   );
 }
 
-/** A store link to one of Kyle's books (2026-12-19): "Get Book 2 here" that opens Book 2 in each store's own file. */
+/** A store link to one of Kyle's books (2026-12-19): "Get Book 2 here" that opens Book 2 in each store's own file. A
+ * series is offered too (Vellum 4.1's series links, 2026-12-19): its value starts "series:". */
 export function StoreLinkPicker({ index, onPick }: { index: VaultIndex; onPick: (title: string) => void }) {
   const titles = index.books.map((b) => b.title).sort((a, b) => a.localeCompare(b));
+  const series = index.series.map((s) => s.name).sort((a, b) => a.localeCompare(b));
   return (
     <select class="gull-storelink" aria-label="Put in a store link to a book" value="" onChange={(e) => { const t = (e.target as HTMLSelectElement).value; (e.target as HTMLSelectElement).value = ''; if (t) onPick(t); }}>
       <option value="">Store link to a book…</option>
       {titles.map((t) => <option key={t} value={t}>{t}</option>)}
+      {series.map((n) => <option key={'s' + n} value={'series:' + n}>{'The whole ' + n + ' series'}</option>)}
     </select>
   );
 }
@@ -772,9 +777,45 @@ function TitlePanel({ index, book, sendText, cover }: { index: VaultIndex; book:
         </label>
       ))}
       {said && <p class={said.error ? 'error' : 'hint'} role="status">{said.text}</p>}
+      <SeriesLinks index={index} book={book} sendText={sendText} />
       <h3>Cover</h3>
       {coverSaid.length ? <ul class="gull-problems">{coverSaid.map((s) => <li key={s}>{s}</li>)}</ul> : <p class="hint">The cover is the right size for Kindle.</p>}
     </div>
+  );
+}
+
+/** The series' own store pages (2026-12-19, Vellum 4.1's series links): written on Series.md, used by a store link to
+ * the whole series in each store's own file. */
+const SERIES_LINKS: [string, string][] = [
+  ['amazon_url', 'Kindle series page'], ['apple_url', 'Apple Books series page'], ['kobo_url', 'Kobo series page'],
+  ['nook_url', 'Nook series page'], ['google_url', 'Google Play series page'], ['other_url', 'Any store series page']
+];
+
+function SeriesLinks({ index, book, sendText }: { index: VaultIndex; book: BookEntry; sendText: SendText }) {
+  const entry = index.series.find((x) => x.name === book.seriesName);
+  const data = entry && index.notes[entry.path] ? index.notes[entry.path].data : {};
+  const [vals, setVals] = useState<Record<string, string>>(() => Object.fromEntries(SERIES_LINKS.map(([k]) => [k, str(data[k])])));
+  const [said, setSaid] = useState<{ error: boolean; text: string } | null>(null);
+  if (!entry) return null;
+  const save = async () => {
+    const changed = SERIES_LINKS.filter(([k]) => (vals[k] || '').trim() !== str(data[k]).trim());
+    if (!changed.length) return;
+    const values = Object.fromEntries(changed.map(([k]) => [k, (vals[k] || '').trim()]));
+    const problem = await sendText([{ path: entry.path, change: { what: 'details', values, name: book.seriesName } }]);
+    setSaid(problem ? { error: true, text: problem } : { error: false, text: 'Saved.' });
+  };
+  return (
+    <>
+      <h3>{book.seriesName} series links</h3>
+      <p class="hint">For a store link to the whole series ("The whole {book.seriesName} series" in the store link list). Each store's file uses its own; a store with none shows the words without a link.</p>
+      {SERIES_LINKS.map(([k, label]) => (
+        <label class="gull-field" key={k}>
+          <span>{label}</span>
+          <input value={vals[k] || ''} onInput={(e) => setVals({ ...vals, [k]: (e.target as HTMLInputElement).value })} onBlur={() => void save()} />
+        </label>
+      ))}
+      {said && <p class={said.error ? 'error' : 'hint'} role="status">{said.text}</p>}
+    </>
   );
 }
 

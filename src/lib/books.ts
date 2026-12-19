@@ -34,8 +34,9 @@ function backupKeep(seriesName: string, bookTitle?: string): string {
 /** The word target every new book starts with (Kyle, 2026-10-27); he changes it on the book's Overview. */
 export const NEW_BOOK_WORDS = 60000;
 
-export function bookText(title: string, seriesName: string, number: number, now: Date): string {
+export function bookText(title: string, seriesName: string, number: number, now: Date, author = ''): string {
   const data: Record<string, unknown> = { type: 'book', title, series: '[[' + seriesName + ']]', number, stage: 'spark', target_words: NEW_BOOK_WORDS, created: today(now) };
+  if (author.trim()) data.author = author.trim();
   return Frontmatter.join(data, '\n' + title + ' was started in the Sparrow app.\n');
 }
 
@@ -45,13 +46,25 @@ export function nextBookNumber(numbers: (number | null)[]): number {
 }
 
 /** A new book as the one saving system makes it: the book note and its empty backup folder. */
-export function planBook(files: FileEntry[], seriesFolder: string, seriesName: string, title: string, number: number, now: Date): Made {
+/** The author a new book starts with (2026-12-19, Vellum 4.1's default author): System/Config.md's `default_author`,
+ * else the author of the series' highest-numbered book that has one, else the author most books have. */
+export function defaultAuthor(configAuthor: unknown, books: { seriesName: string; number: number | null; author: unknown }[], seriesName: string): string {
+  const s = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+  if (s(configAuthor)) return s(configAuthor);
+  const own = books.filter((b) => b.seriesName === seriesName && s(b.author)).sort((a, b) => (b.number || 0) - (a.number || 0));
+  if (own.length) return s(own[0].author);
+  const count: Record<string, number> = {};
+  books.forEach((b) => { if (s(b.author)) count[s(b.author)] = (count[s(b.author)] || 0) + 1; });
+  return Object.keys(count).sort((a, b) => count[b] - count[a])[0] || '';
+}
+
+export function planBook(files: FileEntry[], seriesFolder: string, seriesName: string, title: string, number: number, now: Date, author = ''): Made {
   const clean = safeTitle(title);
   if (!clean) throw new Error('Give the book a title first.');
   if (!(number > 0)) throw new Error('Give the book a number, such as 1.');
   const path = seriesFolder + '/Books/' + number + ' ' + clean + '/Book.md';
   if (files.some((f) => f.path.toLowerCase() === path.toLowerCase())) throw new Error('A book called ' + number + ' ' + clean + ' is already in the vault. Choose another name.');
-  return { id: path, path, text: bookText(clean, seriesName, number, now), message: 'vault: new book ' + clean + '\n\nStarted in the Sparrow app.', also: [{ path: backupKeep(seriesName, clean), text: KEEP_TEXT }] };
+  return { id: path, path, text: bookText(clean, seriesName, number, now, author), message: 'vault: new book ' + clean + '\n\nStarted in the Sparrow app.', also: [{ path: backupKeep(seriesName, clean), text: KEEP_TEXT }] };
 }
 
 /** Manuscript files the app can bring in: Word, plain text and Markdown, up to 20 MB. */

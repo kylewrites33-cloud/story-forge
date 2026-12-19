@@ -35,7 +35,7 @@ export interface Payloads {
   /** A new series from the home page. */
   series: { name: string; genre: string; at: string };
   /** A new book in a series. */
-  book: { seriesFolder: string; seriesName: string; title: string; number: number; at: string };
+  book: { seriesFolder: string; seriesName: string; title: string; number: number; at: string; author?: string };
 }
 export type MakerName = keyof Payloads;
 
@@ -51,7 +51,7 @@ const MAKERS: { [K in MakerName]: Maker<K> } = {
   scene: (files, p, keep) => planScene(files, p.s, new Date(p.at), keep, p.why),
   copy: (files, p) => planSnapshot(files, { path: p.of, data: p.id ? { id: p.id } : {} }, p.body, p.label, new Date(p.at)),
   series: (files, p) => planSeries(files, p.name, p.genre, new Date(p.at)),
-  book: (files, p) => planBook(files, p.seriesFolder, p.seriesName, p.title, p.number, new Date(p.at))
+  book: (files, p) => planBook(files, p.seriesFolder, p.seriesName, p.title, p.number, new Date(p.at), p.author || '')
 };
 
 export function isMaker(name: unknown): name is MakerName {

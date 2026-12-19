@@ -166,6 +166,30 @@
         },
         "arc": {
           "type": "string"
+        },
+        "amazon_url": {
+          "type": "string",
+          "description": "The series' own page at Amazon (2026-12-19), for store links to the whole series ([See the series](series:<name>)) in that store's file."
+        },
+        "apple_url": {
+          "type": "string",
+          "description": "The series' own page at Apple Books (2026-12-19), for store links to the whole series ([See the series](series:<name>)) in that store's file."
+        },
+        "kobo_url": {
+          "type": "string",
+          "description": "The series' own page at Kobo (2026-12-19), for store links to the whole series ([See the series](series:<name>)) in that store's file."
+        },
+        "nook_url": {
+          "type": "string",
+          "description": "The series' own page at Nook (2026-12-19), for store links to the whole series ([See the series](series:<name>)) in that store's file."
+        },
+        "google_url": {
+          "type": "string",
+          "description": "The series' own page at Google Play (2026-12-19), for store links to the whole series ([See the series](series:<name>)) in that store's file."
+        },
+        "other_url": {
+          "type": "string",
+          "description": "The series' own page at a universal or website (2026-12-19), for store links to the whole series ([See the series](series:<name>)) in that store's file."
         }
       },
       "body": "What the series is about, the series-level story question, and notes that hold across books."
@@ -3024,10 +3048,11 @@
         "heading_align": {
           "enum": [
             "center",
-            "left"
+            "left",
+            "right"
           ],
           "default": "center",
-          "description": "Chapter headings centred or on the left."
+          "description": "Chapter headings centred, on the left or on the right (right since 2026-12-19)."
         },
         "heading_style": {
           "enum": [
@@ -3044,10 +3069,11 @@
           "enum": [
             "medium",
             "small",
-            "large"
+            "large",
+            "xlarge"
           ],
           "default": "medium",
-          "description": "The chapter title's size."
+          "description": "The chapter title's size (xlarge since 2026-12-19, Vellum's heading scale)."
         },
         "heading_font": {
           "enum": [
@@ -3059,10 +3085,11 @@
             "playfair",
             "josefin",
             "oswald",
-            "courier"
+            "courier",
+            "atkinson"
           ],
           "default": "body",
-          "description": "The font of chapter headings and the title page: body (the reader's own) or one of the free fonts in System/Look/Fonts/."
+          "description": "The font of chapter headings and the title page: body (the reader's own) or one of the free fonts in System/Look/Fonts/. atkinson (2026-12-19) is Atkinson Hyperlegible Next, the legible look's."
         },
         "heading_image": {
           "type": "string",
@@ -3152,10 +3179,11 @@
         "body_font": {
           "enum": [
             "reader",
-            "palatino"
+            "palatino",
+            "legible"
           ],
           "default": "reader",
-          "description": "The text's font: reader (the reader's own) or palatino (Palatino, as Kyle's Vellum books)."
+          "description": "The text's font: reader (the reader's own), palatino (Palatino, as Kyle's Vellum books) or legible (Atkinson Hyperlegible Next, kept in System/Look/Fonts/ and put in the file, 2026-12-19)."
         },
         "links": {
           "enum": [
@@ -3180,6 +3208,62 @@
           ],
           "default": "apart",
           "description": "The back pages each on a page of its own, or together on one page with a small heading each and none over the page, left out of the contents (as Kyle's Vellum file of Book 1, 2026-12-19)."
+        },
+        "heading_space": {
+          "enum": [
+            "normal",
+            "tight",
+            "roomy",
+            "low"
+          ],
+          "default": "normal",
+          "description": "The room round a chapter heading (Vellum 4.0's heading spacing, 2026-12-19): normal, tight (close to the text), roomy, low (far down the page)."
+        },
+        "heading_image_size": {
+          "enum": [
+            "medium",
+            "small",
+            "large",
+            "full"
+          ],
+          "default": "medium",
+          "description": "The heading picture's size (Vellum 4.1, 2026-12-19), the look's and a chapter's own."
+        },
+        "heading_image_place": {
+          "enum": [
+            "above",
+            "below"
+          ],
+          "default": "above",
+          "description": "The heading picture above the chapter heading or under it (Vellum 4.1, 2026-12-19)."
+        },
+        "subhead_align": {
+          "enum": [
+            "center",
+            "left"
+          ],
+          "default": "center",
+          "description": "Subheads (::: subhead blocks in a chapter, 2026-12-19) centred or on the left."
+        },
+        "subhead_case": {
+          "enum": [
+            "as",
+            "caps",
+            "smallcaps"
+          ],
+          "default": "as",
+          "description": "Subheads as written, in capitals or in small capitals."
+        },
+        "subhead_contents": {
+          "enum": [
+            "none",
+            "1",
+            "2",
+            "3",
+            "4"
+          ],
+          "default": "none",
+          "description": "How many levels of subhead the contents lists under their chapter: none, 1, 2, 3 or 4."
         }
       },
       "body": "Nothing needed. A note to the team, if any."

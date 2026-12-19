@@ -2452,3 +2452,28 @@ reinventing the UI where vellum's is sufficient", then "proceed". The report is 
   the device menu and Aa.
 - Chapter list: book title and author at the top, one line per chapter ("5. The Farmstead"). Chapter page: "N. Title",
   then an Insert menu, the store link and the word count on one row, then Chapter settings folded away.
+
+## Vellum's newer features (2026-12-19)
+
+Kyle, 2026-12-19, after the report on Vellum 4.0 to 4.2.3 (vault `Docs/Sparrow/27 Vellum's New Features Against Gull.md`):
+"Build everything missing". In Gull unless it says Sparrow; the builder is sf.js's Kindle section, so the preview, the
+download and `sf compile --epub` show the same.
+
+- Ornaments are pictures, as Vellum 4.1.7 made them after KDP's conversion change broke font ornaments: each built-in
+  ornament is a PNG in the vault's `System/Look/Ornaments/` (drawn by `scripts/make-ornaments.py`), dark ink with a light
+  halo so it shows on dark pages. The ornament font is no longer put in the file.
+- Look: heading Room round it (normal, tight, roomy, low), Extra large size, Right alignment, long chapter titles balanced
+  over their lines; a chapter heading picture's size (small, medium, large, full width) and place (above or below the
+  title); a Legible look and body font (Atkinson Hyperlegible Next, OFL, in `System/Look/Fonts/`).
+- Subheads: Insert has Subhead and Subhead 2 to 4 (a `::: subhead` or `::: subhead 2` block); Look's Subheads group sets
+  their place, letters and how many levels go in the contents (Vellum 4.0).
+- The book's language (Book.md `language`) also sets the words the book shows: Chapter, Contents, Prologue, Epilogue,
+  Interlude, Book N on the title page and Read the start of (Dutch, Portuguese, German, French, Spanish, Italian).
+- Store links to a whole series (`[words](series:Quest Declined)`, "The whole … series" in the store link list), as
+  Vellum 4.1 added for Google Play. Each series' store pages are typed on Gull's Title page under "… series links" and
+  saved on Series.md (amazon_url, apple_url, kobo_url, nook_url, google_url, other_url).
+- Default author (Vellum 4.1): a new book in Sparrow starts with `author` from System/Config.md's `default_author`, else
+  the series' last book's author.
+- Sparrow's Overview: Words over time, a bar a day of the words Kyle typed in the book (or the running total; 30 days or
+  all), and Day by day report, a PDF of every writing day with words, minutes, words an hour and the total so far (Vellum
+  4.2's word count history and daily progress report). From the Writing Log's per-book lists, his own typing only.

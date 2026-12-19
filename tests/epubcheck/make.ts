@@ -40,7 +40,7 @@ fs.writeFileSync(path.join(out, 'hard-cases.epub'), buildEpub({
 const quest = Kindle.STYLES.find((s) => s.key === 'quest')!.values;
 const font = (f: string) => Uint8Array.from(fs.readFileSync(path.join(DEMO, 'System/Look/Fonts', f)));
 const styled = (look: Record<string, string>, store?: string) => {
-  const assets = Kindle.lookAssets(look, 'S').map((a) => ({ ...a, data: a.key === 'font' ? font('Cinzel.ttf') : a.key === 'ornaments' ? font('GullOrnaments.ttf') : pngCover }));
+  const assets = Kindle.lookAssets(look, 'S').map((a) => ({ ...a, data: Uint8Array.from(fs.existsSync(path.join(DEMO, a.path)) ? fs.readFileSync(path.join(DEMO, a.path)) : pngCover) }));
   return buildEpub({
     title: 'Styled', author: 'Test Author', publisher: 'Demo Press', series: { name: 'Ember Road', number: 3 },
     manuscript: { chapters: [{ heading: 'Chapter 1: The One', parts: [chapter, chapter] }, { heading: 'Chapter 2', parts: [chapter, chapter] }], words: 400, scenes: 4 },
@@ -104,4 +104,22 @@ fs.writeFileSync(path.join(out, 'small-ones.epub'), buildEpub({
   manuscript: { chapters: [{ id: 'CH-001', num: 1, heading: 'Chapter 1: Pictures', parts: [chapter + '\n\n::: picture half left\n![A river](River.png)\nThe river at *dawn*.\n:::\n\n' + chapter + '\n\n::: picture small\n![](River.png)\n:::'] }], words: 800, scenes: 1 },
   matter: matterPages('## Front: Copyright\nCopyright © 2026 Test Author.'), cover: { bytes: pngCover, type: 'image/png' }
 }));
-console.log('Made small-ones.epub, box-set.epub, box-set-books.epub, back-matter.epub, back-matter-apple.epub, demo.epub, hard-cases.epub, styled.epub, styled-picture-break.epub, layout.epub, blocks.epub and styled-apple.epub in ' + out);
+// 2026-12-19, Vellum's newer features: the legible look (its text font in three faces), subheads in the contents, a
+// heading picture under the heading, the ornament as a picture, a store link to a series, and Dutch words.
+const newer = (lang: string) => {
+  const want = { ...Kindle.STYLES.find((s) => s.key === 'legible')!.values, heading_align: 'right', heading_size: 'xlarge', heading_space: 'roomy',
+    heading_image: 'Heading.png', heading_image_size: 'small', heading_image_place: 'below', scene_break: 'ornament', ornament: 'diamonds',
+    subhead_contents: '2', subhead_case: 'smallcaps' };
+  const assets = Kindle.lookAssets(want, 'S').map((a) => ({ ...a, data: Uint8Array.from(fs.existsSync(path.join(DEMO, a.path)) ? fs.readFileSync(path.join(DEMO, a.path)) : pngCover) }));
+  const words = '::: subhead\nThe *Road*\n:::\n\n' + chapter + '\n\n::: subhead 2\nA smaller one\n:::\n\nWords.\n\n::: subhead 3\nNot listed\n:::\n\nMore words. [See the series](series:Ember Road).';
+  return buildEpub({
+    title: 'Newer', author: 'Test Author', meta: Kindle.bookMeta({ language: lang }), series: { name: 'Ember Road', number: 4 },
+    shelf: { 'series:ember road': 'https://www.amazon.com/dp/B0SERIES' }, layout: Kindle.layoutOf('## Chapter CH-002\nkind: epilogue'),
+    look: Kindle.lookReady(want, assets.map((a) => a.key)) as BookLook, assets,
+    manuscript: { chapters: [{ id: 'CH-001', num: 1, heading: 'Chapter 1: A Long Title That Runs Over Two Lines On A Kindle', parts: [words, chapter] }, { id: 'CH-002', num: 2, heading: 'Chapter 2: After', parts: [chapter] }], words: 800, scenes: 3 },
+    matter: matterPages('## Front: Copyright\nCopyright © 2026 Test Author.'), cover: { bytes: pngCover, type: 'image/png' }
+  });
+};
+fs.writeFileSync(path.join(out, 'newer.epub'), newer('en'));
+fs.writeFileSync(path.join(out, 'newer-dutch.epub'), newer('nl'));
+console.log('Made newer.epub, newer-dutch.epub, small-ones.epub, box-set.epub, box-set-books.epub, back-matter.epub, back-matter-apple.epub, demo.epub, hard-cases.epub, styled.epub, styled-picture-break.epub, layout.epub, blocks.epub and styled-apple.epub in ' + out);

@@ -19,6 +19,7 @@ import { bookDay, bookOfPath, loadTyped, loadTyping } from '../lib/pomodoro.ts';
 import { href } from '../app/route.ts';
 import { afterDraft, datesToRecord, dayOf, daysBetween, estimate, localDay, shortDay, stageDates, type EditPass, type Estimate } from '../lib/stagetimes.ts';
 import { propText } from '../lib/props.ts';
+import { WordsOverTime } from './WordsOverTime.tsx';
 
 type OnDecide = (path: string, decision: Decision, reason: string, fields?: Record<string, string>) => void;
 
@@ -253,6 +254,8 @@ export function OverviewPage({ schema, index, book, sourceKey, onDecide, keepFor
             ? <a class="button primary decide-go" href={href.board('decide', book.folder)}>Decide one at a time</a>
             : <p class="ov-clear"><Icon name="check" size={20} /> Nothing to decide right now.</p>}
         </section>
+
+        <WordsOverTime index={index} book={book} />
 
         {(run.posted > 0 || run.cadence != null) && (
           <section class={'ov-panel ov-runway' + (run.low ? ' low' : '')} aria-labelledby="ov-run">

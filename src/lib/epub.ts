@@ -27,7 +27,7 @@ export function matterPages(body: string): MatterPage[] {
  * wiki links as their words, and web links in back matter (`[the next book](https://...)`) kept as links. */
 export function inlineHtml(text: string): string {
   // A store link to a book ([Get it here](book:Quest Declined 2), 2026-12-19) is given each store's address as the page goes in.
-  if (/\]\(book:/.test(text)) return Kindle.withBookLinks(text, inlineHtml);
+  if (/\]\((?:book|series):/.test(text)) return Kindle.withBookLinks(text, inlineHtml);
   const words = text.replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2').replace(/\[\[([^\]]+)\]\]/g, '$1');
   const links: { label: string; url: string }[] = [];
   const marked = words.replace(/\[([^\]]+)\]\(((?:https?:|mailto:)[^)\s]+)\)/gi, (_, label, url) => { links.push({ label, url }); return '\u0000' + (links.length - 1) + '\u0000'; });
@@ -171,6 +171,9 @@ export function epubFiles(input: EpubInput, when: Date = new Date()): { files: {
   const dropped: string[] = [];
   const unlinked: string[] = [];
   const add = (id: string, label: string, html: string, inToc: boolean, type: string, kind: KindlePage['kind'], level = 0) => {
+    // A chapter's subheads get an id each, and the levels the look lists go in the contents (2026-12-19).
+    const sh = kind === 'chapter' ? Kindle.subheads(html, input.look) : null;
+    if (sh) html = sh.html;
     // Links to another store's site are taken out for this file's store (Gull, phase 4); store links to books get this
     // store's address (2026-12-19).
     const sl = Kindle.storeLinks(html, input.store, input.shelf);
@@ -181,6 +184,7 @@ export function epubFiles(input: EpubInput, when: Date = new Date()): { files: {
     items.push('<item id="' + id + '" href="' + id + '.xhtml" media-type="application/xhtml+xml"/>');
     spine.push('<itemref idref="' + id + '"/>');
     if (inToc) toc.push({ href: id + '.xhtml', label, level });
+    if (inToc && sh) sh.entries.forEach((e) => toc.push({ href: id + '.xhtml#' + e.anchor, label: e.label, level: level + e.level }));
     pages.push({ id, label, html: body, kind });
   };
   // Kindle wants the cover as an image marked cover-image and no cover page of its own (KDP help G6GTK3T3NUHKLEFX).
@@ -194,7 +198,7 @@ export function epubFiles(input: EpubInput, when: Date = new Date()): { files: {
   const s = input.series;
   const logo = input.look && input.look.logo ? Kindle.pictureName('logo', input.look.logo) : '';
   // A box set's title page names its series but no book number.
-  add('title', title, Kindle.titlePage({ title, subtitle: input.subtitle, series: s && s.name, number: s && !input.volumes ? s.number : null, author, publisher: input.publisher, publisherUrl: input.publisherUrl, logo }), false, '', 'title');
+  add('title', title, Kindle.titlePage({ title, subtitle: input.subtitle, series: s && s.name, number: s && !input.volumes ? s.number : null, author, publisher: input.publisher, publisherUrl: input.publisherUrl, logo, lang }), false, '', 'title');
   matter.filter((p) => p.place === 'front').forEach((p, i) => add('front' + (i + 1), p.title, matterHtml(p), !QUIET.test(p.title), '', 'matter'));
   spine.push('<itemref idref="nav"/>');
   let firstChapter = '';
@@ -205,7 +209,7 @@ export function epubFiles(input: EpubInput, when: Date = new Date()): { files: {
     : Kindle.arrange(m.chapters, input.layout, input.teasers, { prose: proseHtml, inline: inlineHtml });
   body.forEach((pg) => {
     if (!firstChapter && pg.type === 'bodymatter') firstChapter = pg.id + '.xhtml';
-    add(pg.id, pg.label, pg.kind === 'part' || pg.kind === 'volume' ? pg.html : Kindle.dress(pg.html, input.look), pg.level >= 0, pg.type, pg.kind, pg.level);
+    add(pg.id, pg.label, pg.kind === 'part' || pg.kind === 'volume' ? pg.html : Kindle.dress(pg.html, input.look, lang), pg.level >= 0, pg.type, pg.kind, pg.level);
   });
   // The back pages each on a page, or together on one as Vellum made Book 1's (the look's back_pages, 2026-12-19).
   const back = matter.filter((p) => p.place === 'back');
@@ -213,18 +217,19 @@ export function epubFiles(input: EpubInput, when: Date = new Date()): { files: {
     const together = Boolean(input.look && input.look.back_pages === 'together' && !Kindle.picturePage(back[g[0]].body));
     add('back' + (i + 1), back[g[0]].title, together ? '<div class="together">' + g.map((k) => matterHtml(back[k])).join('\n') + '</div>' : matterHtml(back[g[0]]), !together, '', 'matter');
   });
-  const navList = Kindle.navList(toc, t, input.look);
+  const navList = Kindle.navList(toc, t, input.look, lang);
+  const contents = Kindle.langWords(lang).contents;
   const landmarks = '<nav epub:type="landmarks" hidden="hidden"><ol><li><a epub:type="toc" href="nav.xhtml">Contents</a></li>' +
     (firstChapter ? '<li><a epub:type="bodymatter" href="' + firstChapter + '">Start</a></li>' : '') + '</ol></nav>';
-  files.push({ name: 'OEBPS/nav.xhtml', data: page('Contents', '<nav epub:type="toc" id="toc"><h2>Contents</h2><ol>' + navList + '</ol></nav>' + landmarks) });
+  files.push({ name: 'OEBPS/nav.xhtml', data: page(contents, '<nav epub:type="toc" id="toc"><h2>' + x(contents) + '</h2><ol>' + navList + '</ol></nav>' + landmarks) });
   const id = bookId(title, author);
   files.push({ name: 'OEBPS/toc.ncx', data: '<?xml version="1.0" encoding="UTF-8"?>\n<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><head><meta name="dtb:uid" content="urn:uuid:' + id + '"/></head><docTitle><text>' + t(title) + '</text></docTitle><navMap>' +
-    toc.map((e, i) => '<navPoint id="n' + (i + 1) + '" playOrder="' + (i + 1) + '"><navLabel><text>' + t(e.label) + '</text></navLabel><content src="' + e.href + '"/></navPoint>').join('') + '</navMap></ncx>\n' });
+    toc.map((e, i) => '<navPoint id="n' + (i + 1) + '" playOrder="' + (i + 1) + '"><navLabel><text>' + t(Kindle.tocLabel(e.label, lang)) + '</text></navLabel><content src="' + e.href + '"/></navPoint>').join('') + '</navMap></ncx>\n' });
   const series = s && s.name
     ? '<meta property="belongs-to-collection" id="series">' + t(s.name) + '</meta><meta refines="#series" property="collection-type">series</meta>' +
       (s.number != null ? '<meta refines="#series" property="group-position">' + s.number + '</meta>' : '')
     : '';
-  const sm = Kindle.storeMeta(input.store, (input.assets || []).some((a) => a.key === 'font' || a.key === 'ornaments'));
+  const sm = Kindle.storeMeta(input.store, (input.assets || []).some((a) => /^(font|bodyfont)/.test(a.key)));
   files.push({ name: 'OEBPS/content.opf', data: '<?xml version="1.0" encoding="UTF-8"?>\n<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid" xml:lang="' + lang + '"' + sm.prefix + '><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">' +
     '<dc:identifier id="bookid">urn:uuid:' + id + '</dc:identifier><dc:title>' + t(title) + '</dc:title><dc:language>' + lang + '</dc:language>' + (author ? '<dc:creator>' + t(author) + '</dc:creator>' : '') +
     (input.publisher ? '<dc:publisher>' + t(input.publisher) + '</dc:publisher>' : '') + Kindle.metaXml(input.meta, t) +
@@ -289,7 +294,8 @@ export const seriesMatterPath = (book: BookEntry) => seriesFolder(book) + '/Book
 export const everyMatterPath: string = Kindle.EVERY_MATTER;
 /** Every book's link for one store by its title, for store links in the text ([Get it here](book:<title>)). */
 export function shelfFor(index: VaultIndex, store = 'kindle'): Record<string, string> {
-  return Kindle.shelfOf(index.books.map((b) => ({ title: b.title, data: index.notes[b.path] ? index.notes[b.path].data : {} })), store);
+  return Kindle.shelfOf(index.books.map((b) => ({ title: b.title, data: index.notes[b.path] ? index.notes[b.path].data : {} })), store,
+    index.series.map((s) => ({ name: s.name, data: index.notes[s.path] ? index.notes[s.path].data : {} })));
 }
 /** Where the series' look lives (Build 2): its chapter headings, first paragraphs and scene breaks. */
 export const lookPath = (book: BookEntry) => seriesFolder(book) + '/Book Look.md';

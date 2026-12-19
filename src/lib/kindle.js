@@ -83,7 +83,7 @@ export const Kindle = (() => {
     'p.break{text-align:center;text-indent:0;margin:1em 0;}',
     'h1.chapter{text-align:center;font-weight:normal;margin:2em 0 1.5em;page-break-before:always;}',
     'h1.chapter .num{display:block;font-size:0.75em;letter-spacing:0.12em;text-transform:uppercase;}',
-    'h1.chapter .ctitle{display:block;font-size:1.3em;margin-top:0.4em;}',
+    'h1.chapter .ctitle{display:block;font-size:1.3em;margin-top:0.4em;text-wrap:balance;}',
     'div.screen{margin:1.4em 1.5em;}',
     'div.screen p{text-indent:0;text-align:left;margin:0;}',
     'div.screen p.t{font-weight:bold;}',
@@ -146,10 +146,37 @@ export const Kindle = (() => {
     return long.toLowerCase().indexOf(pre.toLowerCase()) === 0 ? long.slice(pre.length).trim() : '';
   }
 
-  // info: { title, subtitle, series, number, author, publisher, publisherUrl, logo (the look's logo file name, or '') }
+  // ------------------------------------------------------------------ words in the book's language (2026-12-19)
+  // The few words the file writes itself ("Chapter", "Contents"), in the language on Book.md (Kyle, 2026-12-19: "Build
+  // everything missing", for Vellum 4.0's Dutch and Portuguese). Numbers in words are English only: other languages
+  // get the numeral. A language not listed here keeps the English words.
+  const LANG = {
+    en: { chapter: 'Chapter', contents: 'Contents', book: 'Book', prologue: 'Prologue', epilogue: 'Epilogue', interlude: 'Interlude', start: 'Read the start of' },
+    nl: { chapter: 'Hoofdstuk', contents: 'Inhoud', book: 'Boek', prologue: 'Proloog', epilogue: 'Epiloog', interlude: 'Intermezzo', start: 'Lees het begin van' },
+    pt: { chapter: 'Capítulo', contents: 'Sumário', book: 'Livro', prologue: 'Prólogo', epilogue: 'Epílogo', interlude: 'Interlúdio', start: 'Leia o início de' },
+    de: { chapter: 'Kapitel', contents: 'Inhalt', book: 'Band', prologue: 'Prolog', epilogue: 'Epilog', interlude: 'Zwischenspiel', start: 'Lies den Anfang von' },
+    fr: { chapter: 'Chapitre', contents: 'Table des matières', book: 'Tome', prologue: 'Prologue', epilogue: 'Épilogue', interlude: 'Interlude', start: 'Lisez le début de' },
+    es: { chapter: 'Capítulo', contents: 'Índice', book: 'Libro', prologue: 'Prólogo', epilogue: 'Epílogo', interlude: 'Interludio', start: 'Lee el comienzo de' },
+    it: { chapter: 'Capitolo', contents: 'Indice', book: 'Libro', prologue: 'Prologo', epilogue: 'Epilogo', interlude: 'Interludio', start: 'Leggi l\'inizio di' }
+  };
+  // The words for a language code (en, pt-BR, nl); `en` is true when they are English.
+  function langWords(lang) {
+    const k = String(lang || 'en').toLowerCase().slice(0, 2);
+    return Object.assign({ en: !LANG[k] || k === 'en' }, LANG[k] || LANG.en);
+  }
+  // A contents label as the builders write it ("Chapter 3: Tank", "Prologue", "Read the start of X") in the book's language.
+  function tocLabel(label, lang) {
+    const w = langWords(lang);
+    if (w.en) return String(label);
+    return String(label).replace(/^Chapter(?=\s)/, w.chapter).replace(/^Prologue\b/, w.prologue).replace(/^Epilogue\b/, w.epilogue)
+      .replace(/^Interlude\b/, w.interlude).replace(/^Read the start of\b/, w.start);
+  }
+
+  // info: { title, subtitle, series, number, author, publisher, publisherUrl, logo (the look's logo file name, or ''), lang }
   function titlePage(info) {
     const line = (cls, t) => (t ? '<p class="' + cls + '">' + x(t) + '</p>' : '');
-    const series = info.series ? info.series + (info.number != null ? ', Book ' + numberWord(info.number) : '') : '';
+    const w = langWords(info.lang);
+    const series = info.series ? info.series + (info.number != null ? ', ' + w.book + ' ' + (w.en ? numberWord(info.number) : String(info.number)) : '') : '';
     const logo = info.logo ? '<p class="logo"><img src="' + x(info.logo) + '" alt="' + x(info.publisher || 'Publisher') + ' logo"/></p>' : '';
     // The publisher links to its website when Book.md has one (Kyle, 2026-12-19: "doesnt kyle writes get a url link").
     const site = /^https?:\/\//i.test(String(info.publisherUrl || '')) ? String(info.publisherUrl) : '';
@@ -167,11 +194,11 @@ export const Kindle = (() => {
   // The defaults are the look the file had before.
   const LOOK_OPTIONS = {
     chapter_number: [['numeral', 'Chapter 3'], ['word', 'Chapter Three'], ['roman', 'Chapter III'], ['bare', '3'], ['none', 'No number']],
-    heading_align: [['center', 'Centred'], ['left', 'Left']],
+    heading_align: [['center', 'Centred'], ['left', 'Left'], ['right', 'Right']],
     heading_style: [['classic', 'Classic'], ['caps', 'Spaced capitals'], ['rule', 'With a line'], ['bold', 'Bold title'], ['vellum', 'Number over a short line']],
-    heading_size: [['medium', 'Medium'], ['small', 'Small'], ['large', 'Large']],
+    heading_size: [['medium', 'Medium'], ['small', 'Small'], ['large', 'Large'], ['xlarge', 'Extra large']],
     heading_font: [['body', 'The book\'s own'], ['cinzel', 'Cinzel'], ['cormorant', 'Cormorant'], ['fell', 'IM Fell'], ['baskerville', 'Baskerville'],
-      ['playfair', 'Playfair'], ['josefin', 'Josefin Sans'], ['oswald', 'Oswald'], ['courier', 'Courier Prime']],
+      ['playfair', 'Playfair'], ['josefin', 'Josefin Sans'], ['oswald', 'Oswald'], ['courier', 'Courier Prime'], ['atkinson', 'Atkinson Hyperlegible']],
     first_paragraph: [['plain', 'Plain'], ['dropcap', 'Drop cap'], ['smallcaps', 'First words in small caps']],
     after_break: [['plain', 'Plain'], ['dropcap', 'Drop cap'], ['smallcaps', 'First words in small caps']],
     scene_break: [['stars', '* * *'], ['dots', '\u00b7 \u00b7 \u00b7'], ['line', 'A short line'], ['space', 'A blank space'], ['ornament', 'An ornament']],
@@ -181,14 +208,24 @@ export const Kindle = (() => {
     blocks: [['split', 'Split across pages'], ['keep', 'Kept on one page']],
     // Vellum's own look, as in Kyle's Book 1 file (Kyle, 2026-12-19: "proceed", for Docs/Sparrow/26 Gull Look Against
     // Vellum.md): the text in Palatino, links in dark red, a numbered contents, the back pages together on one page.
-    body_font: [['reader', 'The reader\'s own'], ['palatino', 'Palatino']],
+    body_font: [['reader', 'The reader\'s own'], ['palatino', 'Palatino'], ['legible', 'Atkinson Hyperlegible']],
     links: [['plain', 'The reader\'s own colour'], ['wine', 'Dark red']],
     contents: [['chapter', 'Chapter 1: Retired'], ['numbered', '1. Retired']],
-    back_pages: [['apart', 'Each on its own page'], ['together', 'Together on one page']]
+    back_pages: [['apart', 'Each on its own page'], ['together', 'Together on one page']],
+    // Vellum 4.0 and 4.1's newer settings (Kyle, 2026-12-19: "Build everything missing", for Docs/Sparrow/27 Vellum's
+    // New Features Against Gull.md): the room round a chapter heading, the heading picture's size and place, subheads
+    // (a title inside a chapter, four levels) and how many levels the contents lists.
+    heading_space: [['normal', 'Normal'], ['tight', 'Close to the text'], ['roomy', 'More room'], ['low', 'Far down the page']],
+    heading_image_size: [['medium', 'Medium'], ['small', 'Small'], ['large', 'Large'], ['full', 'Full width']],
+    heading_image_place: [['above', 'Above the heading'], ['below', 'Under the heading']],
+    subhead_align: [['center', 'Centred'], ['left', 'Left']],
+    subhead_case: [['as', 'As written'], ['caps', 'Capitals'], ['smallcaps', 'Small capitals']],
+    subhead_contents: [['none', 'Not in the contents'], ['1', 'Level 1'], ['2', 'Levels 1 and 2'], ['3', 'Levels 1 to 3'], ['4', 'All four levels']]
   };
   const LOOK_DEFAULT = { chapter_number: 'numeral', heading_align: 'center', heading_style: 'classic', heading_size: 'medium', heading_font: 'body',
     first_paragraph: 'plain', after_break: 'plain', scene_break: 'stars', ornament: 'fleuron', paragraphs: 'indented', hyphenation: 'reader', blocks: 'split',
-    body_font: 'reader', links: 'plain', contents: 'chapter', back_pages: 'apart' };
+    body_font: 'reader', links: 'plain', contents: 'chapter', back_pages: 'apart',
+    heading_space: 'normal', heading_image_size: 'medium', heading_image_place: 'above', subhead_align: 'center', subhead_case: 'as', subhead_contents: 'none' };
   // Pictures the look can carry, each a file in the `Look/` folder beside the look's note (a name, not a path).
   const LOOK_PICTURES = ['heading_image', 'logo', 'break_image'];
 
@@ -203,13 +240,26 @@ export const Kindle = (() => {
     playfair: { family: 'Playfair Display', file: 'PlayfairDisplay.ttf', generic: 'serif' },
     josefin: { family: 'Josefin Sans', file: 'JosefinSans.ttf', generic: 'sans-serif' },
     oswald: { family: 'Oswald', file: 'Oswald.ttf', generic: 'sans-serif' },
-    courier: { family: 'Courier Prime', file: 'CourierPrime.ttf', generic: 'monospace' }
+    courier: { family: 'Courier Prime', file: 'CourierPrime.ttf', generic: 'monospace' },
+    atkinson: { family: 'Atkinson Hyperlegible Next', file: 'AtkinsonHyperlegibleNext.ttf', generic: 'sans-serif' }
+  };
+  // The legible look's text font (2026-12-19; Vellum 4.0's Legible style moved to it): Atkinson Hyperlegible Next, made by
+  // the Braille Institute for readers with low vision, in three faces so italics and bold stay true. The reader can still
+  // choose their own font on a Kindle. Each face: [file, style, weight].
+  const BODY_FONTS = {
+    legible: { family: 'Atkinson Hyperlegible Next', generic: 'sans-serif',
+      faces: [['AtkinsonHyperlegibleNext.ttf', 'normal', 'normal'], ['AtkinsonHyperlegibleNextBold.ttf', 'normal', 'bold'], ['AtkinsonHyperlegibleNextItalic.ttf', 'italic', 'normal']] }
   };
   const FONT_DIR = 'System/Look/Fonts/';
   // The ornaments are letters of a font (Noto Sans Symbols 2, cut to these few), so they take the reader's text colour
   // in dark mode, where a black picture would vanish.
   const ORNAMENT_FONT = { family: 'Gull Ornaments', file: 'GullOrnaments.ttf' };
   const ORNAMENT_TEXT = { fleuron: '\u2766', leaf: '\u2767', diamonds: '\u25c6 \u25c6 \u25c6', star: '\u2726', flower: '\u2741', lozenge: '\u2756' };
+  // Since 2026-12-19 the ornaments go into the file as pictures, as Vellum 4.1.7 does after Amazon changed its Kindle
+  // conversion and font ornaments went missing or wrong (read from Kyle's Book 1 Vellum file: a PNG of black ink with a
+  // soft white edge, so it shows on a white page and a dark one). Drawn from the font by story-forge
+  // scripts/make-ornaments.py; the font stays the fallback for a picture that is missing.
+  const ORNAMENT_DIR = 'System/Look/Ornaments/';
 
   // Named looks: one press sets every choice (Vellum's styles, in our own words; any choice can change after).
   const STYLES = [
@@ -235,7 +285,10 @@ export const Kindle = (() => {
     ['typewriter', 'Typewriter', 'A typewriter\'s letters on the left, a blank space between scenes.',
       { heading_font: 'courier', heading_align: 'left', heading_style: 'bold', scene_break: 'space' }],
     ['minimal', 'Minimal', 'No number, just the title, and a star.',
-      { chapter_number: 'none', heading_size: 'large', scene_break: 'ornament', ornament: 'star' }]
+      { chapter_number: 'none', heading_size: 'large', scene_break: 'ornament', ornament: 'star' }],
+    // Vellum 4.0's Legible style, for readers with low vision.
+    ['legible', 'Legible', 'For readers with low vision: Atkinson Hyperlegible, headings on the left, no split words.',
+      { heading_font: 'atkinson', body_font: 'legible', heading_align: 'left', heading_style: 'bold', chapter_number: 'bare', subhead_align: 'left', scene_break: 'line', hyphenation: 'off' }]
   ].map(([key, name, about, values]) => ({ key, name, about, values: Object.assign({}, LOOK_DEFAULT, values) }));
 
   // A Book Look note's properties as a whole look: anything missing or unknown is the default. `style` names the named
@@ -264,7 +317,11 @@ export const Kindle = (() => {
     const l = Object.assign({}, LOOK_DEFAULT, look || {}), out = [];
     const f = FONTS[l.heading_font];
     if (f) out.push({ key: 'font', path: FONT_DIR + f.file, name: 'fonts/' + f.file, type: 'font/ttf' });
-    if (l.scene_break === 'ornament' && l.ornament !== 'picture') out.push({ key: 'ornaments', path: FONT_DIR + ORNAMENT_FONT.file, name: 'fonts/' + ORNAMENT_FONT.file, type: 'font/ttf' });
+    if (l.scene_break === 'ornament' && l.ornament !== 'picture') out.push({ key: 'ornament_image', path: ORNAMENT_DIR + (ORNAMENT_TEXT[l.ornament] ? l.ornament : 'fleuron') + '.png', name: 'look-ornament.png', type: 'image/png' });
+    const b = BODY_FONTS[l.body_font];
+    if (b) b.faces.forEach((face, i) => {
+      if (!out.some((a) => a.name === 'fonts/' + face[0])) out.push({ key: 'bodyfont' + (i ? i + 1 : ''), path: FONT_DIR + face[0], name: 'fonts/' + face[0], type: 'font/ttf' });
+    });
     LOOK_PICTURES.forEach((k) => {
       if (!l[k] || (k === 'break_image' && !(l.scene_break === 'ornament' && l.ornament === 'picture'))) return;
       out.push({ key: k, path: (folder ? folder + '/' : '') + 'Look/' + l[k], name: pictureName(k, l[k]), type: /\.png$/i.test(l[k]) ? 'image/png' : 'image/jpeg' });
@@ -279,7 +336,14 @@ export const Kindle = (() => {
     if (FONTS[l.heading_font] && !has('font')) l.heading_font = 'body';
     LOOK_PICTURES.forEach((k) => { if (l[k] && !has(k)) l[k] = ''; });
     if (l.scene_break === 'ornament' && l.ornament === 'picture' && !l.break_image) l.ornament = 'fleuron';
-    l.ornamentsFont = l.scene_break === 'ornament' && l.ornament !== 'picture' && has('ornaments') ? 'yes' : '';
+    l.ornamentImage = l.scene_break === 'ornament' && l.ornament !== 'picture' && has('ornament_image') ? 'yes' : '';
+    // The text font's faces that were found, by number ('0 1 2'); its first face may be the heading font's file.
+    const b = BODY_FONTS[l.body_font];
+    if (b) {
+      const same = FONTS[l.heading_font] && FONTS[l.heading_font].file === b.faces[0][0] && l.heading_font !== 'body';
+      l.bodyFaces = b.faces.map((f, i) => (has('bodyfont' + (i ? i + 1 : '')) || (i === 0 && same && has('font')) ? String(i) : '')).filter(Boolean).join(' ');
+      if (l.bodyFaces.split(' ')[0] !== '0') { l.body_font = 'reader'; l.bodyFaces = ''; }
+    }
     return l;
   }
 
@@ -298,13 +362,14 @@ export const Kindle = (() => {
   }
 
   // "Chapter 3" as the look says it; '' for no number. A number that is not a whole number stays as written.
-  function chapterLabel(num, look) {
+  function chapterLabel(num, look, lang) {
+    const w = langWords(lang);
     const n = /^\d+$/.test(String(num)) ? +num : null;
     const how = (look || LOOK_DEFAULT).chapter_number;
     if (how === 'none') return '';
     if (how === 'bare') return String(num);
-    if (n == null) return 'Chapter ' + num;
-    return 'Chapter ' + (how === 'word' ? numberWord(n) : how === 'roman' ? roman(n) : String(n));
+    if (n == null) return w.chapter + ' ' + num;
+    return w.chapter + ' ' + (how === 'word' && w.en ? numberWord(n) : how === 'roman' ? roman(n) : String(n));
   }
 
   function breakHtml(look) {
@@ -313,6 +378,7 @@ export const Kindle = (() => {
     if (b === 'space') return '<p class="break space">\u00a0</p>';
     if (b === 'ornament') {
       if (l.ornament === 'picture' && l.break_image) return '<p class="break"><img class="orn" src="' + pictureName('break_image', l.break_image) + '" alt=""/></p>';
+      if (l.ornamentImage) return '<p class="break"><img class="orn builtin o-' + (ORNAMENT_TEXT[l.ornament] ? l.ornament : 'fleuron') + '" src="look-ornament.png" alt=""/></p>';
       return '<p class="break"><span class="orn">' + (ORNAMENT_TEXT[l.ornament] || ORNAMENT_TEXT.fleuron) + '</span></p>';
     }
     return '<p class="break">' + (b === 'dots' ? '\u00b7 \u00b7 \u00b7' : '* * *') + '</p>';
@@ -327,11 +393,17 @@ export const Kindle = (() => {
       out.push('@font-face{font-family:"' + f.family + '";src:url(fonts/' + f.file + ');}');
       out.push('h1.chapter,h1.part,h2.teaser,section.titlepage h1,section.matter h2,nav h2{font-family:"' + f.family + '",' + f.generic + ';}');
     }
-    if (l.ornamentsFont) out.push('@font-face{font-family:"' + ORNAMENT_FONT.family + '";src:url(fonts/' + ORNAMENT_FONT.file + ');}');
+    const bf = BODY_FONTS[l.body_font];
+    if (bf && l.bodyFaces) {
+      l.bodyFaces.split(' ').forEach((i) => { const face = bf.faces[+i]; out.push('@font-face{font-family:"' + bf.family + '";font-style:' + face[1] + ';font-weight:' + face[2] + ';src:url(fonts/' + face[0] + ');}'); });
+      out.push('body{font-family:"' + bf.family + '",' + bf.generic + ';}');
+    }
     if (l.heading_align === 'left') out.push('h1.chapter{text-align:left;}');
+    if (l.heading_align === 'right') out.push('h1.chapter{text-align:right;}');
     if (l.heading_size === 'small') out.push('h1.chapter .ctitle{font-size:1.1em;}');
     if (l.heading_size === 'large') out.push('h1.chapter{margin-top:3em;}', 'h1.chapter .num{font-size:0.8em;}', 'h1.chapter .ctitle{font-size:1.7em;}');
-    if (l.heading_style === 'caps') out.push('h1.chapter .ctitle{text-transform:uppercase;letter-spacing:0.12em;' + (l.heading_size === 'large' ? '' : 'font-size:1.1em;') + '}');
+    if (l.heading_size === 'xlarge') out.push('h1.chapter{margin-top:3.5em;}', 'h1.chapter .num{font-size:0.9em;}', 'h1.chapter .ctitle{font-size:2.2em;}');
+    if (l.heading_style === 'caps') out.push('h1.chapter .ctitle{text-transform:uppercase;letter-spacing:0.12em;' + (l.heading_size === 'large' || l.heading_size === 'xlarge' ? '' : 'font-size:1.1em;') + '}');
     if (l.heading_style === 'rule') out.push('h1.chapter .ctitle{border-top:1px solid;padding-top:0.5em;' + (l.heading_align === 'left' ? 'margin-right:60%;' : 'margin-left:30%;margin-right:30%;') + '}');
     if (l.heading_style === 'bold') out.push('h1.chapter .ctitle{font-weight:bold;}');
     // Vellum's heading (Book 1's file: .element-number with a 1px rgb(111,46,46) line, min-width 4em, padding 0.4em;
@@ -343,6 +415,10 @@ export const Kindle = (() => {
         'h1.chapter .csub{font-weight:normal;}',
         '@media (prefers-color-scheme: dark){h1.chapter .num{border-bottom-color:rgb(221,221,221);}}');
     }
+    // The room round a heading, after the style's own (Vellum's heading settings, 4.0).
+    if (l.heading_space === 'tight') out.push('h1.chapter{margin-top:1em;margin-bottom:1em;}');
+    if (l.heading_space === 'roomy') out.push('h1.chapter{margin-top:5em;margin-bottom:3em;}');
+    if (l.heading_space === 'low') out.push('h1.chapter{margin-top:8em;margin-bottom:3em;}');
     if (l.body_font === 'palatino') out.push('body{font-family:Palatino,"Palatino Linotype","Book Antiqua",serif;}');
     if (l.links === 'wine') out.push('a{color:rgb(93,31,52);}', '@media (prefers-color-scheme: dark){a{color:inherit;}}');
     if (l.contents === 'numbered') out.push('nav#toc h2{text-align:center;font-weight:bold;text-transform:uppercase;font-size:1em;margin:2em 0 1.5em;}',
@@ -352,6 +428,13 @@ export const Kindle = (() => {
     if (l.back_pages === 'together') out.push('div.together section.matter h2{text-align:left;font-weight:bold;text-transform:uppercase;font-size:0.9em;margin:2em 0 0.6em;page-break-after:avoid;}',
       'div.together section.matter:first-child h2{margin-top:1em;}', 'div.together section.matter p{text-align:left;}');
     if (l.heading_image) out.push('div.hpic{text-align:center;margin:1.5em 0 0;page-break-before:always;}', 'div.hpic img{max-width:60%;max-height:8em;}', 'div.hpic + h1.chapter{page-break-before:avoid;margin-top:0.8em;}');
+    // The heading picture's size and place (Vellum 4.1), for the look's picture and a chapter's own.
+    const HPIC = { small: 'max-width:35%;max-height:5em;', large: 'max-width:85%;max-height:12em;', full: 'width:100%;max-width:100%;max-height:none;' };
+    if (HPIC[l.heading_image_size]) out.push('div.hpic img,div.hpic.cpic img{' + HPIC[l.heading_image_size] + '}');
+    if (l.heading_image_place === 'below') out.push('div.hpic.below{page-break-before:auto;margin:0 0 1.5em;}');
+    if (l.subhead_align === 'left') out.push('.sub{text-align:left;}');
+    if (l.subhead_case === 'caps') out.push('.sub{text-transform:uppercase;letter-spacing:0.08em;}');
+    if (l.subhead_case === 'smallcaps') out.push('.sub{font-variant:small-caps;letter-spacing:0.04em;}');
     if (l.logo) out.push('section.titlepage p.logo{margin-top:3em;}', 'section.titlepage p.logo img{max-width:30%;max-height:5em;}');
     if (l.first_paragraph === 'dropcap' || l.after_break === 'dropcap') {
       // Amazon's own drop cap (Kindle Publishing Guidelines 2026.3, 11.3.6).
@@ -362,7 +445,7 @@ export const Kindle = (() => {
     if (l.scene_break === 'line') out.push('hr.break{border:0;border-top:1px solid;width:25%;margin:1.2em auto;}');
     if (l.scene_break === 'space') out.push('p.break.space{margin:0.6em 0;}');
     if (l.scene_break === 'ornament') {
-      out.push('p.break span.orn{font-size:1.4em;' + (l.ornamentsFont ? 'font-family:"' + ORNAMENT_FONT.family + '",serif;' : '') + '}');
+      out.push('p.break span.orn{font-size:1.4em;}', 'p.break img.orn.builtin{width:2.2em;height:auto;}', 'p.break img.orn.o-diamonds{width:6.5em;}');
       out.push('p.break img.orn{max-width:30%;max-height:2.5em;}');
     }
     if (l.paragraphs === 'spaced') out.push('p{text-indent:0;margin-bottom:0.8em;}', 'div.screen p{margin-bottom:0;}');
@@ -388,15 +471,19 @@ export const Kindle = (() => {
 
   // A chapter's page dressed in the look: its number, its first paragraphs, its scene breaks. Both builders make the
   // page in the plain look first; this is the one place the look changes it.
-  function dress(html, look) {
+  function dress(html, look, lang) {
     const l = look || LOOK_DEFAULT;
     let out = html.replace(/<span class="num">Chapter ([^<]+)<\/span> ?/g, (m, n) => {
-      const label = chapterLabel(n, l);
+      const label = chapterLabel(n, l, lang);
       return label ? '<span class="num">' + label + '</span> ' : '';
     });
+    const w = langWords(lang);
+    if (!w.en) out = out.replace(/<span class="num">(Prologue|Epilogue|Interlude)<\/span>/g, (m, k) => '<span class="num">' + w[k.toLowerCase()] + '</span>');
     out = out.split('<p class="break">* * *</p>').join(breakHtml(l));
     // A chapter's own heading picture (its Book Layout) takes the place of the look's.
     if (l.heading_image && out.indexOf('<div class="hpic cpic">') < 0) out = out.replace(/<section epub:type="(?:chapter|prologue|epilogue)">/, (m) => m + '<div class="hpic"><img src="' + pictureName('heading_image', l.heading_image) + '" alt=""/></div>');
+    // Under the heading (Vellum 4.1): the picture moves below the chapter's heading.
+    if (l.heading_image_place === 'below') out = out.replace(/(<div class="hpic[^"]*">[\s\S]*?<\/div>)(<h1 class="chapter">[\s\S]*?<\/h1>)/g, (m, pic, h) => h + pic.replace('class="hpic', 'class="hpic below'));
     let k = 0;
     out = out.replace(/<p class="first">[^<]*/g, (p) => opening(p, k++ === 0 ? l.first_paragraph : l.after_break));
     return out;
@@ -588,11 +675,13 @@ export const Kindle = (() => {
       return host && STORES.some((s) => s.host && s !== me && s.host.test(host));
     };
     const out = String(html).replace(/<a href="([^"]*)"((?: [a-z-]+="[^"]*")*)>([\s\S]*?)<\/a>/g, (m, href, attrs, label) => {
-      if (/^book:/i.test(href)) {
-        const title = decodeURIComponent(href.slice(5)).replace(/&amp;/g, '&').trim();
-        const url = (shelf || {})[title.toLowerCase()] || '';
+      if (/^(?:book|series):/i.test(href)) {
+        // A link to a series' page in the store (2026-12-19; Vellum 4.1 added Google Play's series pages).
+        const series = /^series:/i.test(href);
+        const title = decodeURIComponent(href.slice(series ? 7 : 5)).replace(/&amp;/g, '&').trim();
+        const url = (shelf || {})[(series ? 'series:' : '') + title.toLowerCase()] || '';
         if (url && !other(url)) return '<a href="' + x(url) + '"' + attrs + '>' + label + '</a>';
-        unlinked.push(title);
+        unlinked.push(series ? title + ' (the series)' : title);
         return label;
       }
       if (!other(href)) return m;
@@ -604,21 +693,24 @@ export const Kindle = (() => {
   }
 
   // Words with their store links to books made into links to "book:<title>", the rest by inline. inline(text) → html.
-  const BOOK_LINK = /\[([^\]]+)\]\(book:\s*([^)]+?)\s*\)/g;
+  // A link to a whole series is the same with series: ([See the whole series](series:Quest Declined)).
+  const BOOK_LINK = /\[([^\]]+)\]\((book|series):\s*([^)]+?)\s*\)/g;
   function withBookLinks(text, inline) {
     const parts = String(text).split(BOOK_LINK);
     if (parts.length === 1) return inline(text);
     let out = '';
-    for (let i = 0; i < parts.length; i += 3) {
+    for (let i = 0; i < parts.length; i += 4) {
       if (parts[i]) out += inline(parts[i]);
-      if (i + 2 < parts.length) out += '<a href="book:' + encodeURIComponent(parts[i + 2]) + '">' + inline(parts[i + 1]) + '</a>';
+      if (i + 3 < parts.length) out += '<a href="' + parts[i + 2] + ':' + encodeURIComponent(parts[i + 3]) + '">' + inline(parts[i + 1]) + '</a>';
     }
     return out;
   }
   // Every book's link for this store by its title, for storeLinks. books: [{ title, data (its Book.md properties) }].
-  function shelfOf(books, k) {
+  // series: [{ name, data (its Series.md properties) }], each kept as "series:<name>".
+  function shelfOf(books, k, series) {
     const out = {};
     (books || []).forEach((b) => { const u = storeLink(b.data, k); if (u && b.title) out[String(b.title).toLowerCase()] = u; });
+    (series || []).forEach((s) => { const u = storeLink(s.data, k); if (u && s.name) out['series:' + String(s.name).toLowerCase()] = u; });
     return out;
   }
   // What the package file needs for this store: Apple Books shows a book's own fonts only when it is told to.
@@ -644,7 +736,9 @@ export const Kindle = (() => {
   //   The caption.                                                              caption's lines, then ::: alone
   //   :::
   // A ::: line whose kind is not one of these stays as written, and the ready check lists it.
-  const BLOCK_KINDS = ['letter', 'texts', 'quote', 'verse', 'center', 'follow', 'picture'];
+  //   ::: subhead [1|2|3|4]                                                      a title inside a chapter (2026-12-19), its
+  //   The words                                                                level (1 the largest, the default), then :::
+  const BLOCK_KINDS = ['letter', 'texts', 'quote', 'verse', 'center', 'follow', 'picture', 'subhead'];
   const PICTURE_SIZES = [['full', 'Full width'], ['large', 'Large'], ['half', 'Half'], ['small', 'Small']];
   const PICTURE_WRAPS = [['none', 'On its own'], ['left', 'Text round it, on the left'], ['right', 'Text round it, on the right']];
   // A picture block's options and caption: { alt, file, size, wrap, caption }, or null when its first line is no picture.
@@ -717,6 +811,25 @@ export const Kindle = (() => {
     return Object.keys((layout && layout.chapters) || {}).map((id) => layout.chapters[id].picture).filter(Boolean).map((f) => '![](' + f + ')');
   }
 
+  // ------------------------------------------------------------------ subheads (2026-12-19)
+  // Vellum 4.0's four levels of subhead. A subhead's level from its ::: line: 1 to 4, 1 when none is given.
+  function subheadLevel(opt) { return Math.max(1, Math.min(4, parseInt(opt, 10) || 1)); }
+  // A chapter page's subheads, each given an id, and the contents entries for the levels the look lists
+  // (subhead_contents): [{ anchor, label, level }], level 1 to 4 under the chapter.
+  function subheads(html, look) {
+    const most = parseInt((look || {}).subhead_contents, 10) || 0;
+    const entries = [];
+    let n = 0;
+    const out = String(html).replace(/<h([2-5]) class="sub l([1-4])">([\s\S]*?)<\/h\1>/g, (m, h, lv, words) => {
+      n++;
+      const id = 'sub' + n;
+      if (+lv <= most) entries.push({ anchor: id, level: +lv,
+        label: words.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&') });
+      return '<h' + h + ' class="sub l' + lv + '" id="' + id + '">' + words + '</h' + h + '>';
+    });
+    return { html: out, entries };
+  }
+
   // ------------------------------------------------------------------ follow-me links (2026-12-19)
   // Vellum's row of icons under About the Author. Written on any page as a block, one service a line:
   //   ::: follow
@@ -772,6 +885,10 @@ export const Kindle = (() => {
   // A block as XHTML. f: { inline(text) → html }.
   function blockHtml(seg, f) {
     if (seg.type === 'page-break') return '<hr class="pagebreak"/>';
+    if (seg.kind === 'subhead') {
+      const lv = subheadLevel(seg.opt), h = 'h' + (lv + 1);
+      return '<' + h + ' class="sub l' + lv + '">' + f.inline(seg.text.replace(/\s*\n\s*/g, ' ').trim()) + '</' + h + '>';
+    }
     if (seg.kind === 'follow') return followHtml(seg.text);
     if (seg.type === 'picture') {
       const cls = 'pic' + (seg.size && seg.size !== 'full' ? ' s-' + seg.size : '') + (seg.wrap && seg.wrap !== 'none' ? ' w-' + seg.wrap : '');
@@ -851,6 +968,12 @@ export const Kindle = (() => {
     'div.hpic.cpic img{max-width:60%;max-height:8em;}',
     'div.hpic.cpic + h1.chapter{margin-top:0.8em;}',
     'hr.pagebreak{border:0;margin:0;page-break-after:always;}',
+    '.sub{text-align:center;text-indent:0;font-weight:bold;margin:1.6em 0 0.8em;page-break-after:avoid;}',
+    'h2.sub{font-size:1.2em;}',
+    'h3.sub{font-size:1.05em;}',
+    'h4.sub{font-size:1em;}',
+    'h5.sub{font-size:1em;font-weight:normal;font-style:italic;}',
+    '.sub + p{text-indent:0;}',
     'p.follow{text-align:center;text-indent:0;margin:1.2em 0;}',
     'p.follow a{text-decoration:none;margin:0 0.25em;}',
     'p.follow span.fi{display:none;}'
@@ -967,22 +1090,22 @@ export const Kindle = (() => {
 
   // The contents as a nested list: chapters inside their part. entries: [{ href, label, level }]; t makes text safe.
   // With the look's numbered contents (Vellum's), "Chapter 5: The Farmstead" is listed "5. The Farmstead".
-  function navList(entries, t, look) {
+  // Any depth (2026-12-19): parts, their chapters, the chapters' subheads. Labels in the book's language (lang).
+  function navList(entries, t, look, lang) {
     const numbered = look && look.contents === 'numbered';
-    let html = '', open = false;
+    let html = '', cur = -1;
     entries.forEach((e) => {
       const m = numbered ? /^Chapter\s+(\d+)(?:\s*:\s*(.+))?$/.exec(e.label) : null;
-      const words = m ? '<span class="tn">' + m[1] + '.</span> <span class="tt">' + t(m[2] || 'Chapter ' + m[1]) + '</span>' : t(e.label);
-      const li = '<li><a href="' + e.href + '">' + words + '</a></li>';
-      if (e.level === 1 && html) {
-        if (!open) { html = html.replace(/<\/li>$/, '') + '<ol>'; open = true; }
-        html += li;
-        return;
-      }
-      if (open) { html += '</ol></li>'; open = false; }
-      html += li;
+      const words = m ? '<span class="tn">' + m[1] + '.</span> <span class="tt">' + t(m[2] || tocLabel('Chapter ' + m[1], lang)) + '</span>' : t(tocLabel(e.label, lang));
+      const a = '<a href="' + e.href + '">' + words + '</a>';
+      const lv = Math.max(0, Math.min(+e.level || 0, cur + 1));
+      if (cur < 0) html += '<li>' + a;
+      else if (lv > cur) html += '<ol><li>' + a;
+      else { for (let k = cur; k > lv; k--) html += '</li></ol>'; html += '</li><li>' + a; }
+      cur = lv;
     });
-    return html + (open ? '</ol></li>' : '');
+    for (let k = cur; k > 0; k--) html += '</li></ol>';
+    return html + (cur >= 0 ? '</li>' : '');
   }
 
   // The back pages as the file's pages: each its own, or (the look's back_pages: together, as Vellum made Book 1's)
@@ -1149,5 +1272,5 @@ export const Kindle = (() => {
     return { problems, good };
   }
 
-  return { PICTURE_SIZES, PICTURE_WRAPS, pictureBlock, layoutPictureTexts, bookMeta, metaXml, isbnOk, boxOf, arrangeSet, boxProblems, EVERY_MATTER, FOLLOW, FOLLOW_FONT, followService, followUrl, followItems, assetCss, withBookLinks, shelfOf, STORES, storeOf, storeLink, storeLinks, storeMeta, storeGaps, smart, CSS: CSS + BLOCK_CSS, LONG_SCREEN, BLOCK_KINDS, segments, pictureFiles, blockHtml, numberWord, LOOK_OPTIONS, LOOK_DEFAULT, LOOK_PICTURES, FONTS, FONT_DIR, ORNAMENT_FONT, STYLES, lookOf, lookAssets, lookReady, lookFiles, pictureName, chapterLabel, breakHtml, lookCss, dress, subtitleOf, titlePage, QUIET, CHAPTER_KINDS, layoutOf, layoutText, headingParts, arrange, navList, backGroups, picturePage, pictureAssets, pictureHtml, matterSections, mergeMatter, alsoBy, FILL_INS, fillValues, fillPage, bookMatter, imageSize, coverProblems, check };
+  return { PICTURE_SIZES, PICTURE_WRAPS, pictureBlock, layoutPictureTexts, bookMeta, metaXml, isbnOk, boxOf, arrangeSet, boxProblems, EVERY_MATTER, FOLLOW, FOLLOW_FONT, followService, followUrl, followItems, assetCss, withBookLinks, shelfOf, STORES, storeOf, storeLink, storeLinks, storeMeta, storeGaps, smart, CSS: CSS + BLOCK_CSS, LONG_SCREEN, BLOCK_KINDS, segments, pictureFiles, blockHtml, numberWord, LOOK_OPTIONS, LOOK_DEFAULT, LOOK_PICTURES, FONTS, BODY_FONTS, FONT_DIR, ORNAMENT_FONT, ORNAMENT_DIR, STYLES, LANG, langWords, tocLabel, subheadLevel, subheads, lookOf, lookAssets, lookReady, lookFiles, pictureName, chapterLabel, breakHtml, lookCss, dress, subtitleOf, titlePage, QUIET, CHAPTER_KINDS, layoutOf, layoutText, headingParts, arrange, navList, backGroups, picturePage, pictureAssets, pictureHtml, matterSections, mergeMatter, alsoBy, FILL_INS, fillValues, fillPage, bookMatter, imageSize, coverProblems, check };
 })();
