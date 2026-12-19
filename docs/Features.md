@@ -2482,3 +2482,8 @@ download and `sf compile --epub` show the same.
   after the last so the last screen lines up (it was a margin short and cut words off on the right); a new fill-in
   {next title} ("Quest Declined 2"), used by Read the Next Book ("Click here to read Quest Declined 2."); Also by is one
   linked title a line with no series name over them, as Vellum's; **[a link](…)** is a bold link in the file.
+- More of Kyle's iPad notes (2026-12-19): pressing a chapter on the preview's contents page opens that chapter ("clicking
+  ona contents chapter doesnt take me to the chapter"); a chapter that opens in italics ("*Ding!*") gets its drop cap
+  inside them, as Vellum's file does; the Vellum heading is at the text's own size and spaced as Book 1's Vellum file
+  measures on the same screen ("this starting word seems low"); after Make, "Save … to Google Drive…" opens the device's
+  share list (Drive, or Save to Files) ("maybe wed export to my drive").

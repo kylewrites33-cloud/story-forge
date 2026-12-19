@@ -409,9 +409,11 @@ export const Kindle = (() => {
     // Vellum's heading (Book 1's file: .element-number with a 1px rgb(111,46,46) line, min-width 4em, padding 0.4em;
     // .element-title in capitals at 110%, bold; the heading block 12.5em tall). Light grey line in a dark reader.
     if (l.heading_style === 'vellum') {
-      out.push('h1.chapter{margin:3em 0 4.5em;font-weight:bold;}',
+      // Measured against Book 1's Vellum file on the same screen (2026-12-19, Kyle: "this starting word seems low"): the
+      // heading at the text's own size, so the number, title and first line sit where Vellum puts them.
+      out.push('h1.chapter{font-size:1em;margin:6em 0 6em;font-weight:bold;}',
         'h1.chapter .num{display:inline-block;min-width:4em;padding-bottom:0.4em;border-bottom:1px solid rgb(111,46,46);font-size:1em;letter-spacing:0;text-transform:none;font-weight:bold;}',
-        'h1.chapter .ctitle{display:block;margin-top:0.7em;font-size:1.1em;font-weight:bold;text-transform:uppercase;}',
+        'h1.chapter .ctitle{display:block;margin-top:0.3em;font-size:1.1em;font-weight:bold;text-transform:uppercase;}',
         'h1.chapter .csub{font-weight:normal;}',
         '@media (prefers-color-scheme: dark){h1.chapter .num{border-bottom-color:rgb(221,221,221);}}');
     }
@@ -438,7 +440,7 @@ export const Kindle = (() => {
     if (l.logo) out.push('section.titlepage p.logo{margin-top:3em;}', 'section.titlepage p.logo img{max-width:30%;max-height:5em;}');
     if (l.first_paragraph === 'dropcap' || l.after_break === 'dropcap') {
       // Amazon's own drop cap (Kindle Publishing Guidelines 2026.3, 11.3.6).
-      out.push('span.dropcap{font-weight:normal;font-size:320%;float:left;margin-top:-0.3225em;margin-bottom:-0.3245em;margin-right:0.03em;}');
+      out.push('span.dropcap{font-weight:normal;font-style:normal;font-size:320%;float:left;margin-top:-0.3225em;margin-bottom:-0.3245em;margin-right:0.03em;}');
       out.push('@media amzn-mobi{span.dropcap{font-size:3em;font-weight:bold;float:none;margin:0;}}');
     }
     if (l.first_paragraph === 'smallcaps' || l.after_break === 'smallcaps') out.push('span.lead{font-variant:small-caps;letter-spacing:0.05em;}');
@@ -457,16 +459,18 @@ export const Kindle = (() => {
   }
 
   // The first words of a paragraph dressed as the look says: a drop cap, or the first words in small caps.
+  // A paragraph that opens in italics or bold (Book 1's "*Ding!*") gets its drop cap inside them, as Vellum's file does
+  // (Kyle, 2026-12-19: "the text isnt big first letter like i thought it should be").
   function opening(p, how) {
-    const m = /^(<p class="first">)([^<]*)/.exec(p);
-    if (!m || how === 'plain' || !m[2]) return p;
-    const t = m[2], rest = p.slice(m[0].length);
+    const m = /^(<p class="first">)((?:<(?:em|strong|i|b)>)*)([^<]*)/.exec(p);
+    if (!m || how === 'plain' || !m[3]) return p;
+    const head = m[1] + m[2], t = m[3], rest = p.slice(m[0].length);
     if (how === 'dropcap') {
       const d = /^(["'\u201c\u2018(]*[\p{L}\p{N}])/u.exec(t);
-      return d ? m[1] + '<span class="dropcap">' + d[1] + '</span>' + t.slice(d[1].length) + rest : p;
+      return d ? head + '<span class="dropcap">' + d[1] + '</span>' + t.slice(d[1].length) + rest : p;
     }
     const w = /^(\S+(?:\s+\S+){0,3})/.exec(t);
-    return w ? m[1] + '<span class="lead">' + w[1] + '</span>' + t.slice(w[1].length) + rest : p;
+    return w ? head + '<span class="lead">' + w[1] + '</span>' + t.slice(w[1].length) + rest : p;
   }
 
   // A chapter's page dressed in the look: its number, its first paragraphs, its scene breaks. Both builders make the
@@ -485,7 +489,7 @@ export const Kindle = (() => {
     // Under the heading (Vellum 4.1): the picture moves below the chapter's heading.
     if (l.heading_image_place === 'below') out = out.replace(/(<div class="hpic[^"]*">[\s\S]*?<\/div>)(<h1 class="chapter">[\s\S]*?<\/h1>)/g, (m, pic, h) => h + pic.replace('class="hpic', 'class="hpic below'));
     let k = 0;
-    out = out.replace(/<p class="first">[^<]*/g, (p) => opening(p, k++ === 0 ? l.first_paragraph : l.after_break));
+    out = out.replace(/<p class="first">(?:<(?:em|strong|i|b)>)*[^<]*/g, (p) => opening(p, k++ === 0 ? l.first_paragraph : l.after_break));
     return out;
   }
 
