@@ -24,7 +24,7 @@ const file = (files: { name: string; data: string | Uint8Array }[], name: string
 };
 
 test('every named look uses only choices the look knows, and has a name and a line about it', () => {
-  assert.equal(Kindle.STYLES.length, 11);
+  assert.equal(Kindle.STYLES.length, 12);
   for (const s of Kindle.STYLES) {
     assert.ok(s.name && s.about, s.key);
     for (const [k, v] of Object.entries(s.values)) {
@@ -47,14 +47,15 @@ test('a look note: its style, its pictures by plain file name only', () => {
 test('what a look needs, and the look made with only what was found', () => {
   const quest = Kindle.STYLES.find((s) => s.key === 'quest')!.values;
   const want = Kindle.lookAssets({ ...quest, heading_image: 'Heading.png', logo: 'Logo.jpg' }, 'Series/Ember Road');
-  assert.deepEqual(want.map((a) => a.key), ['font', 'ornaments', 'heading_image', 'logo']);
+  assert.deepEqual(want.map((a) => a.key), ['font', 'ornament_image', 'heading_image', 'logo']);
+  assert.equal(want[1].path, 'System/Look/Ornaments/fleuron.png', 'ornaments are pictures, as Vellum 4.1.7 makes them');
   assert.equal(want[0].path, 'System/Look/Fonts/Cinzel.ttf');
   assert.equal(want[2].path, 'Series/Ember Road/Look/Heading.png');
   assert.equal(want[3].name, 'look-logo.jpg');
   const none = Kindle.lookReady({ ...quest, heading_image: 'Heading.png' }, []);
   assert.equal(none.heading_font, 'body', 'a missing font is the reader\'s own');
   assert.equal(none.heading_image, '', 'a missing picture is left out');
-  assert.equal(none.ornamentsFont, '', 'ornaments fall back to the reader\'s own symbols');
+  assert.equal(none.ornamentImage, '', 'ornaments fall back to the reader\'s own symbols');
   const pic = Kindle.lookReady({ ...quest, ornament: 'picture', break_image: 'Ornament.png' }, ['font']);
   assert.equal(pic.ornament, 'fleuron', 'a missing ornament picture is the fleuron');
   assert.deepEqual(Kindle.lookAssets(Kindle.LOOK_DEFAULT, 'x'), [], 'the plain look needs nothing');
@@ -65,16 +66,17 @@ test('the file holds the look\'s font, ornaments and pictures, each in the manif
   const quest = Kindle.STYLES.find((s) => s.key === 'quest')!.values as BookLook;
   const k = await kindleFile(src, schema, index, index.books[0], new Date(2026, 11, 18), quest);
   const names = k.files.map((f) => f.name);
-  assert.ok(names.includes('OEBPS/fonts/Cinzel.ttf') && names.includes('OEBPS/fonts/GullOrnaments.ttf'), names.join(' '));
+  assert.ok(names.includes('OEBPS/fonts/Cinzel.ttf') && names.includes('OEBPS/look-ornament.png'), names.join(' '));
   const opf = file(k.files, 'OEBPS/content.opf')!;
   assert.match(opf, /href="fonts\/Cinzel\.ttf" media-type="font\/ttf"/);
-  assert.match(opf, /href="fonts\/GullOrnaments\.ttf" media-type="font\/ttf"/);
+  assert.match(opf, /href="look-ornament\.png" media-type="image\/png"/);
   const css = file(k.files, 'OEBPS/style.css')!;
   assert.match(css, /@font-face\{[^}]*font-family:"Cinzel"[^}]*url\(fonts\/Cinzel\.ttf\)/);
   assert.match(css, /h1\.chapter[^{]*\{[^}]*Cinzel/);
   const ch = file(k.files, 'OEBPS/ch001.xhtml')!;
   assert.match(ch, /Chapter One/);
   assert.match(ch, /class="dropcap"/);
+  if (/\* \* \*|class="break"/.test(ch)) assert.doesNotMatch(ch, /<span class="orn">/, 'the ornament is the picture');
   // The preview shows the same fonts with nothing to fetch.
   const doc = previewDoc(k, 'light', 'large');
   assert.match(doc, /url\(data:font\/ttf;base64,/);

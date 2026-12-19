@@ -18,7 +18,7 @@ export interface PictureAsset { key: string; file: string; paths: string[]; name
 export interface KindleBook { title: string; number: number | null; url: string; data?: Record<string, unknown> }
 /** The book whose pages are made: its store link, number and Book.md (for the fill-ins, 2026-12-19). */
 export interface KindleCurrent { title: string; url?: string; number?: number | null; data?: Record<string, unknown> }
-export interface TitleInfo { title: string; subtitle?: string; series?: string; number?: number | null; author?: string; publisher?: string; publisherUrl?: string; logo?: string }
+export interface TitleInfo { title: string; subtitle?: string; series?: string; number?: number | null; author?: string; publisher?: string; publisherUrl?: string; logo?: string; lang?: string }
 /** A look as the builder takes it: one value per choice, the style it started from, picture file names. */
 export type KindleLook = Record<string, string>;
 /** A file the look needs: where it is in the vault and the name it takes in the book. */
@@ -37,18 +37,28 @@ export declare const Kindle: {
   LOOK_DEFAULT: Record<string, string>;
   LOOK_PICTURES: string[];
   FONTS: Record<string, { family: string; file: string; generic: string }>;
+  /** The legible look's text font (2026-12-19): its faces as [file, style, weight]. */
+  BODY_FONTS: Record<string, { family: string; generic: string; faces: [string, string, string][] }>;
   FONT_DIR: string;
   ORNAMENT_FONT: { family: string; file: string };
+  /** Where the ornament pictures are (2026-12-19), one PNG per ornament. */
+  ORNAMENT_DIR: string;
+  /** The words the file writes itself, per language (2026-12-19). */
+  LANG: Record<string, Record<string, string>>;
+  langWords(lang?: string): Record<string, string> & { en: boolean };
+  tocLabel(label: string, lang?: string): string;
+  subheadLevel(opt: string): number;
+  subheads(html: string, look?: KindleLook | null): { html: string; entries: { anchor: string; label: string; level: number }[] };
   STYLES: KindleStyle[];
   lookOf(data: Record<string, unknown>): KindleLook;
   lookAssets(look: KindleLook | undefined, folder?: string): LookAsset[];
   lookReady(look: KindleLook | undefined, found: string[]): KindleLook;
   lookFiles(read: (LookAsset & { data: Uint8Array })[] | undefined): { name: string; data: Uint8Array; item: string }[];
   pictureName(key: string, file: string): string;
-  chapterLabel(num: string | number, look?: KindleLook): string;
+  chapterLabel(num: string | number, look?: KindleLook, lang?: string): string;
   breakHtml(look?: KindleLook): string;
   lookCss(look?: KindleLook): string;
-  dress(html: string, look?: KindleLook): string;
+  dress(html: string, look?: KindleLook, lang?: string): string;
   subtitleOf(title: string, data: Record<string, unknown>): string;
   titlePage(info: TitleInfo): string;
   matterSections(body: string): KindleSection[];
@@ -79,7 +89,7 @@ export declare const Kindle: {
   followItems(text: string): { name: string; service: string | null; value: string; url: string }[];
   assetCss(assets: { key: string }[] | undefined): string;
   withBookLinks(text: string, inline: (text: string) => string): string;
-  shelfOf(books: { title: string; data: Record<string, unknown> }[], key?: string): Record<string, string>;
+  shelfOf(books: { title: string; data: Record<string, unknown> }[], key?: string, series?: { name: string; data: Record<string, unknown> }[]): Record<string, string>;
   imageSize(bytes: Uint8Array | null): { width: number; height: number } | null;
   coverProblems(bytes: Uint8Array | null): string[];
   QUIET: RegExp;
@@ -88,7 +98,7 @@ export declare const Kindle: {
   layoutText(layout: BookLayout): string;
   headingParts(heading: string): { num: string; title: string };
   arrange(chs: KindleChapter[], layout: BookLayout | undefined, teasers: ({ book: string; body: string; chapters: KindleChapter[] } | null)[] | undefined, f: { prose: (text: string, firstClass?: string, flat?: boolean) => string; inline: (text: string) => string }): ArrangedPage[];
-  navList(entries: { href: string; label: string; level?: number }[], t: (s: string) => string, look?: Record<string, string> | null): string;
+  navList(entries: { href: string; label: string; level?: number }[], t: (s: string) => string, look?: Record<string, string> | null, lang?: string): string;
   backGroups(pages: { title: string; body: string }[], look?: Record<string, string> | null): number[][];
   picturePage(body: string): { alt: string; file: string } | null;
   pictureAssets(matter: KindleSection[], folders: string[], texts?: string[]): PictureAsset[];
