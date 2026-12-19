@@ -103,9 +103,9 @@ try {
 
     // Pressing a chapter on the contents page opens that chapter (2026-12-19, Kyle: "clicking ona contents chapter doesnt take me to the chapter").
     await js("location.hash = '#/book/' + encodeURIComponent(" + JSON.stringify(BOOK) + ") + '/contents'; return true;");
-    await until("const f = document.querySelector('.gull-side iframe'); return !!(f && f.contentDocument && f.contentDocument.querySelector('nav li a'))", 'the contents in the preview', 10000).catch(() => null);
+    await until("const f = document.querySelector('.gull-side iframe'); return !!(f && f.contentDocument && f.contentDocument.querySelector('section.contents li a, nav li a'))", 'the contents in the preview', 10000).catch(() => null);
     if (!wide) { await click('Preview'); await sleep(300); }
-    await pv("const a = d.querySelector('nav li a'); if (a) a.click(); return !!a;");
+    await pv("const a = d.querySelector('section.contents li a, nav li a'); if (a) a.click(); return !!a;");
 
     const went = await until("return /ch%3ACH-001|ch:CH-001/.test(location.hash) ? location.hash : null", 'the chapter from the contents', 5000).catch(() => null);
     ok(!!went, at + ': pressing a chapter in the contents opens it', String(went));
@@ -133,6 +133,16 @@ try {
     const mt = fake.headTree().get(BOOK + '/Book Matter.md') || '';
     ok(mt.includes('## Front: Copyright') && mt.includes('## Front: Dedication'), at + ': the other pages are untouched');
     await until("const d = document.querySelector('.gull-side iframe').contentDocument; return d.body.textContent.includes('Gull wrote this " + w + "')", 'matter in preview', 5000).then(() => ok(true, at + ': the page shows in the preview')).catch(() => ok(false, at + ': the page shows in the preview'));
+    // Words typed and the page left at once still save (Gull audit A1, 2026-12-19): they used to wait 1.5 seconds and be
+    // dropped when another part opened first.
+    await js("const a = document.querySelector('textarea.gull-words'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(a, a.value + ' Left at once ' + arguments[0] + '.'); a.dispatchEvent(new Event('input', { bubbles: true })); return true;", w);
+    if (!wide) { await click('Parts'); await sleep(150); }
+    await js("[...document.querySelectorAll('.gull-part')].find((x) => /Title page/.test(x.textContent)).click(); return true;");
+    const quick = await wait(() => (fake.headTree().get(BOOK + '/Book Matter.md') || '').includes('Left at once ' + w + '.'), 'the quick save', 15000);
+    ok(quick, at + ': words typed just before opening another part still save');
+    if (!wide) { await click('Parts'); await sleep(300); }
+    await js("[...document.querySelectorAll('.gull-part')].find((x) => x.textContent.includes('About the Author')).click(); return true;");
+    await until("return !!document.querySelector('textarea.gull-words')", 'the page of matter again');
     // Back matter that sells the next book (2026-12-19): follow-me icons, a store link to the next book, and the page
     // moved to the note for every book.
     await click('Follow-me icons…');

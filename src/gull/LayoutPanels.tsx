@@ -3,13 +3,14 @@
 // its heading; a part ("Part One") starts at a chapter, with a page of its own; a teaser puts the first chapters of
 // another book after the last chapter. All of it is the book's `Book Layout.md`, saved through Sparrow's saving system
 // with each change, and the page on the right shows it at once.
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { Kindle } from '../lib/kindle.js';
 import type { BookLayout, LayoutPart, LayoutTeaser } from '../lib/kindle.js';
 import { bookLayout, layoutPath } from '../lib/epub.ts';
 import type { BookEntry, VaultIndex } from '../lib/types.ts';
 import type { SendText } from './BookScreen.tsx';
 import type { GullChapter } from './data.ts';
+import { useFlush } from './flush.ts';
 
 const today = () => {
   const d = new Date();
@@ -131,7 +132,18 @@ export function PartPage({ index, book, part, n, sendText }: { index: VaultIndex
     next.parts[n] = { ...next.parts[n], ...v };
     void save(next, 'Saved.');
   };
-  const take = () => { const next = copy(layout); next.parts.splice(n, 1); void save(next, 'Taken out. The chapters stay as they are.'); };
+  // What was typed and not yet saved goes when the part closes: iPad Safari can miss the moment Kyle leaves a field
+  // (Gull audit, 2026-12-19). Not after the part is taken out.
+  const left = useRef(false);
+  const take = () => { left.current = true; const next = copy(layout); next.parts.splice(n, 1); void save(next, 'Taken out. The chapters stay as they are.'); };
+  useFlush(() => {
+    if (left.current) return;
+    const v: Partial<LayoutPart> = {};
+    if (name.trim() && name.trim() !== part.name) v.name = name.trim();
+    if (subtitle.trim() !== part.subtitle) v.subtitle = subtitle.trim();
+    if (words.trim() !== part.body) v.body = words.trim();
+    if (Object.keys(v).length) { left.current = true; put(v); }
+  });
   return (
     <div class="gull-panel gull-matter">
       <h2>Part</h2>
@@ -158,7 +170,9 @@ export function TeaserPage({ index, book, teaser, n, inBook, sendText }: { index
     next.teasers[n] = { ...next.teasers[n], ...v };
     void save(next, 'Saved.');
   };
-  const take = () => { const next = copy(layout); next.teasers.splice(n, 1); void save(next, 'Taken out of the book.'); };
+  const left = useRef(false);
+  const take = () => { left.current = true; const next = copy(layout); next.teasers.splice(n, 1); void save(next, 'Taken out of the book.'); };
+  useFlush(() => { if (!left.current && words.trim() !== teaser.body) { left.current = true; put({ body: words.trim() }); } });
   return (
     <div class="gull-panel gull-matter">
       <h2>Teaser</h2>

@@ -71,8 +71,11 @@ export const Kindle = (() => {
 
   // ------------------------------------------------------------------ the stylesheet
   // Checked against Amazon's Kindle Publishing Guidelines 2026.3 (read 2026-11-14): body text keeps the reader's own
-  // font, size, colour and justification; headings say their alignment (11.3.1); side margins and padding are percents
-  // (11.3.5); page breaks are page-break-before (11.3.7). System screens look as they did in Kyle's Vellum file of Book 1
+  // font, size and colour, and its justification unless the look sets it (the vellum look justifies and hyphenates, as
+  // Kyle's Vellum file does; Gull audit, 2026-12-19); headings say their alignment (11.3.1); side margins and padding are
+  // percents (11.3.5); page breaks are page-break-before (11.3.7). Per Gemini's audit of 2026-12-19, not checked against
+  // Amazon's page: pictures are sized by width (Kindle ignores max-width), top margins are in em (not percent), and the
+  // stylesheet has no `+` or `:first-child` (classes are stamped in the pages instead). System screens look as they did in Kyle's Vellum file of Book 1
   // (Kyle, 2026-12-17: "system screen should look how it does in the latest Book 1 Vellum epub"): Vellum's left
   // Alignment Block with Inset, read from its stylesheet. A margin of 1.5em each side (the paragraph indent), 1.4em
   // above and below, every line flush left, a gap between parts of 1.4em, the title plain bold. No line, no shading,
@@ -80,15 +83,15 @@ export const Kindle = (() => {
   const CSS = [
     'p{margin:0;text-indent:1.5em;}',
     'p.first,p.noindent{text-indent:0;}',
-    'p.break{text-align:center;text-indent:0;margin:1em 0;}',
+    'p.break{text-align:center;text-indent:0;margin:1em 0;clear:both;}',
     'h1.chapter{text-align:center;font-weight:normal;margin:2em 0 1.5em;page-break-before:always;}',
     'h1.chapter .num{display:block;font-size:0.75em;letter-spacing:0.12em;text-transform:uppercase;}',
     'h1.chapter .ctitle{display:block;font-size:1.3em;margin-top:0.4em;text-wrap:balance;}',
-    'div.screen{margin:1.4em 1.5em;}',
+    'div.screen{margin:1.4em 1.5em;clear:both;}',
     'div.screen p{text-indent:0;text-align:left;margin:0;}',
     'div.screen p.t{font-weight:bold;}',
     'div.screen p.sp{margin-top:1.4em;}',
-    'section.titlepage{text-align:center;margin-top:25%;}',
+    'section.titlepage{text-align:center;margin-top:7em;}',
     'section.titlepage h1{text-align:center;font-weight:normal;font-size:1.8em;margin:0 0 0.6em;}',
     'section.titlepage p{text-align:center;text-indent:0;}',
     'section.titlepage p.subtitle{font-style:italic;margin-bottom:1.2em;}',
@@ -100,26 +103,26 @@ export const Kindle = (() => {
     'section.matter p.series{text-align:center;font-style:italic;margin-top:1.2em;}',
     'section.copyright{font-size:0.85em;margin-top:2em;}',
     'section.copyright p{margin-bottom:0.5em;}',
-    'section.dedication,section.epigraph{text-align:center;margin-top:30%;}',
+    'section.dedication,section.epigraph{text-align:center;margin-top:8em;}',
     'section.dedication p,section.epigraph p{text-align:center;}',
-    'nav h2{text-align:center;font-weight:normal;}',
-    'nav ol{list-style-type:none;padding-left:0;}',
-    'nav li{margin:0.3em 0;}',
-    'nav li ol{padding-left:1.2em;}',
+    'section.contents h2{text-align:center;font-weight:normal;}',
+    'section.contents ol{list-style-type:none;padding-left:0;}',
+    'section.contents li{margin:0.3em 0;}',
+    'section.contents li ol{padding-left:1.2em;}',
     'h1.chapter .csub{display:block;font-size:0.9em;font-style:italic;margin-top:0.4em;}',
     'section.part{text-align:center;}',
-    'h1.part{text-align:center;font-weight:normal;margin:30% 0 1.5em;page-break-before:always;}',
+    'h1.part{text-align:center;font-weight:normal;margin:8em 0 1.5em;page-break-before:always;}',
     'h1.part .num{display:block;font-size:1.4em;letter-spacing:0.12em;text-transform:uppercase;}',
     'h1.part .ctitle{display:block;font-size:1.1em;font-style:italic;margin-top:0.6em;}',
     'section.part p{text-align:center;text-indent:0;}',
     'h2.teaser{text-align:center;font-weight:normal;margin:2em 0 1em;page-break-before:always;}',
-    'section.half-title{text-align:center;margin-top:30%;}',
+    'section.half-title{text-align:center;margin-top:8em;}',
     'section.half-title p{text-align:center;font-size:1.4em;}',
     'section.picture{text-align:center;}',
     'section.picture p.pic{text-align:center;text-indent:0;margin:0;}',
-    'section.picture img{max-width:100%;}',
+    'section.picture img{width:100%;height:auto;}',
     'section.volume{text-align:center;}',
-    'h1.volume{text-align:center;font-weight:normal;margin:30% 0 1.5em;page-break-before:always;}',
+    'h1.volume{text-align:center;font-weight:normal;margin:8em 0 1.5em;page-break-before:always;}',
     'h1.volume .num{display:block;font-size:0.8em;letter-spacing:0.12em;text-transform:uppercase;}',
     'h1.volume .ctitle{display:block;font-size:1.6em;margin-top:0.5em;}',
     'h1.volume .csub{display:block;font-size:0.95em;font-style:italic;margin-top:0.5em;}'
@@ -127,6 +130,10 @@ export const Kindle = (() => {
 
   // Kept for older callers: since 2026-12-17 every screen may split across pages, as in Vellum.
   const LONG_SCREEN = 8;
+
+  // A scene break as Kyle writes it: "* * *", "#", or a line that is only a dash or a tilde, as in Book 1 ("-") and
+  // Book 3 ("~"). Vellum made a break of Book 1's "-"; the Kindle file printed it (Gull audit build, 2026-12-19).
+  const BREAK = /^(#|\*\s?\*\s?\*|[-\u2013\u2014~])$/;
 
   // ------------------------------------------------------------------ the title page
   const WORDS = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
@@ -151,13 +158,13 @@ export const Kindle = (() => {
   // everything missing", for Vellum 4.0's Dutch and Portuguese). Numbers in words are English only: other languages
   // get the numeral. A language not listed here keeps the English words.
   const LANG = {
-    en: { chapter: 'Chapter', contents: 'Contents', book: 'Book', prologue: 'Prologue', epilogue: 'Epilogue', interlude: 'Interlude', start: 'Read the start of' },
-    nl: { chapter: 'Hoofdstuk', contents: 'Inhoud', book: 'Boek', prologue: 'Proloog', epilogue: 'Epiloog', interlude: 'Intermezzo', start: 'Lees het begin van' },
-    pt: { chapter: 'Capítulo', contents: 'Sumário', book: 'Livro', prologue: 'Prólogo', epilogue: 'Epílogo', interlude: 'Interlúdio', start: 'Leia o início de' },
-    de: { chapter: 'Kapitel', contents: 'Inhalt', book: 'Band', prologue: 'Prolog', epilogue: 'Epilog', interlude: 'Zwischenspiel', start: 'Lies den Anfang von' },
-    fr: { chapter: 'Chapitre', contents: 'Table des matières', book: 'Tome', prologue: 'Prologue', epilogue: 'Épilogue', interlude: 'Interlude', start: 'Lisez le début de' },
-    es: { chapter: 'Capítulo', contents: 'Índice', book: 'Libro', prologue: 'Prólogo', epilogue: 'Epílogo', interlude: 'Interludio', start: 'Lee el comienzo de' },
-    it: { chapter: 'Capitolo', contents: 'Indice', book: 'Libro', prologue: 'Prologo', epilogue: 'Epilogo', interlude: 'Interludio', start: 'Leggi l\'inizio di' }
+    en: { chapter: 'Chapter', contents: 'Contents', book: 'Book', prologue: 'Prologue', epilogue: 'Epilogue', interlude: 'Interlude', start: 'Read the start of', titlePage: 'Title Page', copyright: 'Copyright' },
+    nl: { chapter: 'Hoofdstuk', contents: 'Inhoud', book: 'Boek', prologue: 'Proloog', epilogue: 'Epiloog', interlude: 'Intermezzo', start: 'Lees het begin van', titlePage: 'Titelpagina', copyright: 'Copyright' },
+    pt: { chapter: 'Capítulo', contents: 'Sumário', book: 'Livro', prologue: 'Prólogo', epilogue: 'Epílogo', interlude: 'Interlúdio', start: 'Leia o início de', titlePage: 'Folha de rosto', copyright: 'Direitos autorais' },
+    de: { chapter: 'Kapitel', contents: 'Inhalt', book: 'Band', prologue: 'Prolog', epilogue: 'Epilog', interlude: 'Zwischenspiel', start: 'Lies den Anfang von', titlePage: 'Titelseite', copyright: 'Impressum' },
+    fr: { chapter: 'Chapitre', contents: 'Table des matières', book: 'Tome', prologue: 'Prologue', epilogue: 'Épilogue', interlude: 'Interlude', start: 'Lisez le début de', titlePage: 'Page de titre', copyright: 'Droits d\'auteur' },
+    es: { chapter: 'Capítulo', contents: 'Índice', book: 'Libro', prologue: 'Prólogo', epilogue: 'Epílogo', interlude: 'Interludio', start: 'Lee el comienzo de', titlePage: 'Portada', copyright: 'Derechos de autor' },
+    it: { chapter: 'Capitolo', contents: 'Indice', book: 'Libro', prologue: 'Prologo', epilogue: 'Epilogo', interlude: 'Interludio', start: 'Leggi l\'inizio di', titlePage: 'Frontespizio', copyright: 'Copyright' }
   };
   // The words for a language code (en, pt-BR, nl); `en` is true when they are English.
   function langWords(lang) {
@@ -172,15 +179,28 @@ export const Kindle = (() => {
       .replace(/^Interlude\b/, w.interlude).replace(/^Read the start of\b/, w.start);
   }
 
-  // info: { title, subtitle, series, number, author, publisher, publisherUrl, logo (the look's logo file name, or ''), lang }
+  // info: { title, subtitle, series, number, author, publisher, publisherUrl, logo (the look's logo file name, or ''), lang,
+  // look }. The logo links to the publisher's website too.
+  // In the vellum look (Gull audit, 2026-12-19) the page is Kyle's Vellum title page: title, subtitle, series name, "BOOK 1"
+  // on its own line and the author all in capitals, the title over a thin line, and the publisher shown as its logo alone
+  // when there is one (Vellum's title-page.xhtml in Book 1's file).
   function titlePage(info) {
     const line = (cls, t) => (t ? '<p class="' + cls + '">' + x(t) + '</p>' : '');
     const w = langWords(info.lang);
+    const vellum = Boolean(info.look && info.look.heading_style === 'vellum');
     const series = info.series ? info.series + (info.number != null ? ', ' + w.book + ' ' + (w.en ? numberWord(info.number) : String(info.number)) : '') : '';
-    const logo = info.logo ? '<p class="logo"><img src="' + x(info.logo) + '" alt="' + x(info.publisher || 'Publisher') + ' logo"/></p>' : '';
     // The publisher links to its website when Book.md has one (Kyle, 2026-12-19: "doesnt kyle writes get a url link").
     const site = /^https?:\/\//i.test(String(info.publisherUrl || '')) ? String(info.publisherUrl) : '';
-    const pub = info.publisher ? '<p class="publisher">' + (site ? '<a href="' + x(site) + '">' + x(info.publisher) + '</a>' : x(info.publisher)) + '</p>' : '';
+    const img = info.logo ? '<img src="' + x(info.logo) + '" alt="' + x(info.publisher || 'Publisher') + (vellum ? '' : ' logo') + '"/>' : '';
+    const linked = img && site ? '<a class="pic" href="' + x(site) + '">' + img + '</a>' : img;
+    const logo = img ? '<p class="logo">' + (vellum ? '<span class="lw">' + linked + '</span>' : linked) + '</p>' : '';
+    const pub = info.publisher && !(vellum && logo) ? '<p class="publisher">' + (site ? '<a href="' + x(site) + '">' + x(vellum ? info.publisher.toUpperCase() : info.publisher) + '</a>' : x(vellum ? info.publisher.toUpperCase() : info.publisher)) + '</p>' : '';
+    if (vellum) {
+      const up = (t) => String(t || '').toUpperCase();
+      return '<section class="titlepage vellum" epub:type="titlepage"><div class="tblock"><h1>' + x(up(info.title)) + '</h1>' + line('subtitle', up(info.subtitle)) +
+        (info.series ? line('series', up(info.series)) + (info.number != null ? line('position', up(w.book) + ' ' + info.number) : '') : '') + '</div>' +
+        line('author', up(info.author)) + pub + logo + '</section>';
+    }
     return '<section class="titlepage" epub:type="titlepage"><h1>' + x(info.title) + '</h1>' + line('subtitle', info.subtitle) +
       line('series', series) + line('author', info.author) + pub + logo + '</section>';
   }
@@ -265,8 +285,9 @@ export const Kindle = (() => {
   const STYLES = [
     // Kyle's Vellum books (Book 1's file, read 2026-12-19): the number alone over a thin dark-red line, the title in bold
     // capitals a little larger than the text, a drop cap, Palatino, a numbered contents, the back pages on one page.
+    // Since the Gull audit (2026-12-19): small caps after a scene break, justified text with hyphens, as the file does.
     ['vellum', 'Vellum', 'As your Vellum books: a number over a short red line, the title in bold capitals, a drop cap.',
-      { chapter_number: 'bare', heading_style: 'vellum', first_paragraph: 'dropcap', body_font: 'palatino', links: 'wine', contents: 'numbered', back_pages: 'together' }],
+      { chapter_number: 'bare', heading_style: 'vellum', first_paragraph: 'dropcap', after_break: 'smallcaps', hyphenation: 'auto', body_font: 'palatino', links: 'wine', contents: 'numbered', back_pages: 'together' }],
     ['classic', 'Classic', 'Quiet and bookish: a small number over the title.', {}],
     ['quest', 'Quest', 'Carved capitals, a drop cap and a fleuron. For fantasy.',
       { heading_font: 'cinzel', heading_style: 'caps', heading_size: 'large', chapter_number: 'word', first_paragraph: 'dropcap', after_break: 'smallcaps', scene_break: 'ornament', ornament: 'fleuron' }],
@@ -391,7 +412,7 @@ export const Kindle = (() => {
     const f = FONTS[l.heading_font];
     if (f) {
       out.push('@font-face{font-family:"' + f.family + '";src:url(fonts/' + f.file + ');}');
-      out.push('h1.chapter,h1.part,h2.teaser,section.titlepage h1,section.matter h2,nav h2{font-family:"' + f.family + '",' + f.generic + ';}');
+      out.push('h1.chapter,h1.part,h2.teaser,section.titlepage h1,section.matter h2,section.contents h2{font-family:"' + f.family + '",' + f.generic + ';}');
     }
     const bf = BODY_FONTS[l.body_font];
     if (bf && l.bodyFaces) {
@@ -416,6 +437,28 @@ export const Kindle = (() => {
         'h1.chapter .ctitle{display:block;margin-top:0.3em;font-size:1.1em;font-weight:bold;text-transform:uppercase;}',
         'h1.chapter .csub{font-weight:normal;}',
         '@media (prefers-color-scheme: dark){h1.chapter .num{border-bottom-color:rgb(221,221,221);}}');
+      // The rest of Kyle's Vellum file (Gull audit, 2026-12-19), read from Book 1's style.css and media.css: justified
+      // text with Vellum's hyphenation limits and none in headings; the title page (title 150% bold Palatino over a thin
+      // line, the logo about a fifth of the page wide); the copyright page at 90%; small caps after a scene break.
+      out.push('p{text-align:justify;-webkit-hyphenate-limit-lines:2;-webkit-hyphenate-limit-after:4;-webkit-hyphenate-limit-before:4;}',
+        'h1,h2,h3,h4,h5{-webkit-hyphens:none;hyphens:none;adobe-hyphenate:none;}',
+        'section.titlepage{margin:0 2%;}',
+        'section.titlepage div.tblock{margin:8.75em 6% 2em;min-height:8.75em;}',
+        'section.titlepage h1{display:inline-block;font-family:Palatino,"Palatino Linotype","Book Antiqua",serif;font-weight:bold;font-size:150%;line-height:1.2;margin:0 0 0.5em;padding-bottom:0.4em;border-bottom:1px solid rgb(111,46,46);}',
+        'section.titlepage p{line-height:1.2;}',
+        'section.titlepage p.subtitle{font-style:normal;font-size:100%;margin:0.5em 0 1.5em;}',
+        'section.titlepage p.series{font-size:100%;letter-spacing:0;text-transform:none;margin:0.35em 0 0;}',
+        'section.titlepage p.position{font-size:90%;margin:0.25em 0 0;}',
+        'section.titlepage p.author{font-size:120%;letter-spacing:0.03em;min-height:4.1667em;margin:0 0 2.5em;}',
+        'section.titlepage p.publisher{font-size:80%;margin-top:0;}',
+        'section.titlepage p.logo{margin:0;}',
+        'section.titlepage span.lw{display:inline-block;width:18.25%;}',
+        'section.titlepage span.lw img{width:100%;height:auto;vertical-align:middle;}',
+        'section.titlepage a.pic{text-decoration:none;}',
+        '@media (prefers-color-scheme: dark){section.titlepage h1{border-bottom-color:rgb(221,221,221);}}',
+        'section.copyright{font-size:90%;margin-top:2.5em;}',
+        'section.copyright p{text-align:left;margin:0.75em 0 0;}',
+        'span.lead{font-variant:small-caps;letter-spacing:0.04em;}');
     }
     // The room round a heading, after the style's own (Vellum's heading settings, 4.0).
     if (l.heading_space === 'tight') out.push('h1.chapter{margin-top:1em;margin-bottom:1em;}');
@@ -423,32 +466,45 @@ export const Kindle = (() => {
     if (l.heading_space === 'low') out.push('h1.chapter{margin-top:8em;margin-bottom:3em;}');
     if (l.body_font === 'palatino') out.push('body{font-family:Palatino,"Palatino Linotype","Book Antiqua",serif;}');
     if (l.links === 'wine') out.push('a{color:rgb(93,31,52);}', '@media (prefers-color-scheme: dark){a{color:inherit;}}');
-    if (l.contents === 'numbered') out.push('nav#toc h2{text-align:center;font-weight:bold;text-transform:uppercase;font-size:1em;margin:2em 0 1.5em;}',
-      'nav#toc ol{list-style-type:none;padding-left:0;margin-left:0;}', 'nav#toc li{margin:0.1em 0 0.1em 1.5em;text-indent:-1.5em;}',
-      'nav#toc a{text-decoration:none;}', 'nav#toc span.tt{text-decoration:underline;}', 'nav#toc span.tn{font-size:80%;}');
+    // The number outside the link, as in Vellum's contents page.
+    if (l.contents === 'numbered') out.push('section.contents h2{text-align:center;font-weight:bold;text-transform:uppercase;font-size:1em;margin:2em 0 1.5em;}',
+      'section.contents ol{list-style-type:none;padding-left:0;margin-left:0;}', 'section.contents li{margin:0.1em 0 0.1em 1.5em;text-indent:-1.5em;}',
+      'section.contents a{text-decoration:underline;}', 'section.contents span.tn{font-size:80%;}');
     // The back pages on one page, as Vellum made Book 1's: each page's name a small bold heading in capitals on the left.
     if (l.back_pages === 'together') out.push('div.together section.matter h2{text-align:left;font-weight:bold;text-transform:uppercase;font-size:0.9em;margin:2em 0 0.6em;page-break-after:avoid;}',
-      'div.together section.matter:first-child h2{margin-top:1em;}', 'div.together section.matter p{text-align:left;}');
-    if (l.heading_image) out.push('div.hpic{text-align:center;margin:1.5em 0 0;page-break-before:always;}', 'div.hpic img{max-width:60%;max-height:8em;}', 'div.hpic + h1.chapter{page-break-before:avoid;margin-top:0.8em;}');
-    // The heading picture's size and place (Vellum 4.1), for the look's picture and a chapter's own.
-    const HPIC = { small: 'max-width:35%;max-height:5em;', large: 'max-width:85%;max-height:12em;', full: 'width:100%;max-width:100%;max-height:none;' };
+      'div.together section.top h2{margin-top:1em;}', 'div.together section.matter p{text-align:left;}');
+    if (l.heading_image) out.push('div.hpic{text-align:center;margin:1.5em 0 0;page-break-before:always;}', 'div.hpic img{width:50%;height:auto;}', 'h1.chapter.after-pic{page-break-before:avoid;margin-top:0.8em;}');
+    // The heading picture's size and place (Vellum 4.1), for the look's picture and a chapter's own: a width each.
+    const HPIC = { small: 'width:30%;height:auto;', large: 'width:75%;height:auto;', full: 'width:100%;height:auto;' };
     if (HPIC[l.heading_image_size]) out.push('div.hpic img,div.hpic.cpic img{' + HPIC[l.heading_image_size] + '}');
     if (l.heading_image_place === 'below') out.push('div.hpic.below{page-break-before:auto;margin:0 0 1.5em;}');
     if (l.subhead_align === 'left') out.push('.sub{text-align:left;}');
     if (l.subhead_case === 'caps') out.push('.sub{text-transform:uppercase;letter-spacing:0.08em;}');
     if (l.subhead_case === 'smallcaps') out.push('.sub{font-variant:small-caps;letter-spacing:0.04em;}');
-    if (l.logo) out.push('section.titlepage p.logo{margin-top:3em;}', 'section.titlepage p.logo img{max-width:30%;max-height:5em;}');
+    if (l.logo && l.heading_style !== 'vellum') out.push('section.titlepage p.logo{margin-top:3em;}', 'section.titlepage p.logo img{width:25%;height:auto;}', 'section.titlepage a.pic{text-decoration:none;}');
     if (l.first_paragraph === 'dropcap' || l.after_break === 'dropcap') {
-      // Amazon's own drop cap (Kindle Publishing Guidelines 2026.3, 11.3.6).
-      out.push('span.dropcap{font-weight:normal;font-style:normal;font-size:320%;float:left;margin-top:-0.3225em;margin-bottom:-0.3245em;margin-right:0.03em;}');
-      out.push('@media amzn-mobi{span.dropcap{font-size:3em;font-weight:bold;float:none;margin:0;}}');
+      if (l.heading_style === 'vellum') {
+        // Vellum's drop cap, read from Book 1's media.css (Gull audit, 2026-12-19): large and set in Baskerville on every
+        // reader, smaller on a Kindle (amzn-kf8), and nudged by letter (the dc-<letter> class on the span).
+        const wide = 'aefiklmprwx'.split('').map((c) => 'span.dropcap.dc-' + c).join(',');
+        out.push('span.dropcap{float:left;font-size:550%;line-height:0.6;margin-top:0.07em;margin-right:0.05em;font-family:Baskerville,serif;text-transform:uppercase;font-weight:normal;font-style:normal;}',
+          wide + '{margin-right:0.1em;}', 'span.dropcap.dc-j,span.dropcap.dc-q{line-height:0.8;margin-top:-0.02em;}', 'span.dropcap.dc-q{margin-right:0.2em;}', 'span.dropcap.dc-j{margin-left:0.15em;}',
+          'p.first{-webkit-line-box-contain:block inline replaced;}',
+          '@media amzn-kf8{span.dropcap{font-size:300%;margin-right:0.18em;margin-top:-0.24em;}' + wide + ',span.dropcap.dc-q{margin-right:0.18em;}span.dropcap.dc-j,span.dropcap.dc-q{margin-top:-0.24em;}}');
+      } else {
+        // Amazon's own drop cap (Kindle Publishing Guidelines 2026.3, 11.3.6), its negative margins for a Kindle only; other
+        // readers get a plain small margin (Gull audit, 2026-12-19).
+        out.push('span.dropcap{font-weight:normal;font-style:normal;font-size:320%;float:left;line-height:0.85;margin:0.05em 0.05em 0 0;}');
+        out.push('@media amzn-kf8{span.dropcap{line-height:inherit;margin-top:-0.3225em;margin-bottom:-0.3245em;margin-right:0.03em;}}');
+      }
+      out.push('@media amzn-mobi{span.dropcap{font-size:3em;font-weight:bold;float:none;margin:0;line-height:inherit;}}');
     }
-    if (l.first_paragraph === 'smallcaps' || l.after_break === 'smallcaps') out.push('span.lead{font-variant:small-caps;letter-spacing:0.05em;}');
-    if (l.scene_break === 'line') out.push('hr.break{border:0;border-top:1px solid;width:25%;margin:1.2em auto;}');
+    if ((l.first_paragraph === 'smallcaps' || l.after_break === 'smallcaps') && l.heading_style !== 'vellum') out.push('span.lead{font-variant:small-caps;letter-spacing:0.05em;}');
+    if (l.scene_break === 'line') out.push('hr.break{border:0;border-top:1px solid;width:25%;margin:1.2em auto;clear:both;}');
     if (l.scene_break === 'space') out.push('p.break.space{margin:0.6em 0;}');
     if (l.scene_break === 'ornament') {
       out.push('p.break span.orn{font-size:1.4em;}', 'p.break img.orn.builtin{width:2.2em;height:auto;}', 'p.break img.orn.o-diamonds{width:6.5em;}');
-      out.push('p.break img.orn{max-width:30%;max-height:2.5em;}');
+      out.push('p.break img.orn{width:11.2em;height:auto;}');
     }
     if (l.paragraphs === 'spaced') out.push('p{text-indent:0;margin-bottom:0.8em;}', 'div.screen p{margin-bottom:0;}');
     if (l.hyphenation === 'auto') out.push('p{-webkit-hyphens:auto;hyphens:auto;adobe-hyphenate:auto;}');
@@ -461,16 +517,40 @@ export const Kindle = (() => {
   // The first words of a paragraph dressed as the look says: a drop cap, or the first words in small caps.
   // A paragraph that opens in italics or bold (Book 1's "*Ding!*") gets its drop cap inside them, as Vellum's file does
   // (Kyle, 2026-12-19: "the text isnt big first letter like i thought it should be").
-  function opening(p, how) {
+  // A quote mark (straight, curly, or as the page writes it, &quot;) before the first letter goes in the drop cap's span
+  // with the letter, as Vellum does ("first-letter-with-punctuation"; Gull audit, 2026-12-19: chapters 8 and 17 of Book 1
+  // opened with a quote and had none). The span names its letter (dc-t) for the vellum look's nudges.
+  const LEAD_MARKS = /^((?:&quot;|&#34;|&#39;|&apos;|["'\u201c\u201d\u2018\u2019(])*)([\p{L}\p{N}])/u;
+  // The words in small caps after a scene break in the vellum look, as Kyle's Vellum file chose them: up to the first
+  // comma or sentence end when that comes within five words ("An hour later,", "The second problem was easier.",
+  // "Chink!"), else the first two words ("Noon was"). Other looks keep the first four words.
+  function leadWords(t, vellum) {
+    if (!vellum) { const w = /^(\S+(?:\s+\S+){0,3})/.exec(t); return w ? w[1] : ''; }
+    const words = t.split(/(\s+)/);
+    let out = '', n = 0;
+    for (let i = 0; i < words.length; i++) {
+      out += words[i];
+      if (/\S/.test(words[i])) {
+        n++;
+        if (/[,.!?;:\u2026](?:["'\u201d\u2019)]|&quot;|&#39;)*$/.test(words[i])) return out;
+        if (n >= 5) break;
+      }
+    }
+    const two = /^(\S+(?:\s+\S+)?)/.exec(t);
+    return two ? two[1] : '';
+  }
+  function opening(p, how, vellum) {
     const m = /^(<p class="first">)((?:<(?:em|strong|i|b)>)*)([^<]*)/.exec(p);
     if (!m || how === 'plain' || !m[3]) return p;
     const head = m[1] + m[2], t = m[3], rest = p.slice(m[0].length);
     if (how === 'dropcap') {
-      const d = /^(["'\u201c\u2018(]*[\p{L}\p{N}])/u.exec(t);
-      return d ? head + '<span class="dropcap">' + d[1] + '</span>' + t.slice(d[1].length) + rest : p;
+      const d = LEAD_MARKS.exec(t);
+      if (!d) return p;
+      const cls = 'dropcap dc-' + d[2].toLowerCase() + (d[1] ? ' dc-mark' : '');
+      return head + '<span class="' + cls + '">' + d[0] + '</span>' + t.slice(d[0].length) + rest;
     }
-    const w = /^(\S+(?:\s+\S+){0,3})/.exec(t);
-    return w ? head + '<span class="lead">' + w[1] + '</span>' + t.slice(w[1].length) + rest : p;
+    const w = leadWords(t, vellum);
+    return w ? head + '<span class="lead">' + w + '</span>' + t.slice(w.length) + rest : p;
   }
 
   // A chapter's page dressed in the look: its number, its first paragraphs, its scene breaks. Both builders make the
@@ -488,8 +568,16 @@ export const Kindle = (() => {
     if (l.heading_image && out.indexOf('<div class="hpic cpic">') < 0) out = out.replace(/<section epub:type="(?:chapter|prologue|epilogue)">/, (m) => m + '<div class="hpic"><img src="' + pictureName('heading_image', l.heading_image) + '" alt=""/></div>');
     // Under the heading (Vellum 4.1): the picture moves below the chapter's heading.
     if (l.heading_image_place === 'below') out = out.replace(/(<div class="hpic[^"]*">[\s\S]*?<\/div>)(<h1 class="chapter">[\s\S]*?<\/h1>)/g, (m, pic, h) => h + pic.replace('class="hpic', 'class="hpic below'));
+    // A heading straight after its picture is marked, so the stylesheet needs no "+" (Gull audit, 2026-12-19).
+    out = out.replace(/(<div class="hpic(?! below)[^"]*"><img [^>]*\/><\/div>)<h1 class="chapter">/g, '$1<h1 class="chapter after-pic">');
+    // The first paragraph of each chapter gets the first paragraph's look, the rest after_break's. A teaser's chapters
+    // share a page, so the count starts again at each chapter heading (Gull audit, 2026-12-19).
     let k = 0;
-    out = out.replace(/<p class="first">(?:<(?:em|strong|i|b)>)*[^<]*/g, (p) => opening(p, k++ === 0 ? l.first_paragraph : l.after_break));
+    const vellum = l.heading_style === 'vellum';
+    out = out.replace(/<h1 class="chapter|<p class="first">(?:<(?:em|strong|i|b)>)*[^<]*/g, (p) => {
+      if (p === '<h1 class="chapter') { k = 0; return p; }
+      return opening(p, k++ === 0 ? l.first_paragraph : l.after_break, vellum);
+    });
     return out;
   }
 
@@ -832,7 +920,8 @@ export const Kindle = (() => {
       if (+lv <= most) entries.push({ anchor: id, level: +lv,
         label: words.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&') });
       return '<h' + h + ' class="sub l' + lv + '" id="' + id + '">' + words + '</h' + h + '>';
-    });
+    // The paragraph straight after a subhead is marked, so the stylesheet needs no "+" (Gull audit, 2026-12-19).
+    }).replace(/(<h([2-5]) class="sub l[1-4]" id="sub\d+">[\s\S]*?<\/h\2>)(\s*)<p>/g, '$1$3<p class="after-sub">');
     return { html: out, entries };
   }
 
@@ -958,7 +1047,7 @@ export const Kindle = (() => {
     'div.texts span.who{display:block;font-size:0.75em;font-weight:bold;}',
     'div.texts p.me span.who{display:none;}',
     'div.pic{text-align:center;margin:1em 0;}',
-    'div.pic img{max-width:100%;}',
+    'div.pic img{width:100%;height:auto;}',
     'div.pic.s-large img{width:75%;}',
     'div.pic.s-half img{width:50%;}',
     'div.pic.s-small img{width:33%;}',
@@ -971,15 +1060,15 @@ export const Kindle = (() => {
     'div.pic.w-left.s-small,div.pic.w-right.s-small{width:33%;}',
     'div.pic.w-left img,div.pic.w-right img{width:100%;}',
     'div.hpic.cpic{text-align:center;margin:1.5em 0 0;}',
-    'div.hpic.cpic img{max-width:60%;max-height:8em;}',
-    'div.hpic.cpic + h1.chapter{margin-top:0.8em;}',
+    'div.hpic.cpic img{width:50%;height:auto;}',
+    'h1.chapter.after-pic{margin-top:0.8em;}',
     'hr.pagebreak{border:0;margin:0;page-break-after:always;}',
     '.sub{text-align:center;text-indent:0;font-weight:bold;margin:1.6em 0 0.8em;page-break-after:avoid;}',
     'h2.sub{font-size:1.2em;}',
     'h3.sub{font-size:1.05em;}',
     'h4.sub{font-size:1em;}',
     'h5.sub{font-size:1em;font-weight:normal;font-style:italic;}',
-    '.sub + p{text-indent:0;}',
+    'p.after-sub{text-indent:0;}',
     'p.follow{text-align:center;text-indent:0;margin:1.2em 0;}',
     'p.follow a{text-decoration:none;margin:0 0.25em;}',
     'p.follow span.fi{display:none;}'
@@ -1096,15 +1185,20 @@ export const Kindle = (() => {
 
   // The contents as a nested list: chapters inside their part. entries: [{ href, label, level }]; t makes text safe.
   // With the look's numbered contents (Vellum's), "Chapter 5: The Farmstead" is listed "5. The Farmstead".
-  // Any depth (2026-12-19): parts, their chapters, the chapters' subheads. Labels in the book's language (lang).
-  function navList(entries, t, look, lang) {
-    const numbered = look && look.contents === 'numbered';
+  // Parts, their chapters, the chapters' subheads, but never more than two levels: anything deeper is folded into the
+  // second (Amazon allows two; per Gemini's audit of 2026-12-19, not checked against Amazon's page). Labels in the book's
+  // language (lang). visible: the contents page a reader turns to, where the number stands outside the link as in
+  // Vellum's contents.xhtml; else the Go To list, where the whole label is the link ("1. Retired").
+  function navLabel(label, look, lang) {
+    const m = look && look.contents === 'numbered' ? /^Chapter\s+(\d+)(?:\s*:\s*(.+))?$/.exec(label) : null;
+    return m ? { num: m[1] + '. ', words: m[2] || tocLabel('Chapter ' + m[1], lang) } : { num: '', words: tocLabel(label, lang) };
+  }
+  function navList(entries, t, look, lang, visible) {
     let html = '', cur = -1;
     entries.forEach((e) => {
-      const m = numbered ? /^Chapter\s+(\d+)(?:\s*:\s*(.+))?$/.exec(e.label) : null;
-      const words = m ? '<span class="tn">' + m[1] + '.</span> <span class="tt">' + t(m[2] || tocLabel('Chapter ' + m[1], lang)) + '</span>' : t(tocLabel(e.label, lang));
-      const a = '<a href="' + e.href + '">' + words + '</a>';
-      const lv = Math.max(0, Math.min(+e.level || 0, cur + 1));
+      const nl = navLabel(e.label, look, lang);
+      const a = visible && nl.num ? '<span class="tn">' + nl.num + '</span><a href="' + e.href + '">' + t(nl.words) + '</a>' : '<a href="' + e.href + '">' + t(nl.num + nl.words) + '</a>';
+      const lv = Math.max(0, Math.min(+e.level || 0, cur + 1, 1));
       if (cur < 0) html += '<li>' + a;
       else if (lv > cur) html += '<ol><li>' + a;
       else { for (let k = cur; k > lv; k--) html += '</li></ol>'; html += '</li><li>' + a; }
@@ -1112,6 +1206,64 @@ export const Kindle = (() => {
     });
     for (let k = cur; k > 0; k--) html += '</li></ol>';
     return html + (cur >= 0 ? '</li>' : '');
+  }
+
+  // The contents as Vellum makes them (Gull audit, 2026-12-19): the Go To list in nav.xhtml, with the title page, the
+  // copyright page and the contents page at its top (other front pages kept in their place, in the reading order); the contents page a reader turns to in
+  // contents.xhtml, in the reading order; and toc.ncx with the same labels as the Go To list, from one helper.
+  // toc: [{ href, label, level }]; t makes text safe; at: { copyright: its file name or '', first: the first chapter's
+  // file name or '' }. Answers { nav, page, ncx } (the bodies of nav.xhtml and contents.xhtml, and the navMap's points).
+  function contents(toc, t, look, lang, at) {
+    const w = langWords(lang);
+    at = at || {};
+    // In the reading order, as EPUBCheck asks: the title page, the front pages (the copyright page among them, where
+    // it sits), the contents page, then the rest.
+    const num = (e) => +(/^front(\d+)\.xhtml$/.exec(e.href) || [])[1];
+    const front = toc.filter((e) => num(e)).concat(at.copyright && !toc.some((e) => e.href === at.copyright) ? [{ href: at.copyright, label: w.copyright, level: 0 }] : [])
+      .sort((a, b) => num(a) - num(b));
+    const goTo = [{ href: 'title.xhtml', label: w.titlePage, level: 0 }].concat(front, [{ href: 'contents.xhtml', label: w.contents, level: 0 }], toc.filter((e) => !num(e)));
+    const landmarks = '<nav epub:type="landmarks" hidden="hidden"><ol><li><a epub:type="titlepage" href="title.xhtml">' + t(w.titlePage) + '</a></li>' +
+      (at.copyright ? '<li><a epub:type="copyright-page" href="' + at.copyright + '">' + t(w.copyright) + '</a></li>' : '') +
+      '<li><a epub:type="toc" href="contents.xhtml">' + t(w.contents) + '</a></li>' +
+      (at.first ? '<li><a epub:type="bodymatter" href="' + at.first + '">Start</a></li>' : '') + '</ol></nav>';
+    const label = (e) => { const nl = navLabel(e.label, look, lang); return nl.num + nl.words; };
+    return {
+      nav: '<nav epub:type="toc" id="toc"><h1>' + t(w.contents) + '</h1><ol>' + navList(goTo, t, look, lang) + '</ol></nav>' + landmarks,
+      page: '<section class="contents" epub:type="toc" id="contents"><h2>' + t(w.contents) + '</h2><ol>' + navList(toc, t, look, lang, true) + '</ol></section>',
+      ncx: goTo.map((e, i) => '<navPoint id="n' + (i + 1) + '" playOrder="' + (i + 1) + '"><navLabel><text>' + t(label(e)) + '</text></navLabel><content src="' + e.href + '"/></navPoint>').join('')
+    };
+  }
+
+  // The back pages together on one page: the first page's section marked "top", so the stylesheet needs no :first-child.
+  function together(htmls) {
+    return '<div class="together">' + htmls.map((h, i) => (i ? h : h.replace(/^<section class="matter/, '<section class="matter top'))).join('\n') + '</div>';
+  }
+
+  // The package file's lines for the book (Gull audit, 2026-12-19, from Vellum's content.opf): the title with its
+  // subtitle as on the cover, the author with their role and sort name ("Heath, Kyle"), and what the book offers a
+  // reader who uses assistive technology. t makes text safe.
+  const fullTitle = (title, subtitle) => (subtitle ? title + ': ' + subtitle : title);
+  function fileAs(author) {
+    const a = String(author || '').trim();
+    const m = /^(.+?)\s+(\S+)$/.exec(a);
+    return m ? m[2] + ', ' + m[1] : a;
+  }
+  function creatorXml(author, t) {
+    if (!author) return '';
+    return '<dc:creator id="creator">' + t(author) + '</dc:creator><meta refines="#creator" property="role" scheme="marc:relators">aut</meta>' +
+      '<meta refines="#creator" property="file-as">' + t(fileAs(author)) + '</meta>';
+  }
+  function a11yXml(pictures) {
+    return '<meta property="schema:accessMode">textual</meta>' + (pictures ? '<meta property="schema:accessMode">visual</meta>' : '') +
+      '<meta property="schema:accessModeSufficient">textual</meta>' +
+      '<meta property="schema:accessibilityFeature">structuralNavigation</meta><meta property="schema:accessibilityFeature">tableOfContents</meta>' +
+      '<meta property="schema:accessibilityFeature">readingOrder</meta><meta property="schema:accessibilityHazard">none</meta>' +
+      '<meta property="schema:accessibilitySummary">The book has a table of contents, headings for its chapters and one reading order.</meta>';
+  }
+  // The package's prefix attribute: schema: for the lines above, and the store's own (storeMeta) when it has one.
+  function packagePrefix(sm) {
+    const own = /prefix="([^"]*)"/.exec((sm && sm.prefix) || '');
+    return ' prefix="' + (own ? own[1] + ' ' : '') + 'schema: http://schema.org/"';
   }
 
   // The back pages as the file's pages: each its own, or (the look's back_pages: together, as Vellum made Book 1's)
@@ -1183,7 +1335,8 @@ export const Kindle = (() => {
       pages.push({ id: pre + 'title', label: v.title, kind: 'volume', type: 'bodymatter', level: 0,
         html: '<section class="volume" epub:type="part"><h1 class="volume">' + (label ? '<span class="num">' + x(label) + '</span> ' : '') + '<span class="ctitle">' + f.inline(v.title) + '</span>' +
           (v.subtitle ? ' <span class="csub">' + f.inline(v.subtitle) + '</span>' : '') + '</h1></section>' });
-      arrange(v.chapters, v.layout, [], f).forEach((pg) => pages.push(Object.assign({}, pg, { id: pre + pg.id, level: contents === 'books' ? -1 : 1 })));
+      // Each page one level under its book, so a book's parts keep their place; the contents fold anything deeper.
+      arrange(v.chapters, v.layout, [], f).forEach((pg) => pages.push(Object.assign({}, pg, { id: pre + pg.id, level: contents === 'books' ? -1 : pg.level + 1 })));
     });
     return pages;
   }
@@ -1225,6 +1378,25 @@ export const Kindle = (() => {
     return '<section class="matter picture"><p class="pic"><img src="pictures/' + x(pic.file) + '" alt="' + x(pic.alt) + '"/></p></section>';
   }
 
+  // Words the book leaves out because of a writing mark (Gull audit, 2026-12-19), as plain sentences. left: [{ label (the
+  // chapter, "Chapter 8"), why, mark, words, text }] from Prose.dropped. A mark that hides words on purpose (a note to
+  // yourself) can stay; the sentence says so.
+  const WHY = { fence: (m) => 'a ' + m.replace(/^\s*(```|~~~).*$/, '$1') + ' line', callout: () => 'a note box (a "> [!" line)', heading: (m) => 'a "' + m + '" heading line', comment: (m) => (m === '%%' ? '%% marks' : '<!-- --> marks') };
+  function leftOutProblems(left) {
+    return (left || []).slice(0, 8).map((d) => d.label + ' leaves ' + d.words + (d.words === 1 ? ' word' : ' words') + ' out of the book because of ' + (WHY[d.why] || WHY.comment)(d.mark || '') + ': "' + d.text +
+      '". Take the mark out to keep them in, or leave it if they are notes to yourself.').concat((left || []).length > 8 ? ['And ' + ((left || []).length - 8) + ' more places where words are left out.'] : []);
+  }
+  // A chapter's words left out and whether it still has a highlight, for the check. chapters: [{ label, bodies (the
+  // scenes' words as written) }]; dropped: Prose.dropped.
+  function leftOut(chapters, dropped) {
+    const left = [], marked = [];
+    (chapters || []).forEach((c) => {
+      (c.bodies || []).forEach((b) => dropped(b).forEach((d) => left.push(Object.assign({ label: c.label }, d))));
+      if ((c.bodies || []).some((b) => /==[^=\n]+==/.test(b)) && marked.indexOf(c.label) < 0) marked.push(c.label);
+    });
+    return { left, marked };
+  }
+
   function check(input) {
     const problems = [], good = [];
     (input.details || []).forEach((d) => problems.push(d));
@@ -1236,7 +1408,7 @@ export const Kindle = (() => {
       let m;
       const braces = /[{}]/g;
       if ((m = braces.exec(t))) notes.push(p.label + ' still has a { } note: ' + around(t, m.index) + '.');
-      const stray = /\*|==|\[\[|\]\]|:::|(?:^|\s)_|_(?:\s|$)|(?:^|\s)>\s/g;
+      const stray = /\*|==|\[\[|\]\]|:::|~~~|```|(?:^|\s)_|_(?:\s|$)|(?:^|\s)>\s/g;
       if ((m = stray.exec(t))) marks.push(p.label + ' has a stray writing mark: ' + around(t, m.index) + '.');
       const straight = /["']/g;
       if ((m = straight.exec(t)) && !/\d['"]/.test(t.slice(m.index - 1, m.index + 1))) quotes.push(p.label + ' has a straight quote mark: ' + around(t, m.index) + '.');
@@ -1257,6 +1429,9 @@ export const Kindle = (() => {
     const unlinked = (input.unlinked || []).filter((t, i, a) => a.indexOf(t) === i);
     if (unlinked.length) problems.push('The ' + shop.label + ' file has a store link to ' + unlinked.join(', ') + ', which ' + (unlinked.length === 1 ? 'has' : 'have') + ' no ' + shop.label + ' link yet (or no such book), so the words stay without the link. Add the link on that book\'s Title page in Gull.');
     (input.box || []).forEach((p) => problems.push(p));
+    leftOutProblems(input.left).forEach((p) => problems.push(p));
+    if (input.marked && input.marked.length) problems.push((input.marked.length === 1 ? input.marked[0] + ' still has' : input.marked.slice(0, 5).join(', ') + (input.marked.length > 5 ? ' and ' + (input.marked.length - 5) + ' more' : '') + ' still have') +
+      ' highlighted words (==like this==). They go in the book as plain words, without the highlight. Take the == marks out once you are done with them.');
     if (input.gaps && input.gaps.length && (input.matter || []).some((p) => ALSO.test(p.title))) problems.push('Also by leaves out ' + input.gaps.join(', ') + ': ' + (input.gaps.length === 1 ? 'it has' : 'they have') + ' no ' + shop.label + ' link yet. Add ' + (input.gaps.length === 1 ? 'it' : 'them') + ' on the Title page in Gull.');
     say(notes, 5, (n) => 'And ' + n + ' more { } notes.');
     say(marks, 5, (n) => 'And ' + n + ' more pages with stray marks.');
@@ -1270,6 +1445,7 @@ export const Kindle = (() => {
     matter.filter((p) => !p.body && !ALSO.test(p.title) && !HALF.test(p.title)).forEach((p) => problems.push('The page "' + p.title + '" has no words, so it is left out.'));
     if (!input.author) problems.push('The book has no author. Add the author on Book details.');
     if (!notes.length && !marks.length) good.push('No { } notes or stray marks.');
+    if (!(input.left || []).length) good.push('No words are left out by a writing mark.');
     if (!quotes.length) good.push('Every quote mark is curly.');
     if (!titles.length && !short.length) good.push('All ' + chapters.length + ' chapters have a title and words.');
     if (input.cover && !coverProblems(input.cover).length) good.push('The cover is the right size.');
@@ -1278,5 +1454,5 @@ export const Kindle = (() => {
     return { problems, good };
   }
 
-  return { PICTURE_SIZES, PICTURE_WRAPS, pictureBlock, layoutPictureTexts, bookMeta, metaXml, isbnOk, boxOf, arrangeSet, boxProblems, EVERY_MATTER, FOLLOW, FOLLOW_FONT, followService, followUrl, followItems, assetCss, withBookLinks, shelfOf, STORES, storeOf, storeLink, storeLinks, storeMeta, storeGaps, smart, CSS: CSS + BLOCK_CSS, LONG_SCREEN, BLOCK_KINDS, segments, pictureFiles, blockHtml, numberWord, LOOK_OPTIONS, LOOK_DEFAULT, LOOK_PICTURES, FONTS, BODY_FONTS, FONT_DIR, ORNAMENT_FONT, ORNAMENT_DIR, STYLES, LANG, langWords, tocLabel, subheadLevel, subheads, lookOf, lookAssets, lookReady, lookFiles, pictureName, chapterLabel, breakHtml, lookCss, dress, subtitleOf, titlePage, QUIET, CHAPTER_KINDS, layoutOf, layoutText, headingParts, arrange, navList, backGroups, picturePage, pictureAssets, pictureHtml, matterSections, mergeMatter, alsoBy, FILL_INS, fillValues, fillPage, bookMatter, imageSize, coverProblems, check };
+  return { BREAK, contents, together, fullTitle, fileAs, creatorXml, a11yXml, packagePrefix, navLabel, leftOut, leftOutProblems, PICTURE_SIZES, PICTURE_WRAPS, pictureBlock, layoutPictureTexts, bookMeta, metaXml, isbnOk, boxOf, arrangeSet, boxProblems, EVERY_MATTER, FOLLOW, FOLLOW_FONT, followService, followUrl, followItems, assetCss, withBookLinks, shelfOf, STORES, storeOf, storeLink, storeLinks, storeMeta, storeGaps, smart, CSS: CSS + BLOCK_CSS, LONG_SCREEN, BLOCK_KINDS, segments, pictureFiles, blockHtml, numberWord, LOOK_OPTIONS, LOOK_DEFAULT, LOOK_PICTURES, FONTS, BODY_FONTS, FONT_DIR, ORNAMENT_FONT, ORNAMENT_DIR, STYLES, LANG, langWords, tocLabel, subheadLevel, subheads, lookOf, lookAssets, lookReady, lookFiles, pictureName, chapterLabel, breakHtml, lookCss, dress, subtitleOf, titlePage, QUIET, CHAPTER_KINDS, layoutOf, layoutText, headingParts, arrange, navList, backGroups, picturePage, pictureAssets, pictureHtml, matterSections, mergeMatter, alsoBy, FILL_INS, fillValues, fillPage, bookMatter, imageSize, coverProblems, check };
 })();

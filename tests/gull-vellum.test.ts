@@ -42,10 +42,15 @@ test('the Vellum look is first among the named looks and sets what Kyle\'s Vellu
 
 test('a numbered contents lists "5. The Farmstead"; other entries stay as they are', () => {
   const entries = [{ href: 'ch001.xhtml', label: 'Chapter 1: Retired', level: 0 }, { href: 'ch002.xhtml', label: 'Prologue: Before', level: 0 }, { href: 'ch003.xhtml', label: 'Chapter 2', level: 0 }];
+  // The Go To list: the whole label is the link, as Vellum's toc.xhtml.
   const html = Kindle.navList(entries, (s) => s, vellum());
-  assert.match(html, /<li><a href="ch001\.xhtml"><span class="tn">1\.<\/span> <span class="tt">Retired<\/span><\/a><\/li>/);
+  assert.match(html, /<li><a href="ch001\.xhtml">1\. Retired<\/a><\/li>/);
   assert.match(html, /<li><a href="ch002\.xhtml">Prologue: Before<\/a><\/li>/);
-  assert.match(html, /<span class="tn">2\.<\/span> <span class="tt">Chapter 2<\/span>/);
+  assert.match(html, /<a href="ch003\.xhtml">2\. Chapter 2<\/a>/);
+  // The contents page: the number outside the link, as Vellum's contents.xhtml (Gull audit, 2026-12-19).
+  const page = Kindle.navList(entries, (s) => s, vellum(), 'en', true);
+  assert.match(page, /<li><span class="tn">1\. <\/span><a href="ch001\.xhtml">Retired<\/a><\/li>/);
+  assert.match(page, /<li><a href="ch002\.xhtml">Prologue: Before<\/a><\/li>/);
   assert.match(Kindle.navList(entries, (s) => s), /<a href="ch001\.xhtml">Chapter 1: Retired<\/a>/, 'without the look, as before');
 });
 
@@ -56,17 +61,19 @@ test('the back pages together: one page, a small heading each, none over the pag
   assert.deepEqual(Kindle.backGroups(matterPages(back), null), [[0], [1], [2], [3]]);
   const made = epubFiles({ title: 'B', author: 'A', manuscript: m, matter: matterPages(back), look: vellum() });
   const b1 = text(made.files, 'OEBPS/back1.xhtml');
-  assert.match(b1, /<div class="together"><section class="matter"><h2>Read the Next Book<\/h2>[\s\S]*<h2>About the Author<\/h2>/);
+  assert.match(b1, /<div class="together"><section class="matter top"><h2>Read the Next Book<\/h2>[\s\S]*<section class="matter"><h2>About the Author<\/h2>/);
   assert.ok(!made.files.some((f) => f.name === 'OEBPS/back4.xhtml'), 'three pages, not four');
   const nav = text(made.files, 'OEBPS/nav.xhtml');
   assert.doesNotMatch(nav, /Read the Next Book|About the Author|Thanks/);
-  assert.match(nav, /<span class="tn">1\.<\/span> <span class="tt">Retired<\/span>/);
+  assert.match(nav, /<a href="ch001\.xhtml">1\. Retired<\/a>/);
+  assert.match(text(made.files, 'OEBPS/contents.xhtml'), /<span class="tn">1\. <\/span><a href="ch001\.xhtml">Retired<\/a>/);
+  assert.match(text(made.files, 'OEBPS/toc.ncx'), /<text>1\. Retired<\/text>/, 'the NCX says the same as the Go To list');
   assert.match(text(made.files, 'OEBPS/ch001.xhtml'), /<span class="num">1<\/span> <span class="ctitle">Retired<\/span>/);
-  assert.match(text(made.files, 'OEBPS/ch001.xhtml'), /<span class="dropcap">T<\/span>he sun/);
+  assert.match(text(made.files, 'OEBPS/ch001.xhtml'), /<span class="dropcap dc-t">T<\/span>he sun/);
   // Without the look the pages stay apart and in the contents, as before.
   const apart = epubFiles({ title: 'B', author: 'A', manuscript: m, matter: matterPages(back) });
   assert.ok(apart.files.some((f) => f.name === 'OEBPS/back4.xhtml'));
-  assert.match(text(apart.files, 'OEBPS/nav.xhtml'), /About the Author/);
+  assert.match(text(apart.files, 'OEBPS/contents.xhtml'), /About the Author/);
 });
 
 test('Gull shows each back page on the page it shares, and sf makes the same file', async () => {

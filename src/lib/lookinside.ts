@@ -76,7 +76,11 @@ export const PAGED_END = '<div class="gull-end"></div>';
 /** The reader's own look (a Kindle's paper, ink and type) and then the file's stylesheet. `screen` sets the type a reader
  * of that screen starts with; the pages turn (PAGED) unless `scroll`. */
 function readerCss(made: Made, paper: Paper, size: TypeSize, screen: Screen = 'kindle'): string {
-  const css = made.files.find((f) => f.name === 'OEBPS/style.css');
+  const file = made.files.find((f) => f.name === 'OEBPS/style.css');
+  // A Kindle reads the file's `@media amzn-kf8` rules (the drop cap's size and place, Gull audit 2026-12-19); a browser
+  // does not know that media type, so they are turned on here for a Kindle screen and left off for the other stores.
+  const kindle = !DEVICE[screen] || DEVICE[screen].store === 'kindle';
+  const css = file ? { data: kindle ? text(file.data).replace(/@media amzn-kf8\s*\{/g, '@media all{') : text(file.data) } : null;
   const [bg, fg] = PAPER[paper];
   const px = DEVICE[screen] ? DEVICE[screen].type[size === 'large' ? 1 : 0] : SIZE[size];
   return 'html{background:' + bg + ';}body{margin:0;padding:24px 10%;background:' + bg + ';color:' + fg + ';font-family:Georgia,"Bookerly","Times New Roman",serif;' +
@@ -96,12 +100,13 @@ export function coverSrc(made: Made): string {
 }
 
 /** One page of the file (Gull's preview beside the text, 2026-12-17): its stylesheet with the reader's look, and the
- * page's own body. `id` is the page's name in the file (title, front1, nav, ch007, back2). The contents page is the
- * file's own. Answers null when the file has no such page. */
+ * page's own body. `id` is the page's name in the file (title, front1, nav, ch007, back2). The contents page ('nav') is
+ * the file's own contents.xhtml, the page a reader turns to (since the Gull audit, 2026-12-19, nav.xhtml is only the Go
+ * To list). Answers null when the file has no such page. */
 export function previewPage(made: Made, id: string, paper: Paper, size: TypeSize, screen: Screen = 'kindle'): { css: string; html: string } | null {
   const css = readerCss(made, paper, size, screen);
   if (id === 'nav') {
-    const nav = made.files.find((f) => f.name === 'OEBPS/nav.xhtml');
+    const nav = made.files.find((f) => f.name === 'OEBPS/contents.xhtml');
     return nav ? { css, html: body(text(nav.data)) } : null;
   }
   const p = made.pages.find((x) => x.id === id);
@@ -111,7 +116,7 @@ export function previewPage(made: Made, id: string, paper: Paper, size: TypeSize
 export function previewDoc(made: Made, paper: Paper, size: TypeSize): string {
   const file = (n: string) => made.files.find((f) => f.name === 'OEBPS/' + n);
   const cover = made.files.find((f) => /^OEBPS\/cover\.(jpg|png)$/.test(f.name));
-  const nav = file('nav.xhtml');
+  const nav = file('contents.xhtml');
   const out: string[] = [];
   if (cover && typeof cover.data !== 'string') out.push('<div class="pg cover"><img alt="The cover" src="data:image/' + (cover.name.endsWith('png') ? 'png' : 'jpeg') + ';base64,' + base64(cover.data) + '"/></div>');
   let navDone = false;

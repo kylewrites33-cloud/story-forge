@@ -18,7 +18,9 @@ export interface PictureAsset { key: string; file: string; paths: string[]; name
 export interface KindleBook { title: string; number: number | null; url: string; data?: Record<string, unknown> }
 /** The book whose pages are made: its store link, number and Book.md (for the fill-ins, 2026-12-19). */
 export interface KindleCurrent { title: string; url?: string; number?: number | null; data?: Record<string, unknown> }
-export interface TitleInfo { title: string; subtitle?: string; series?: string; number?: number | null; author?: string; publisher?: string; publisherUrl?: string; logo?: string; lang?: string }
+export interface TitleInfo { title: string; subtitle?: string; series?: string; number?: number | null; author?: string; publisher?: string; publisherUrl?: string; logo?: string; lang?: string; look?: Record<string, string> | null }
+/** Words a writing mark leaves out of a chapter (Gull audit, 2026-12-19): Prose.dropped, with the chapter's label. */
+export interface LeftOut { label: string; why: string; mark: string; words: number; text: string }
 /** A look as the builder takes it: one value per choice, the style it started from, picture file names. */
 export type KindleLook = Record<string, string>;
 /** A file the look needs: where it is in the vault and the name it takes in the book. */
@@ -98,7 +100,22 @@ export declare const Kindle: {
   layoutText(layout: BookLayout): string;
   headingParts(heading: string): { num: string; title: string };
   arrange(chs: KindleChapter[], layout: BookLayout | undefined, teasers: ({ book: string; body: string; chapters: KindleChapter[] } | null)[] | undefined, f: { prose: (text: string, firstClass?: string, flat?: boolean) => string; inline: (text: string) => string }): ArrangedPage[];
-  navList(entries: { href: string; label: string; level?: number }[], t: (s: string) => string, look?: Record<string, string> | null, lang?: string): string;
+  navList(entries: { href: string; label: string; level?: number }[], t: (s: string) => string, look?: Record<string, string> | null, lang?: string, visible?: boolean): string;
+  /** A contents entry's label: the number apart in a numbered contents ("1. ", "Retired"). */
+  navLabel(label: string, look?: Record<string, string> | null, lang?: string): { num: string; words: string };
+  /** The Go To list (nav.xhtml's body), the contents page (contents.xhtml's body) and toc.ncx's points (Gull audit, 2026-12-19). */
+  contents(toc: { href: string; label: string; level?: number }[], t: (s: string) => string, look: Record<string, string> | null | undefined, lang: string, at: { copyright?: string; first?: string }): { nav: string; page: string; ncx: string };
+  /** The back pages together on one page, the first marked "top". */
+  together(htmls: string[]): string;
+  fullTitle(title: string, subtitle?: string): string;
+  fileAs(author: string): string;
+  creatorXml(author: string, t: (s: string) => string): string;
+  a11yXml(pictures: boolean): string;
+  packagePrefix(sm: { prefix: string }): string;
+  /** A paragraph that is a scene break ("* * *", "#", a lone dash or tilde). */
+  BREAK: RegExp;
+  leftOut(chapters: { label: string; bodies: string[] }[], dropped: (body: string) => { why: string; mark: string; words: number; text: string }[]): { left: LeftOut[]; marked: string[] };
+  leftOutProblems(left: LeftOut[] | undefined): string[];
   backGroups(pages: { title: string; body: string }[], look?: Record<string, string> | null): number[][];
   picturePage(body: string): { alt: string; file: string } | null;
   pictureAssets(matter: KindleSection[], folders: string[], texts?: string[]): PictureAsset[];
@@ -107,7 +124,7 @@ export declare const Kindle: {
   pictureFiles(text: string): string[];
   blockHtml(seg: Segment, f: { inline: (text: string) => string }): string;
   pictureHtml(pic: { alt: string; file: string }): string;
-  check(input: { pages: { label: string; html: string; kind: string }[]; matter: KindleSection[]; cover: Uint8Array | null; author: string; pictures?: string[]; store?: string; dropped?: string[]; unlinked?: string[]; gaps?: string[]; box?: string[]; details?: string[] }): { problems: string[]; good: string[] };
+  check(input: { pages: { label: string; html: string; kind: string }[]; matter: KindleSection[]; cover: Uint8Array | null; author: string; pictures?: string[]; store?: string; dropped?: string[]; unlinked?: string[]; gaps?: string[]; box?: string[]; details?: string[]; left?: LeftOut[]; marked?: string[] }): { problems: string[]; good: string[] };
   STORES: KindleStore[];
   storeOf(key?: string): KindleStore;
   storeLink(data: Record<string, unknown> | undefined, key?: string): string;

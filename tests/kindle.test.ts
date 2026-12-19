@@ -140,10 +140,10 @@ test('sf compile --epub and the app make the same pages', { skip: !hasVault && '
   // page must match: the stylesheet (with the series' Book Look), the title page, the front and back pages.
   const td = new TextDecoder();
   assert.ok([...sf.keys()].every((n) => app.has(n)), 'sf made a file the app did not');
-  assert.match(td.decode(sf.get('OEBPS/ch001.xhtml')), /<span class="dropcap">/, 'sf reads the series\' Book Look');
-  assert.match(td.decode(app.get('OEBPS/ch001.xhtml')), /<span class="dropcap">/, 'the app reads the series\' Book Look');
+  assert.match(td.decode(sf.get('OEBPS/ch001.xhtml')), /<span class="dropcap dc-/, 'sf reads the series\' Book Look');
+  assert.match(td.decode(app.get('OEBPS/ch001.xhtml')), /<span class="dropcap dc-/, 'the app reads the series\' Book Look');
   for (const [name, data] of app) {
-    if (!sf.has(name) || /(ch\d+\.xhtml|nav\.xhtml|toc\.ncx|content\.opf)$/.test(name)) continue;
+    if (!sf.has(name) || /(ch\d+\.xhtml|nav\.xhtml|contents\.xhtml|toc\.ncx|content\.opf)$/.test(name)) continue;
     const a = td.decode(data).replace(/<meta property="dcterms:modified">[^<]*<\/meta>/, '');
     const b = td.decode(sf.get(name)).replace(/<meta property="dcterms:modified">[^<]*<\/meta>/, '');
     assert.equal(a, b, name + ' differs between the app and sf');
@@ -175,11 +175,16 @@ test('the Book look: chapter numbers, first paragraphs and scene breaks, the pla
   assert.equal(Kindle.dress(page, Kindle.LOOK_DEFAULT), page, 'the plain look changes nothing');
   const d = Kindle.dress(page, look({ chapter_number: 'none', first_paragraph: 'dropcap', after_break: 'smallcaps', scene_break: 'line' }));
   assert.match(d, /<h1 class="chapter"><span class="ctitle">Tank<\/span>/);
-  assert.match(d, /<p class="first"><span class="dropcap">"H<\/span>ello there/);
+  // A quote mark goes in the drop cap with its letter, which the span names (Gull audit, 2026-12-19).
+  assert.match(d, /<p class="first"><span class="dropcap dc-h dc-mark">"H<\/span>ello there/);
   assert.match(d, /<hr class="break"\/>/);
   assert.match(d, /<p class="first"><span class="lead">Later that day it<\/span> rained\./);
-  assert.match(Kindle.smart(d), /<span class="dropcap">“H<\/span>/, 'the quote in a drop cap still curls');
-  assert.match(Kindle.lookCss(look({ first_paragraph: 'dropcap' })), /font-size:320%;float:left;margin-top:-0\.3225em/, 'Amazon\'s own drop cap');
+  assert.match(Kindle.smart(d), /<span class="dropcap dc-h dc-mark">“H<\/span>/, 'the quote in a drop cap still curls the opening way');
+  // Amazon's own drop cap, its negative margins only inside @media amzn-kf8 (Gull audit, 2026-12-19).
+  const dc = Kindle.lookCss(look({ first_paragraph: 'dropcap' }));
+  assert.match(dc, /span\.dropcap\{font-weight:normal;font-style:normal;font-size:320%;float:left;line-height:0\.85;margin:0\.05em 0\.05em 0 0;\}/);
+  assert.match(dc, /@media amzn-kf8\{span\.dropcap\{line-height:inherit;margin-top:-0\.3225em;margin-bottom:-0\.3245em;margin-right:0\.03em;\}\}/);
+  assert.doesNotMatch(dc.replace(/@media amzn-kf8\{[^@]*\}\}/, ''), /-0\.32/, 'no negative margins outside the Kindle block');
   assert.equal(Kindle.lookCss(Kindle.LOOK_DEFAULT), '');
 });
 
@@ -188,6 +193,6 @@ test('the series\' Book Look note reaches the app\'s Kindle file', async () => {
   const book = index.books[0];
   const k = await kindleFile(src, schema, index, book, new Date(2026, 10, 14), Kindle.lookOf({ first_paragraph: 'dropcap', chapter_number: 'word' }) as never);
   const f = unzip(k.bytes), td = new TextDecoder();
-  assert.match(td.decode(f.get('OEBPS/ch001.xhtml')), /Chapter One<\/span>[\s\S]*<span class="dropcap">/);
+  assert.match(td.decode(f.get('OEBPS/ch001.xhtml')), /Chapter One<\/span>[\s\S]*<span class="dropcap dc-m">/);
   assert.match(td.decode(f.get('OEBPS/style.css')), /span\.dropcap/);
 });
