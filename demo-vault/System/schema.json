@@ -200,6 +200,10 @@
           "type": "string",
           "description": "The publisher name for the title page and the Kindle file, as on the copyright page (\"Kyle Writes\"). Empty: none shown."
         },
+        "publisher_url": {
+          "type": "string",
+          "description": "The publisher's website (\"http://www.kyleheath.com\"). The publisher's name links to it on the title page and the copyright page. Empty: no link."
+        },
         "isbn": {
           "type": "string",
           "description": "The ebook's ISBN (Gull, 2026-12-19), if it has its own; written in the file beside its id. KDP does not need one. Set on Gull's Title page."

@@ -200,6 +200,7 @@ export type Prop =
   | 'publish_estimate'
   | 'published'
   | 'publisher'
+  | 'publisher_url'
   | 'publishing_end'
   | 'publishing_paused'
   | 'publishing_start'

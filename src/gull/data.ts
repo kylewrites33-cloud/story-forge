@@ -102,8 +102,11 @@ const ALSO = /^also by\b/i;
  * does not have; a book page with no words takes the series page of the same name. */
 export function matterOf(index: VaultIndex, book: BookEntry): GullMatter[] {
   const own: KindleSection[] = Kindle.matterSections(body(index, matterPath(book)));
-  const series: KindleSection[] = Kindle.matterSections(body(index, seriesMatterPath(book)));
-  const every: KindleSection[] = Kindle.matterSections(body(index, everyMatterPath));
+  // A bonus chapter has only its own pages (Kyle, 2026-12-19: "bonus chapters will not need them"); a box set is not one.
+  const data = index.notes[book.path] ? index.notes[book.path].data : {};
+  const bonus = data.bonus === true && !Kindle.boxOf(data).length;
+  const series: KindleSection[] = bonus ? [] : Kindle.matterSections(body(index, seriesMatterPath(book)));
+  const every: KindleSection[] = bonus ? [] : Kindle.matterSections(body(index, everyMatterPath));
   const merged: KindleSection[] = Kindle.mergeMatter(Kindle.mergeMatter(own, series), every);
   return merged.map((p) => {
     const si = series.indexOf(p), ei = every.indexOf(p);
