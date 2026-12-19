@@ -88,7 +88,8 @@ export declare const Kindle: {
   layoutText(layout: BookLayout): string;
   headingParts(heading: string): { num: string; title: string };
   arrange(chs: KindleChapter[], layout: BookLayout | undefined, teasers: ({ book: string; body: string; chapters: KindleChapter[] } | null)[] | undefined, f: { prose: (text: string, firstClass?: string, flat?: boolean) => string; inline: (text: string) => string }): ArrangedPage[];
-  navList(entries: { href: string; label: string; level?: number }[], t: (s: string) => string): string;
+  navList(entries: { href: string; label: string; level?: number }[], t: (s: string) => string, look?: Record<string, string> | null): string;
+  backGroups(pages: { title: string; body: string }[], look?: Record<string, string> | null): number[][];
   picturePage(body: string): { alt: string; file: string } | null;
   pictureAssets(matter: KindleSection[], folders: string[], texts?: string[]): PictureAsset[];
   BLOCK_KINDS: string[];

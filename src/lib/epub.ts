@@ -207,8 +207,13 @@ export function epubFiles(input: EpubInput, when: Date = new Date()): { files: {
     if (!firstChapter && pg.type === 'bodymatter') firstChapter = pg.id + '.xhtml';
     add(pg.id, pg.label, pg.kind === 'part' || pg.kind === 'volume' ? pg.html : Kindle.dress(pg.html, input.look), pg.level >= 0, pg.type, pg.kind, pg.level);
   });
-  matter.filter((p) => p.place === 'back').forEach((p, i) => add('back' + (i + 1), p.title, matterHtml(p), true, '', 'matter'));
-  const navList = Kindle.navList(toc, t);
+  // The back pages each on a page, or together on one as Vellum made Book 1's (the look's back_pages, 2026-12-19).
+  const back = matter.filter((p) => p.place === 'back');
+  Kindle.backGroups(back, input.look).forEach((g, i) => {
+    const together = Boolean(input.look && input.look.back_pages === 'together' && !Kindle.picturePage(back[g[0]].body));
+    add('back' + (i + 1), back[g[0]].title, together ? '<div class="together">' + g.map((k) => matterHtml(back[k])).join('\n') + '</div>' : matterHtml(back[g[0]]), !together, '', 'matter');
+  });
+  const navList = Kindle.navList(toc, t, input.look);
   const landmarks = '<nav epub:type="landmarks" hidden="hidden"><ol><li><a epub:type="toc" href="nav.xhtml">Contents</a></li>' +
     (firstChapter ? '<li><a epub:type="bodymatter" href="' + firstChapter + '">Start</a></li>' : '') + '</ol></nav>';
   files.push({ name: 'OEBPS/nav.xhtml', data: page('Contents', '<nav epub:type="toc" id="toc"><h2>Contents</h2><ol>' + navList + '</ol></nav>' + landmarks) });

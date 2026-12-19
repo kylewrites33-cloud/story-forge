@@ -54,7 +54,7 @@ export function BookScreen({ source, schema, index, book, part, online, syncing,
   const openId = [part, remembered].find((id) => id && parts.some((p) => p.id === id)) || (firstChapter ? firstChapter.id : 'title');
   const open = parts.find((p) => p.id === openId) || parts[0];
   useEffect(() => { writePref(PREF.gullPart + source.key + ':' + book.folder, open.id); }, [open.id]);
-  const go = (id: string) => { location.hash = placeHref(book.folder, id); setPanel('part'); setList(false); setView('text'); };
+  const go = (id: string, keepView = false) => { location.hash = placeHref(book.folder, id); setPanel('part'); setList(false); if (!keepView) setView('text'); };
 
   const [panel, setPanel] = useState<Panel>('part');
   const [list, setList] = useState(false);
@@ -173,7 +173,18 @@ export function BookScreen({ source, schema, index, book, part, online, syncing,
   }, [blocks, live, index]);
   const onLive = useCallback((path: string, body: string) => setLive((l) => (l[path] === body ? l : { ...l, [path]: body })), []);
 
-  const pageId = panel === 'look' ? (open.kind === 'chapter' && open.chapter.parts.length ? pageIdOf(parts, open.id) : pageIdOf(parts, firstChapter ? firstChapter.id : '')) : pageIdOf(parts, open.id);
+  const pageId = panel === 'look' ? (open.kind === 'chapter' && open.chapter.parts.length ? pageIdOf(parts, open.id, shown) : pageIdOf(parts, firstChapter ? firstChapter.id : '', shown)) : pageIdOf(parts, open.id, shown);
+  // Vellum's arrows over the preview, and a page turned past the first or last screen: the part before or after that
+  // makes a page of the book (one page shared by several back pages counts once), or the contents.
+  const onGo = (to: 'prev' | 'next' | 'contents') => {
+    if (to === 'contents') { go('contents', true); return; }
+    const shownParts = parts.filter((p) => pageIdOf(parts, p.id, shown));
+    const pages = shownParts.map((p) => pageIdOf(parts, p.id, shown));
+    const at = shownParts.findIndex((p) => p.id === open.id);
+    const here = at >= 0 ? pages[at] : pageId;
+    if (to === 'next') { const k = pages.findIndex((pg, i) => i > at && pg !== here); if (k >= 0) go(shownParts[k].id, true); }
+    else { for (let i = (at >= 0 ? at : pages.length) - 1; i >= 0; i--) if (pages[i] !== here) { const first = pages.indexOf(pages[i]); go(shownParts[first].id, true); break; } }
+  };
   const empty = open.kind === 'chapter' ? 'This chapter has no words yet, so it is not in the book.' : open.kind === 'matter' ? 'This page has no words, so it is left out of the book.'
     : open.kind === 'volume' && !open.inBook ? (open.volume ? open.label + ' has no written chapters yet, so it is left out of the box set.' : 'No book is called ' + open.title + ', so it is left out.') : '';
   const problems = built.check.problems.length;
@@ -213,7 +224,7 @@ export function BookScreen({ source, schema, index, book, part, online, syncing,
         </main>
         <aside class="gull-side" aria-label="Preview">
           <Preview made={built.made as Made} page={pageId} empty={empty} here={panel === 'part' && open.kind === 'chapter' ? here : -1} onBlock={open.kind === 'chapter' ? onBlock : undefined}
-            cover={pageId === 'title' ? coverSrc(built.made) : ''} />
+            cover={pageId === 'title' ? coverSrc(built.made) : ''} onGo={panel === 'part' ? onGo : undefined} />
         </aside>
       </div>
     </div>
@@ -241,8 +252,8 @@ function PartList({ parts, open, go, index, book, author, sendText }: { parts: G
     <li key={p.id}>
       <button type="button" class={'gull-part kind-' + p.kind + (p.id === open ? ' on' : '') + (p.kind === 'matter' && !p.inBook ? ' out' : '') + (p.kind === 'chapter' && !p.chapter.parts.length ? ' out' : '') + ((p.kind === 'part' || p.kind === 'teaser') && !p.inBook ? ' out' : '')}
         aria-current={p.id === open ? 'page' : undefined} onClick={() => go(p.id)}>
-        <span class="t">{p.kind === 'chapter' ? chapterLabel(p.label) : p.label}</span>
-        {p.kind === 'chapter' && <span class="sub">{p.chapter.title || (p.chapter.num == null ? '' : 'No title yet')}</span>}
+        <span class="t">{p.kind === 'chapter' ? listName(p.label, p.chapter.title) : p.label}</span>
+        {p.kind === 'chapter' && !p.chapter.parts.length && <span class="sub">No words yet, left out</span>}
         {p.kind === 'part' && <span class="sub">{p.part.subtitle || 'Part page'}</span>}
         {p.kind === 'volume' && <span class="sub">{!p.volume ? 'No book has this title' : !p.inBook ? 'No chapters yet, left out' : (p.volume.number != null ? 'Book ' + p.volume.number + ' · ' : '') + p.volume.chapters.length + (p.volume.chapters.length === 1 ? ' chapter' : ' chapters')}</span>}
         {p.kind === 'teaser' && <span class="sub">{p.inBook ? 'Teaser: its first ' + (p.teaser.chapters === 1 ? 'chapter' : p.teaser.chapters + ' chapters') : 'Teaser: no chapters yet, left out'}</span>}
@@ -265,6 +276,7 @@ function PartList({ parts, open, go, index, book, author, sendText }: { parts: G
   ) : <button type="button" class="link gull-add-link" onClick={() => { setAdding(place); setName(''); }}>{place === 'front' ? '+ Front page' : '+ Back page'}</button>;
   return (
     <>
+      <div class="gull-list-book"><strong>{book.title}</strong>{author && <span>{author}</span>}</div>
       <h2>Front</h2>
       <ul>{front.map(row)}</ul>
       {adder('front')}
@@ -281,6 +293,11 @@ function PartList({ parts, open, go, index, book, author, sendText }: { parts: G
 }
 
 const chapterLabel = (heading: string) => heading.replace(/:.*$/, '');
+/** A chapter on one line, as Vellum lists it: "5. The Farmstead"; "Prologue: Before" and the like as they are. */
+const listName = (label: string, title: string) => {
+  const m = /^Chapter\s+(\S+?)(?::\s*(.*))?$/.exec(label);
+  return m ? m[1] + '. ' + (m[2] || title || 'No title yet') : label;
+};
 
 // ---------------------------------------------------------------------------------------------------- the open part
 
@@ -301,7 +318,7 @@ function PartPanel(props: {
   return (
     <div class="gull-panel">
       <h2>Contents</h2>
-      <p class="hint">Made from the book: every chapter's heading, then the back pages. Copyright, Dedication and Epigraph stay out of it, as a Kindle reader expects. It comes after the front pages, and a Kindle's own Go To menu uses it too.</p>
+      <p class="hint">Gull makes the contents from the chapters automatically. Look sets how it lists them.</p>
     </div>
   );
 }
@@ -382,20 +399,25 @@ function ChapterPanel({ source, index, book, chapter, label, sendText, sendFiles
   return (
     <div class="gull-panel gull-chapter">
       <header class="gull-chapter-head">
-        <p class="num">{m ? 'Chapter ' + m[1] : chapter.heading}</p>
-        {m && <h2>{m[2]}</h2>}
-        <p class="hint">{chapter.words.toLocaleString()} words. Change a line here and it changes in Sparrow too: it is the same chapter.</p>
+        {/* Vellum's way (2026-12-19, Kyle: "not reinventing the UI where vellum's is sufficient"): the chapter's name,
+            one slim row to insert with, the settings behind one line. */}
+        <h2 class="gull-chapter-title" title="Change a line here and it changes in Sparrow too: it is the same chapter.">{m ? m[1] + '. ' + m[2] : chapter.heading}</h2>
+        <div class="gull-insert" role="toolbar" aria-label="Insert in the chapter">
+          <details class="gull-insert-menu">
+            <summary>Insert</summary>
+            <div class="gull-insert-items">
+              {INSERTS.map((it) => it.kind === 'picture'
+                ? <label key={it.kind} class="button" title={it.hint}>{it.label}<input type="file" accept="image/png,image/jpeg" hidden onChange={(e) => { const i = e.target as HTMLInputElement; void addPicture(i.files ? i.files[0] : undefined); i.value = ''; const d = i.closest('details'); if (d) d.open = false; }} /></label>
+                : <button key={it.kind} type="button" class="button" title={it.hint} onMouseDown={(e) => e.preventDefault()} onClick={(e) => { put(it.kind); const d = (e.currentTarget as HTMLElement).closest('details'); if (d) d.open = false; }}>{it.label}</button>)}
+            </div>
+          </details>
+          <StoreLinkPicker index={index} onPick={putLink} />
+          <span class="gull-wordcount">{chapter.words.toLocaleString()} words</span>
+        </div>
         <details class="gull-chapter-settings">
-          <summary>Chapter settings: {label.replace(/:.*$/, '')}</summary>
+          <summary>Chapter settings</summary>
           <ChapterSettings index={index} book={book} chapter={chapter} label={chapter.parts.length ? label : ''} sendText={sendText} go={go} pictures={pictures} upload={savePicture} />
         </details>
-        <div class="gull-insert" role="toolbar" aria-label="Insert in the chapter">
-          <span class="gull-insert-label">Insert</span>
-          {INSERTS.map((it) => it.kind === 'picture'
-            ? <label key={it.kind} class="button" title={it.hint}>{it.label}<input type="file" accept="image/png,image/jpeg" hidden onChange={(e) => { const i = e.target as HTMLInputElement; void addPicture(i.files ? i.files[0] : undefined); i.value = ''; }} /></label>
-            : <button key={it.kind} type="button" class="button" title={it.hint} onMouseDown={(e) => e.preventDefault()} onClick={() => put(it.kind)}>{it.label}</button>)}
-          <StoreLinkPicker index={index} onPick={putLink} />
-        </div>
         {said && <p class={said.error ? 'error' : 'hint'} role="status">{said.text}</p>}
         <ChapterPictures notes={notes} live={bodies} boxes={boxes} />
       </header>

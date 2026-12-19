@@ -24,7 +24,7 @@ const file = (files: { name: string; data: string | Uint8Array }[], name: string
 };
 
 test('every named look uses only choices the look knows, and has a name and a line about it', () => {
-  assert.equal(Kindle.STYLES.length, 10);
+  assert.equal(Kindle.STYLES.length, 11);
   for (const s of Kindle.STYLES) {
     assert.ok(s.name && s.about, s.key);
     for (const [k, v] of Object.entries(s.values)) {

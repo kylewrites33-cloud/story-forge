@@ -168,7 +168,7 @@ export const Kindle = (() => {
   const LOOK_OPTIONS = {
     chapter_number: [['numeral', 'Chapter 3'], ['word', 'Chapter Three'], ['roman', 'Chapter III'], ['bare', '3'], ['none', 'No number']],
     heading_align: [['center', 'Centred'], ['left', 'Left']],
-    heading_style: [['classic', 'Classic'], ['caps', 'Spaced capitals'], ['rule', 'With a line'], ['bold', 'Bold title']],
+    heading_style: [['classic', 'Classic'], ['caps', 'Spaced capitals'], ['rule', 'With a line'], ['bold', 'Bold title'], ['vellum', 'Number over a short line']],
     heading_size: [['medium', 'Medium'], ['small', 'Small'], ['large', 'Large']],
     heading_font: [['body', 'The book\'s own'], ['cinzel', 'Cinzel'], ['cormorant', 'Cormorant'], ['fell', 'IM Fell'], ['baskerville', 'Baskerville'],
       ['playfair', 'Playfair'], ['josefin', 'Josefin Sans'], ['oswald', 'Oswald'], ['courier', 'Courier Prime']],
@@ -178,10 +178,17 @@ export const Kindle = (() => {
     ornament: [['fleuron', '\u2766'], ['leaf', '\u2767'], ['diamonds', '\u25c6 \u25c6 \u25c6'], ['star', '\u2726'], ['flower', '\u2741'], ['lozenge', '\u2756'], ['picture', 'My own picture']],
     paragraphs: [['indented', 'Indented'], ['spaced', 'Spaced, no indent']],
     hyphenation: [['reader', 'As the reader\'s device does'], ['auto', 'On'], ['off', 'Off']],
-    blocks: [['split', 'Split across pages'], ['keep', 'Kept on one page']]
+    blocks: [['split', 'Split across pages'], ['keep', 'Kept on one page']],
+    // Vellum's own look, as in Kyle's Book 1 file (Kyle, 2026-12-19: "proceed", for Docs/Sparrow/26 Gull Look Against
+    // Vellum.md): the text in Palatino, links in dark red, a numbered contents, the back pages together on one page.
+    body_font: [['reader', 'The reader\'s own'], ['palatino', 'Palatino']],
+    links: [['plain', 'The reader\'s own colour'], ['wine', 'Dark red']],
+    contents: [['chapter', 'Chapter 1: Retired'], ['numbered', '1. Retired']],
+    back_pages: [['apart', 'Each on its own page'], ['together', 'Together on one page']]
   };
   const LOOK_DEFAULT = { chapter_number: 'numeral', heading_align: 'center', heading_style: 'classic', heading_size: 'medium', heading_font: 'body',
-    first_paragraph: 'plain', after_break: 'plain', scene_break: 'stars', ornament: 'fleuron', paragraphs: 'indented', hyphenation: 'reader', blocks: 'split' };
+    first_paragraph: 'plain', after_break: 'plain', scene_break: 'stars', ornament: 'fleuron', paragraphs: 'indented', hyphenation: 'reader', blocks: 'split',
+    body_font: 'reader', links: 'plain', contents: 'chapter', back_pages: 'apart' };
   // Pictures the look can carry, each a file in the `Look/` folder beside the look's note (a name, not a path).
   const LOOK_PICTURES = ['heading_image', 'logo', 'break_image'];
 
@@ -206,6 +213,10 @@ export const Kindle = (() => {
 
   // Named looks: one press sets every choice (Vellum's styles, in our own words; any choice can change after).
   const STYLES = [
+    // Kyle's Vellum books (Book 1's file, read 2026-12-19): the number alone over a thin dark-red line, the title in bold
+    // capitals a little larger than the text, a drop cap, Palatino, a numbered contents, the back pages on one page.
+    ['vellum', 'Vellum', 'As your Vellum books: a number over a short red line, the title in bold capitals, a drop cap.',
+      { chapter_number: 'bare', heading_style: 'vellum', first_paragraph: 'dropcap', body_font: 'palatino', links: 'wine', contents: 'numbered', back_pages: 'together' }],
     ['classic', 'Classic', 'Quiet and bookish: a small number over the title.', {}],
     ['quest', 'Quest', 'Carved capitals, a drop cap and a fleuron. For fantasy.',
       { heading_font: 'cinzel', heading_style: 'caps', heading_size: 'large', chapter_number: 'word', first_paragraph: 'dropcap', after_break: 'smallcaps', scene_break: 'ornament', ornament: 'fleuron' }],
@@ -323,6 +334,23 @@ export const Kindle = (() => {
     if (l.heading_style === 'caps') out.push('h1.chapter .ctitle{text-transform:uppercase;letter-spacing:0.12em;' + (l.heading_size === 'large' ? '' : 'font-size:1.1em;') + '}');
     if (l.heading_style === 'rule') out.push('h1.chapter .ctitle{border-top:1px solid;padding-top:0.5em;' + (l.heading_align === 'left' ? 'margin-right:60%;' : 'margin-left:30%;margin-right:30%;') + '}');
     if (l.heading_style === 'bold') out.push('h1.chapter .ctitle{font-weight:bold;}');
+    // Vellum's heading (Book 1's file: .element-number with a 1px rgb(111,46,46) line, min-width 4em, padding 0.4em;
+    // .element-title in capitals at 110%, bold; the heading block 12.5em tall). Light grey line in a dark reader.
+    if (l.heading_style === 'vellum') {
+      out.push('h1.chapter{margin:3em 0 4.5em;font-weight:bold;}',
+        'h1.chapter .num{display:inline-block;min-width:4em;padding-bottom:0.4em;border-bottom:1px solid rgb(111,46,46);font-size:1em;letter-spacing:0;text-transform:none;font-weight:bold;}',
+        'h1.chapter .ctitle{display:block;margin-top:0.7em;font-size:1.1em;font-weight:bold;text-transform:uppercase;}',
+        'h1.chapter .csub{font-weight:normal;}',
+        '@media (prefers-color-scheme: dark){h1.chapter .num{border-bottom-color:rgb(221,221,221);}}');
+    }
+    if (l.body_font === 'palatino') out.push('body{font-family:Palatino,"Palatino Linotype","Book Antiqua",serif;}');
+    if (l.links === 'wine') out.push('a{color:rgb(93,31,52);}', '@media (prefers-color-scheme: dark){a{color:inherit;}}');
+    if (l.contents === 'numbered') out.push('nav#toc h2{text-align:center;font-weight:bold;text-transform:uppercase;font-size:1em;margin:2em 0 1.5em;}',
+      'nav#toc ol{list-style-type:none;padding-left:0;margin-left:0;}', 'nav#toc li{margin:0.1em 0 0.1em 1.5em;text-indent:-1.5em;}',
+      'nav#toc a{text-decoration:none;}', 'nav#toc span.tt{text-decoration:underline;}', 'nav#toc span.tn{font-size:80%;}');
+    // The back pages on one page, as Vellum made Book 1's: each page's name a small bold heading in capitals on the left.
+    if (l.back_pages === 'together') out.push('div.together section.matter h2{text-align:left;font-weight:bold;text-transform:uppercase;font-size:0.9em;margin:2em 0 0.6em;page-break-after:avoid;}',
+      'div.together section.matter:first-child h2{margin-top:1em;}', 'div.together section.matter p{text-align:left;}');
     if (l.heading_image) out.push('div.hpic{text-align:center;margin:1.5em 0 0;page-break-before:always;}', 'div.hpic img{max-width:60%;max-height:8em;}', 'div.hpic + h1.chapter{page-break-before:avoid;margin-top:0.8em;}');
     if (l.logo) out.push('section.titlepage p.logo{margin-top:3em;}', 'section.titlepage p.logo img{max-width:30%;max-height:5em;}');
     if (l.first_paragraph === 'dropcap' || l.after_break === 'dropcap') {
@@ -938,10 +966,14 @@ export const Kindle = (() => {
   }
 
   // The contents as a nested list: chapters inside their part. entries: [{ href, label, level }]; t makes text safe.
-  function navList(entries, t) {
+  // With the look's numbered contents (Vellum's), "Chapter 5: The Farmstead" is listed "5. The Farmstead".
+  function navList(entries, t, look) {
+    const numbered = look && look.contents === 'numbered';
     let html = '', open = false;
     entries.forEach((e) => {
-      const li = '<li><a href="' + e.href + '">' + t(e.label) + '</a></li>';
+      const m = numbered ? /^Chapter\s+(\d+)(?:\s*:\s*(.+))?$/.exec(e.label) : null;
+      const words = m ? '<span class="tn">' + m[1] + '.</span> <span class="tt">' + t(m[2] || 'Chapter ' + m[1]) + '</span>' : t(e.label);
+      const li = '<li><a href="' + e.href + '">' + words + '</a></li>';
       if (e.level === 1 && html) {
         if (!open) { html = html.replace(/<\/li>$/, '') + '<ol>'; open = true; }
         html += li;
@@ -951,6 +983,22 @@ export const Kindle = (() => {
       html += li;
     });
     return html + (open ? '</ol></li>' : '');
+  }
+
+  // The back pages as the file's pages: each its own, or (the look's back_pages: together, as Vellum made Book 1's)
+  // every run of them on one page, a picture page still a page of its own. pages: [{ title, body }]; answers groups of
+  // their indexes in order. A page together with others has no heading over the whole and stays out of the contents
+  // (Kyle, 2026-12-19: Book 1's back page was untitled "to keep a header from appearing").
+  function backGroups(pages, look) {
+    const together = look && look.back_pages === 'together';
+    const out = [];
+    let run = null;
+    (pages || []).forEach((p, i) => {
+      if (!together || picturePage(p.body)) { run = null; out.push([i]); return; }
+      if (!run) { run = []; out.push(run); }
+      run.push(i);
+    });
+    return out;
   }
 
   // ------------------------------------------------------------------ box sets (2026-12-19)
@@ -1101,5 +1149,5 @@ export const Kindle = (() => {
     return { problems, good };
   }
 
-  return { PICTURE_SIZES, PICTURE_WRAPS, pictureBlock, layoutPictureTexts, bookMeta, metaXml, isbnOk, boxOf, arrangeSet, boxProblems, EVERY_MATTER, FOLLOW, FOLLOW_FONT, followService, followUrl, followItems, assetCss, withBookLinks, shelfOf, STORES, storeOf, storeLink, storeLinks, storeMeta, storeGaps, smart, CSS: CSS + BLOCK_CSS, LONG_SCREEN, BLOCK_KINDS, segments, pictureFiles, blockHtml, numberWord, LOOK_OPTIONS, LOOK_DEFAULT, LOOK_PICTURES, FONTS, FONT_DIR, ORNAMENT_FONT, STYLES, lookOf, lookAssets, lookReady, lookFiles, pictureName, chapterLabel, breakHtml, lookCss, dress, subtitleOf, titlePage, QUIET, CHAPTER_KINDS, layoutOf, layoutText, headingParts, arrange, navList, picturePage, pictureAssets, pictureHtml, matterSections, mergeMatter, alsoBy, FILL_INS, fillValues, fillPage, bookMatter, imageSize, coverProblems, check };
+  return { PICTURE_SIZES, PICTURE_WRAPS, pictureBlock, layoutPictureTexts, bookMeta, metaXml, isbnOk, boxOf, arrangeSet, boxProblems, EVERY_MATTER, FOLLOW, FOLLOW_FONT, followService, followUrl, followItems, assetCss, withBookLinks, shelfOf, STORES, storeOf, storeLink, storeLinks, storeMeta, storeGaps, smart, CSS: CSS + BLOCK_CSS, LONG_SCREEN, BLOCK_KINDS, segments, pictureFiles, blockHtml, numberWord, LOOK_OPTIONS, LOOK_DEFAULT, LOOK_PICTURES, FONTS, FONT_DIR, ORNAMENT_FONT, STYLES, lookOf, lookAssets, lookReady, lookFiles, pictureName, chapterLabel, breakHtml, lookCss, dress, subtitleOf, titlePage, QUIET, CHAPTER_KINDS, layoutOf, layoutText, headingParts, arrange, navList, backGroups, picturePage, pictureAssets, pictureHtml, matterSections, mergeMatter, alsoBy, FILL_INS, fillValues, fillPage, bookMatter, imageSize, coverProblems, check };
 })();

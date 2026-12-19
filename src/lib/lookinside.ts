@@ -9,9 +9,17 @@ export type Screen = 'kindle' | 'phone' | 'ipad';
 export type Paper = 'light' | 'sepia' | 'dark';
 export type TypeSize = 'small' | 'large';
 
-/** CSS pixel widths of each reading screen (a 6-inch Kindle, a phone, an iPad held upright). */
-export const SCREEN_WIDTH: Record<Screen, number> = { kindle: 400, phone: 375, ipad: 744 };
-export const SCREEN_NAME: Record<Screen, string> = { kindle: 'Kindle', phone: 'Phone', ipad: 'iPad' };
+/** Each reading screen as Gull draws it (2026-12-19, Kyle: "kindle fire dimensions", "visualizing the actual device
+ * too"): its page in CSS pixels and the type a reader starts with. The Kindle is a Kindle Fire, as Vellum's preview: its
+ * screen is 5 wide to 8 tall (Fire HD 8, 800 by 1280; Fire HD 10, 1200 by 1920), the shape of Vellum's Kindle: Fire page.
+ * A phone held upright (iPhone 15, 390 by 844), an iPad held upright (iPad mini, 744 by 1133). */
+export const DEVICE: Record<Screen, { name: string; w: number; h: number; type: [number, number] }> = {
+  kindle: { name: 'Kindle Fire', w: 600, h: 960, type: [22, 28] },
+  phone: { name: 'Phone', w: 390, h: 844, type: [18, 22] },
+  ipad: { name: 'iPad', w: 744, h: 1133, type: [21, 27] }
+};
+export const SCREEN_WIDTH: Record<Screen, number> = { kindle: DEVICE.kindle.w, phone: DEVICE.phone.w, ipad: DEVICE.ipad.w };
+export const SCREEN_NAME: Record<Screen, string> = { kindle: DEVICE.kindle.name, phone: DEVICE.phone.name, ipad: DEVICE.ipad.name };
 const PAPER: Record<Paper, [string, string]> = { light: ['#ffffff', '#1a1a1a'], sepia: ['#f8ecd4', '#4a3a26'], dark: ['#0b0b0b', '#d6d6d6'] };
 const SIZE: Record<TypeSize, number> = { small: 16, large: 23 };
 
@@ -47,14 +55,25 @@ function body(xhtml: string): string {
 
 /** The whole book as one page for a sandboxed frame: the cover, then every page in reading order, each starting a new
  * "screen" the way the Kindle starts a new page. */
-/** The reader's own look (a Kindle's paper, ink and type) and then the file's stylesheet. */
-function readerCss(made: Made, paper: Paper, size: TypeSize): string {
+/** The pages of a screen side by side, a screen wide each, as a Kindle turns them (2026-12-19, Kyle: "swiping side by
+ * side for pages vs scrolling"): the page's words in columns one screen wide, the side margins about a tenth of the width
+ * (Vellum's Kindle: Fire page), so screen n starts n screen-widths to the right. */
+export const PAGED = 'html{height:100%;overflow:hidden;}body{height:100vh;box-sizing:border-box;margin:0 10vw;padding:7vh 0 6vh;' +
+  '-webkit-column-width:80vw;column-width:80vw;-webkit-column-gap:20vw;column-gap:20vw;column-fill:auto;}' +
+  'img{max-height:82vh;}.pg{-webkit-column-break-before:always;break-before:column;}.pg:first-child{-webkit-column-break-before:auto;break-before:auto;}';
+
+/** The reader's own look (a Kindle's paper, ink and type) and then the file's stylesheet. `screen` sets the type a reader
+ * of that screen starts with; the pages turn (PAGED) unless `scroll`. */
+function readerCss(made: Made, paper: Paper, size: TypeSize, screen: Screen = 'kindle'): string {
   const css = made.files.find((f) => f.name === 'OEBPS/style.css');
   const [bg, fg] = PAPER[paper];
-  return 'html{background:' + bg + ';}body{margin:0;padding:24px 6%;background:' + bg + ';color:' + fg + ';font-family:Georgia,"Bookerly","Times New Roman",serif;' +
-    'font-size:' + SIZE[size] + 'px;line-height:1.5;text-align:justify;-webkit-hyphens:auto;hyphens:auto;}' +
-    'a{color:inherit;}.pg{border-top:1px dashed ' + fg + '33;padding-top:1.5em;margin-top:2.5em;}.pg:first-child{border:0;margin:0;padding:0;}' +
-    '.cover{text-align:center;}.cover img{max-width:100%;max-height:90vh;}' + (css ? inlined(made, text(css.data)) : '');
+  const px = DEVICE[screen] ? DEVICE[screen].type[size === 'large' ? 1 : 0] : SIZE[size];
+  return 'html{background:' + bg + ';}body{margin:0;padding:24px 10%;background:' + bg + ';color:' + fg + ';font-family:Georgia,"Bookerly","Times New Roman",serif;' +
+    'font-size:' + px + 'px;line-height:1.45;text-align:justify;-webkit-hyphens:auto;hyphens:auto;}' +
+    '.pg{border-top:1px dashed ' + fg + '33;padding-top:1.5em;margin-top:2.5em;}.pg:first-child{border:0;margin:0;padding:0;}' +
+    '.cover{text-align:center;}.cover img{max-width:100%;max-height:90vh;}' + (css ? inlined(made, text(css.data)) : '') +
+    // A Kindle in dark mode shows links and lines in its own light ink.
+    (paper === 'dark' ? 'a,a *{color:inherit;}h1.chapter .num{border-bottom-color:rgb(221,221,221);}' : '');
 }
 
 type Made = { files: { name: string; data: string | Uint8Array }[]; pages: KindlePage[] };
@@ -68,8 +87,8 @@ export function coverSrc(made: Made): string {
 /** One page of the file (Gull's preview beside the text, 2026-12-17): its stylesheet with the reader's look, and the
  * page's own body. `id` is the page's name in the file (title, front1, nav, ch007, back2). The contents page is the
  * file's own. Answers null when the file has no such page. */
-export function previewPage(made: Made, id: string, paper: Paper, size: TypeSize): { css: string; html: string } | null {
-  const css = readerCss(made, paper, size);
+export function previewPage(made: Made, id: string, paper: Paper, size: TypeSize, screen: Screen = 'kindle'): { css: string; html: string } | null {
+  const css = readerCss(made, paper, size, screen);
   if (id === 'nav') {
     const nav = made.files.find((f) => f.name === 'OEBPS/nav.xhtml');
     return nav ? { css, html: body(text(nav.data)) } : null;
