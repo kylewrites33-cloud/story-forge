@@ -299,7 +299,15 @@ const STEP_NAME = { drafting: 'Drafting', revising: 'Revising', finishing: 'Fini
 function BookSummary({ stage, chapters, scenes, words, rates, order, counts, firstDraft }: {
   firstDraft: boolean; stage: string; chapters: number; scenes: NoteRecord[]; words: number; rates: ReadRates; order: string[]; counts: Record<string, number>;
 }) {
-  const p = bookProgress(scenes.map((s) => String(s.data.status || 'planned')), order);
+  const ch = chaptersDone(scenes.filter((n) => n.data.kind !== 'test'), firstDraft);
+  // In a first draft the ring is chapters done out of chapters planned, the same number as the Books page and Overview
+  // (Kyle, 2026-12-14: "When we judge the percentage completed in draft 1, I want it to be based on the number of chapters").
+  const byScene = bookProgress(scenes.map((s) => String(s.data.status || 'planned')), order);
+  const byChapter = firstDraft && ch.chapters > 0 && byScene.step !== 'done';
+  const p = byChapter
+    ? { ...byScene, step: 'drafting' as const, done: ch.done, total: ch.chapters, percent: Math.min(100, Math.round((ch.done / ch.chapters) * 100)) }
+    : byScene;
+  const unit = byChapter ? ' chapters' : ' scenes';
   const r = 22, c = 2 * Math.PI * r;
   const pages = words > 0 ? Math.max(1, Math.round(words / rates.wordsPerPage)) : 0;
   const stat = (n: string | number, label: string, key?: string) => (
@@ -308,7 +316,7 @@ function BookSummary({ stage, chapters, scenes, words, rates, order, counts, fir
   return (
     <div class="book-summary">
       {scenes.length > 0 && (
-        <div class={'ring ring-' + p.colour} title={p.done + ' of ' + p.total + ' scenes'}>
+        <div class={'ring ring-' + p.colour} title={p.done + ' of ' + p.total + unit}>
           <svg viewBox="0 0 56 56" width="64" height="64" aria-hidden="true">
             <circle cx="28" cy="28" r={r} class="ring-back" />
             <circle cx="28" cy="28" r={r} class="ring-fill" stroke-dasharray={c} stroke-dashoffset={c * (1 - p.percent / 100)} transform="rotate(-90 28 28)" />
@@ -319,7 +327,7 @@ function BookSummary({ stage, chapters, scenes, words, rates, order, counts, fir
       <div class="stats">
         {stat(stage ? stage[0].toUpperCase() + stage.slice(1) : '—', 'Stage')}
         {stat(chapters, chapters === 1 ? 'Chapter' : 'Chapters')}
-        {stat(chaptersDone(scenes.filter((n) => n.data.kind !== 'test'), firstDraft).done, 'Chapters done', 'done')}
+        {stat(ch.done, 'Chapters done', 'done')}
         {stat(scenes.length, scenes.length === 1 ? 'Scene' : 'Scenes')}
         {stat(words.toLocaleString('en-US'), 'Words')}
         {stat('~' + pages, pages === 1 ? 'Page' : 'Pages')}

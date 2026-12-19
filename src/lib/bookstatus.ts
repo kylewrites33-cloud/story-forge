@@ -103,12 +103,13 @@ export function bookStatus(index: VaultIndex, book: BookEntry, recent: Recent[],
     };
   }
 
-  // Writing: progress counts only chapters Kyle marked done (Kyle, 2026-10-22).
+  // Writing: progress counts only chapters Kyle marked done (Kyle, 2026-10-22), as chapters done out of every chapter
+  // planned, never words against the word target (Kyle, 2026-12-14: "When we judge the percentage completed in draft 1,
+  // I want it to be based on the number of chapters").
   const prose = scenes.filter((s) => /\w/.test(s.body));
   if (prose.length) {
     const done = chaptersDone(scenes, working === 1);
-    const target = note ? toNumber(note.data.target_words) : null;
-    const percent = target ? pct(done.words, target) : pct(done.done, done.chapters);
+    const percent = pct(done.done, done.chapters);
     return {
       phase: 'writing', stage: working === 1 ? 'Draft 1: writing' : 'Draft ' + working,
       percent, detail: done.done + ' of ' + done.chapters + (done.chapters === 1 ? ' chapter' : ' chapters') + ' done',

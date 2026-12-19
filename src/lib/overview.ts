@@ -62,7 +62,7 @@ export interface BookNumbers {
   chaptersDone: number;
   /** Words in those chapters: the book's progress toward the target, whoever wrote them first. */
   doneWords: number;
-  /** doneWords as a share of the target, 0 to 100 (100 once past it). */
+  /** Chapters done out of every chapter in the book, 0 to 100 (Kyle, 2026-12-14: by chapters, not words). */
   percent: number;
   scenes: number;
   /** Scenes per status, in the schema's order (planned, drafted, revised, final). */
@@ -82,7 +82,7 @@ export function bookNumbers(schema: Schema, index: VaultIndex, book: BookEntry):
   const ch = chaptersDone(scenes, inFirstDraft(book, note ? note.data.stage : book.stage));
   return {
     words, target, chapters: ch.chapters, chaptersDone: ch.done, doneWords: ch.words,
-    percent: target ? Math.min(100, Math.round((ch.words / target) * 100)) : 0,
+    percent: ch.chapters ? Math.min(100, Math.round((ch.done / ch.chapters) * 100)) : 0,
     scenes: scenes.length, counts: order.map((status) => ({ status, count: counts[status] || 0 }))
   };
 }
