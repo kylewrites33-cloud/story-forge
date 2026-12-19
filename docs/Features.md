@@ -2443,7 +2443,10 @@ reinventing the UI where vellum's is sufficient", then "proceed". The report is 
   capital headings and no page heading (his "Untitled" back page was on purpose: "that was the way to keep a header from
   appearing"). Four new look choices carry it (`body_font`, `links`, `contents`, `back_pages`) and the old looks are
   unchanged. Quest Declined's series look is set to it. Vellum's own swash picture for scene breaks is not copied.
-- The preview is a drawn device (Kindle Fire 5:8, phone, iPad) at its true screen size, made smaller to fit, and it
+- The preview is a drawn device at its true screen size, made smaller to fit: Vellum's own list by store (Kindle: Fire
+  5:8, Paperwhite; Apple Books: iPad, iPhone; Nook: Simple Touch; Kobo: Clara; Google Play: Android Tablet; Kyle: "did you
+  make sure you have the other device previews in gull that vellum has, in the same way?"). Each reads its own store's
+  file, as in Vellum; the grey-ink ones show no colour. Print waits. It
   turns pages instead of scrolling: swipe, the arrow keys or the arrows under it ("Page 2 of 5"). Turning past the last
   screen opens the next part; |← ☰ →| go back, to the contents and forward, as in Vellum. Device, size and paper are in
   the device menu and Aa.

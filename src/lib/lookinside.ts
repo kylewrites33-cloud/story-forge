@@ -5,21 +5,27 @@
 // exact check is the Kindle app and Amazon's own previewer.
 import type { KindlePage } from './kindle.js';
 
-export type Screen = 'kindle' | 'phone' | 'ipad';
+export type Screen = 'kindle' | 'paperwhite' | 'ipad' | 'phone' | 'nook' | 'kobo' | 'android';
 export type Paper = 'light' | 'sepia' | 'dark';
 export type TypeSize = 'small' | 'large';
 
 /** Each reading screen as Gull draws it (2026-12-19, Kyle: "kindle fire dimensions", "visualizing the actual device
- * too"): its page in CSS pixels and the type a reader starts with. The Kindle is a Kindle Fire, as Vellum's preview: its
- * screen is 5 wide to 8 tall (Fire HD 8, 800 by 1280; Fire HD 10, 1200 by 1920), the shape of Vellum's Kindle: Fire page.
- * A phone held upright (iPhone 15, 390 by 844), an iPad held upright (iPad mini, 744 by 1133). */
-export const DEVICE: Record<Screen, { name: string; w: number; h: number; type: [number, number] }> = {
-  kindle: { name: 'Kindle Fire', w: 600, h: 960, type: [22, 28] },
-  phone: { name: 'Phone', w: 390, h: 844, type: [18, 22] },
-  ipad: { name: 'iPad', w: 744, h: 1133, type: [21, 27] }
+ * too", then "did you make sure you have the other device previews in gull that vellum has, in the same way?"): Vellum's
+ * own list, by store (Kindle: Fire, Paperwhite; Apple Books: iPad, iPhone; Nook: Simple Touch; Kobo: Clara; Google Play:
+ * Android Tablet), each with its page in CSS pixels, the type a reader starts with, and whether it is grey ink. Fire is
+ * 5 wide to 8 tall (Fire HD 8, 800 by 1280); Paperwhite and the Nook Simple Touch 600 by 800; Kobo Clara 1072 by 1448
+ * at 300 to the inch; an iPad mini 744 by 1133; an iPhone 390 by 844; an Android tablet 800 by 1280. Print waits (Kyle). */
+export const DEVICE: Record<Screen, { name: string; store: string; storeName: string; w: number; h: number; type: [number, number]; ink?: boolean }> = {
+  kindle: { name: 'Fire', store: 'kindle', storeName: 'Kindle', w: 600, h: 960, type: [22, 28] },
+  paperwhite: { name: 'Paperwhite', store: 'kindle', storeName: 'Kindle', w: 600, h: 800, type: [20, 26], ink: true },
+  ipad: { name: 'iPad', store: 'apple', storeName: 'Apple Books', w: 744, h: 1133, type: [21, 27] },
+  phone: { name: 'iPhone', store: 'apple', storeName: 'Apple Books', w: 390, h: 844, type: [18, 22] },
+  nook: { name: 'Simple Touch', store: 'nook', storeName: 'Nook', w: 600, h: 800, type: [20, 26], ink: true },
+  kobo: { name: 'Clara', store: 'kobo', storeName: 'Kobo', w: 536, h: 724, type: [20, 26], ink: true },
+  android: { name: 'Android Tablet', store: 'google', storeName: 'Google Play', w: 800, h: 1280, type: [22, 28] }
 };
-export const SCREEN_WIDTH: Record<Screen, number> = { kindle: DEVICE.kindle.w, phone: DEVICE.phone.w, ipad: DEVICE.ipad.w };
-export const SCREEN_NAME: Record<Screen, string> = { kindle: DEVICE.kindle.name, phone: DEVICE.phone.name, ipad: DEVICE.ipad.name };
+export const SCREEN_WIDTH = Object.fromEntries(Object.entries(DEVICE).map(([k, d]) => [k, d.w])) as Record<Screen, number>;
+export const SCREEN_NAME = Object.fromEntries(Object.entries(DEVICE).map(([k, d]) => [k, d.storeName + ': ' + d.name])) as Record<Screen, string>;
 const PAPER: Record<Paper, [string, string]> = { light: ['#ffffff', '#1a1a1a'], sepia: ['#f8ecd4', '#4a3a26'], dark: ['#0b0b0b', '#d6d6d6'] };
 const SIZE: Record<TypeSize, number> = { small: 16, large: 23 };
 

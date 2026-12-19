@@ -154,6 +154,11 @@ input:disabled { opacity: 0.7; }
   background-image: linear-gradient(118deg, rgba(255, 255, 255, 0.07) 0 58%, rgba(255, 255, 255, 0) 58%); }
 .gull-device[data-screen="phone"], .gull-device[data-screen="ipad"] { background-image: none; }
 .gull-screen { overflow: hidden; background: #fff; }
+/* Grey ink (Paperwhite, Nook, Kobo): no colour, a paper-grey page; the Nook's body is grey. */
+.gull-device[data-ink="yes"] .gull-screen { filter: grayscale(1) contrast(0.92); }
+.gull-device[data-ink="yes"][data-paper="light"] .gull-screen, .gull-device[data-ink="yes"][data-paper="light"] .gull-frame { background: #f1f0ec; }
+.gull-device[data-screen="nook"] { background: #5d5f63; }
+.gull-device[data-screen="android"] { background-image: none; }
 .gull-frame { display: block; border: 0; transform-origin: 0 0; background: #fff; }
 .gull-device[data-paper="sepia"] .gull-screen, .gull-device[data-paper="sepia"] .gull-frame { background: #f8ecd4; }
 .gull-device[data-paper="dark"] .gull-screen, .gull-device[data-paper="dark"] .gull-frame { background: #0b0b0b; }

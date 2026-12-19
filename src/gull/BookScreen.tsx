@@ -224,7 +224,7 @@ export function BookScreen({ source, schema, index, book, part, online, syncing,
         </main>
         <aside class="gull-side" aria-label="Preview">
           <Preview made={built.made as Made} page={pageId} empty={empty} here={panel === 'part' && open.kind === 'chapter' ? here : -1} onBlock={open.kind === 'chapter' ? onBlock : undefined}
-            cover={pageId === 'title' ? coverSrc(built.made) : ''} onGo={panel === 'part' ? onGo : undefined} />
+            cover={pageId === 'title' ? coverSrc(built.made) : ''} onGo={panel === 'part' ? onGo : undefined} onStore={setShop} />
         </aside>
       </div>
     </div>
