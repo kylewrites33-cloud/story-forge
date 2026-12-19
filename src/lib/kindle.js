@@ -146,13 +146,16 @@ export const Kindle = (() => {
     return long.toLowerCase().indexOf(pre.toLowerCase()) === 0 ? long.slice(pre.length).trim() : '';
   }
 
-  // info: { title, subtitle, series, number, author, publisher, logo (the look's logo file name, or '') }
+  // info: { title, subtitle, series, number, author, publisher, publisherUrl, logo (the look's logo file name, or '') }
   function titlePage(info) {
     const line = (cls, t) => (t ? '<p class="' + cls + '">' + x(t) + '</p>' : '');
     const series = info.series ? info.series + (info.number != null ? ', Book ' + numberWord(info.number) : '') : '';
     const logo = info.logo ? '<p class="logo"><img src="' + x(info.logo) + '" alt="' + x(info.publisher || 'Publisher') + ' logo"/></p>' : '';
+    // The publisher links to its website when Book.md has one (Kyle, 2026-12-19: "doesnt kyle writes get a url link").
+    const site = /^https?:\/\//i.test(String(info.publisherUrl || '')) ? String(info.publisherUrl) : '';
+    const pub = info.publisher ? '<p class="publisher">' + (site ? '<a href="' + x(site) + '">' + x(info.publisher) + '</a>' : x(info.publisher)) + '</p>' : '';
     return '<section class="titlepage" epub:type="titlepage"><h1>' + x(info.title) + '</h1>' + line('subtitle', info.subtitle) +
-      line('series', series) + line('author', info.author) + line('publisher', info.publisher) + logo + '</section>';
+      line('series', series) + line('author', info.author) + pub + logo + '</section>';
   }
 
   // ------------------------------------------------------------------ the book look (Build 2, then Gull's styles)
@@ -430,10 +433,61 @@ export const Kindle = (() => {
   // page of the same name wins over it, and a book's own page wins over both (Vellum's shared elements).
   const EVERY_MATTER = 'Book Matter.md';
 
-  // The pages to print: series pages and every-book pages merged in, Also by filled from the series, empty pages left out.
-  function bookMatter(bookBody, seriesBody, seriesName, books, current, everyBody) {
-    return mergeMatter(mergeMatter(matterSections(bookBody), matterSections(seriesBody)), matterSections(everyBody))
-      .map((p) => (ALSO.test(p.title) ? alsoBy(p, seriesName, books || [], current || {}) : HALF.test(p.title) ? { place: p.place, title: p.title, body: '**' + String((current && current.title) || '').replace(/\*/g, '') + '**' } : p))
+  // Words in braces on a page of matter that each book fills in for itself (Kyle, 2026-12-19: "make it so gull
+  // automatically creates these for each book"), so the copyright page and the back pages are written once for every
+  // book. A paragraph whose fill-in has nothing for this book is left out (no next book: no "Read the next book").
+  // A link to book:next goes to the series' next book, at this store's address.
+  const FILL_INS = [
+    ['title', 'the book\'s title'], ['full title', 'title and subtitle, as on Amazon'], ['series and number', '"Quest Declined, Book One"'],
+    ['author', 'the author'], ['year', 'the year it came out'], ['month and year', '"November 2026", when it came out'],
+    ['publisher', 'the publisher, linked to its website'], ['next book', '"Quest Declined, Book Two"'], ['pre-order or buy', 'pre-order until the next book is out, then buy']
+  ];
+  const ymd = (v) => { const m = /^(\d{4})-(\d{2})/.exec(String(v || '')); return m ? { y: +m[1], m: +m[2] } : null; };
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const seriesAndNumber = (seriesName, number) => (seriesName && number != null && number !== '' ? seriesName + ', Book ' + numberWord(Number(number)) : '');
+  // What each fill-in is for one book. current: { title, data, number }; books: the series' books ({ title, number, url, data }).
+  function fillValues(seriesName, books, current, when) {
+    const d = (current && current.data) || {};
+    const box = boxOf(d).length > 0;
+    const out = ymd(d.release) || ymd(d.publishing_end) || (when ? { y: when.getFullYear(), m: when.getMonth() + 1 } : null);
+    const num = current && current.number != null ? Number(current.number) : null;
+    const next = box || num == null ? null : (books || []).filter((b) => b.number != null && Number(b.number) > num && !(b.data && b.data.bonus === true) && b.url)
+      .sort((a, b) => a.number - b.number)[0] || null;
+    const pub = String(d.publisher || '').trim(), site = String(d.publisher_url || '').trim();
+    const subtitle = subtitleOf(current.title, d);
+    return {
+      'title': current.title || '', 'full title': String(d.long_title || '').trim() || (current.title + (subtitle ? ': ' + subtitle : '')),
+      'series and number': box ? '' : seriesAndNumber(seriesName, num), 'author': String(d.author || '').trim(),
+      'year': out ? String(out.y) : '', 'month and year': out ? MONTHS[out.m - 1] + ' ' + out.y : '',
+      'publisher': pub && /^https?:\/\//i.test(site) ? '[' + pub + '](' + site + ')' : pub,
+      'next book': next ? seriesAndNumber(seriesName, next.number) || next.title : '',
+      'pre-order or buy': next ? (ymd(next.data && next.data.publishing_end) ? 'buy' : 'pre-order') : '',
+      _next: next ? next.title : ''
+    };
+  }
+  function fillPage(page, v) {
+    const names = FILL_INS.map((f) => f[0]);
+    const body = String(page.body || '').split(/\n\s*\n/).filter((para) => {
+      let empty = false;
+      para.replace(/\{([a-z -]+)\}/gi, (m, n) => { if (names.indexOf(n.toLowerCase()) >= 0 && !v[n.toLowerCase()]) empty = true; return m; });
+      if (/\]\(book:next\)/i.test(para) && !v._next) empty = true;
+      return !empty;
+    }).map((para) => para.replace(/\{([a-z -]+)\}/gi, (m, n) => (names.indexOf(n.toLowerCase()) >= 0 ? v[n.toLowerCase()] : m))
+      .replace(/\]\(book:next\)/gi, '](book:' + v._next + ')')).join('\n\n').trim();
+    return { place: page.place, title: page.title, body };
+  }
+
+  // The pages to print: series pages and every-book pages merged in, Also by filled from the series, fill-ins filled,
+  // empty pages left out. A bonus chapter (a bonus book that is not a box set) has only its own pages (Kyle,
+  // 2026-12-19: "bonus chapters will not need them").
+  function bookMatter(bookBody, seriesBody, seriesName, books, current, everyBody, when) {
+    current = current || {};
+    const d = current.data || {};
+    const bonus = d.bonus === true && !boxOf(d).length;
+    const v = fillValues(seriesName, books, current, when || new Date());
+    return (bonus ? matterSections(bookBody) : mergeMatter(mergeMatter(matterSections(bookBody), matterSections(seriesBody)), matterSections(everyBody)))
+      .map((p) => (ALSO.test(p.title) ? alsoBy(p, seriesName, (books || []).filter((b) => !(b.data && b.data.bonus === true)), current) : HALF.test(p.title) ? { place: p.place, title: p.title, body: '**' + String(current.title || '').replace(/\*/g, '') + '**' } : p))
+      .map((p) => fillPage(p, v))
       .filter((p) => p.body);
   }
 
@@ -1047,5 +1101,5 @@ export const Kindle = (() => {
     return { problems, good };
   }
 
-  return { PICTURE_SIZES, PICTURE_WRAPS, pictureBlock, layoutPictureTexts, bookMeta, metaXml, isbnOk, boxOf, arrangeSet, boxProblems, EVERY_MATTER, FOLLOW, FOLLOW_FONT, followService, followUrl, followItems, assetCss, withBookLinks, shelfOf, STORES, storeOf, storeLink, storeLinks, storeMeta, storeGaps, smart, CSS: CSS + BLOCK_CSS, LONG_SCREEN, BLOCK_KINDS, segments, pictureFiles, blockHtml, numberWord, LOOK_OPTIONS, LOOK_DEFAULT, LOOK_PICTURES, FONTS, FONT_DIR, ORNAMENT_FONT, STYLES, lookOf, lookAssets, lookReady, lookFiles, pictureName, chapterLabel, breakHtml, lookCss, dress, subtitleOf, titlePage, QUIET, CHAPTER_KINDS, layoutOf, layoutText, headingParts, arrange, navList, picturePage, pictureAssets, pictureHtml, matterSections, mergeMatter, alsoBy, bookMatter, imageSize, coverProblems, check };
+  return { PICTURE_SIZES, PICTURE_WRAPS, pictureBlock, layoutPictureTexts, bookMeta, metaXml, isbnOk, boxOf, arrangeSet, boxProblems, EVERY_MATTER, FOLLOW, FOLLOW_FONT, followService, followUrl, followItems, assetCss, withBookLinks, shelfOf, STORES, storeOf, storeLink, storeLinks, storeMeta, storeGaps, smart, CSS: CSS + BLOCK_CSS, LONG_SCREEN, BLOCK_KINDS, segments, pictureFiles, blockHtml, numberWord, LOOK_OPTIONS, LOOK_DEFAULT, LOOK_PICTURES, FONTS, FONT_DIR, ORNAMENT_FONT, STYLES, lookOf, lookAssets, lookReady, lookFiles, pictureName, chapterLabel, breakHtml, lookCss, dress, subtitleOf, titlePage, QUIET, CHAPTER_KINDS, layoutOf, layoutText, headingParts, arrange, navList, picturePage, pictureAssets, pictureHtml, matterSections, mergeMatter, alsoBy, FILL_INS, fillValues, fillPage, bookMatter, imageSize, coverProblems, check };
 })();

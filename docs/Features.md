@@ -2379,6 +2379,23 @@ The same shared builder makes all of it in Gull, the files and `sf compile --epu
 the same chapter and package), EPUBCheck on a book with all of it, and `tests/webkit/gull.mjs` (a picture made half
 width, every Tobin replaced).
 
+Pages every book makes for itself (Kyle, 2026-12-19, after seeing Quest Declined 1 in Gull with no copyright page: "why
+doesnt the gull for my quest declined book 1 have the vellum copyright page and backmatter just like my latest vellum?
+and doesnt kyle writes get a url link to kyleheath.com or something?", then "make it so gull automatically creates these
+for each book" and "bonus chapters will not need them"):
+- The copyright page and the back pages (Read the Next Book, For News on Upcoming Books, Also by, About the Author) are
+  written once in the vault's top `Book Matter.md`, in Quest Declined 1's Vellum words. Words in braces fill in from each
+  book's Book.md (`Kindle.FILL_INS`: {full title}, {series and number}, {year}, {author}, {publisher}, {month and year},
+  {next book}, {pre-order or buy}); a link to `book:next` goes to the series' next numbered book that has a store link,
+  at each store's address. A paragraph with nothing to fill in for a book is left out, so a book with no next book on sale
+  has no Read the Next Book page. The month and year come from `release`, else `publishing_end`, else today. Gull's page
+  editor lists the fill-ins under each page.
+- A bonus chapter (a bonus book that is not a box set) gets only its own pages; a box set gets them all, with no book
+  number. Also by leaves bonus books out.
+- Book.md `publisher_url` (Gull's Title page, Publisher website): the publisher's name links there on the title page and
+  in {publisher}. Quest Declined 1 and 2 have http://www.kyleheath.com.
+Checked: `tests/gull-fillins.test.ts`, EPUBCheck, `sf compile --epub` of Quest Declined 1.
+
 What the Kindle file is, from before Gull:
   The Kindle file (Kyle, 2026-11-04: "Start on step 1", the first step of the vault's `Docs/Sparrow/17 Replacing Vellum.md`)
   sits under Export to Word, on Book details and Publish's first page: Make the Kindle file downloads the book as an EPUB 3

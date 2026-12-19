@@ -133,7 +133,7 @@ export function BookScreen({ source, schema, index, book, part, online, syncing,
     const sections: KindleSection[] = Kindle.mergeMatter(Kindle.mergeMatter(Kindle.matterSections(body(matterPath(book))), Kindle.matterSections(body(seriesMatterPath(book)))), Kindle.matterSections(body(everyMatterPath)));
     const input: EpubInput = {
       title: book.title, author, manuscript: ms, matter, cover,
-      series: { name: book.seriesName, number: book.number }, subtitle: Kindle.subtitleOf(book.title, data), publisher: str(data.publisher),
+      series: { name: book.seriesName, number: book.number }, subtitle: Kindle.subtitleOf(book.title, data), publisher: str(data.publisher), publisherUrl: str(data.publisher_url),
       look: Kindle.lookReady(shown, assets.map((a) => a.key)), assets, layout, teasers, store: shop, shelf: shelfFor(index, shop),
       volumes: volumes || undefined, boxContents: str(data.box_contents), meta: Kindle.bookMeta(data)
     };
@@ -617,6 +617,7 @@ function MatterPanel({ index, book, page, author, sendText, sendFiles }: { index
         {page.auto ? ' It lists the series\' other books that have a store link by itself, then the words below (your other series).' : ''}
         {Kindle.QUIET.test(page.title) ? ' It shows without a heading and stays out of the contents.' : ''}
       </p>
+      <p class="hint">Words in braces fill in from each book: {Kindle.FILL_INS.map(([k, about]) => '{' + k + '} (' + about + ')').join(', ')}. A link to book:next goes to the series' next book. A paragraph with nothing to fill in for a book is left out of it. Bonus chapters get only their own pages.</p>
       <textarea ref={area} class="gull-words" value={words} rows={14} spellcheck aria-label={'The words of ' + page.title}
         onInput={(e) => change((e.target as HTMLTextAreaElement).value)} />
       <p class="hint">A blank line starts a new paragraph. A link: [the next book](https://…). *Italic* and **bold** as in Sparrow.{/^half[ -]?title$/i.test(page.title) ? ' A Half title page shows the book\'s title alone, whatever is written here.' : ''}</p>
@@ -701,6 +702,7 @@ const DETAILS: [string, string, string][] = [
   ['subtitle', 'Subtitle', 'As in KDP\'s Subtitle box. Shown on the title page.'],
   ['author', 'Author', 'As on the cover.'],
   ['publisher', 'Publisher', 'Shown at the foot of the title page, as on the copyright page.'],
+  ['publisher_url', 'Publisher website', 'As http://www.kyleheath.com. The publisher\'s name links to it on the title page and the copyright page.'],
   ['isbn', 'Ebook ISBN', 'Only if this ebook has an ISBN of its own (KDP does not need one). Written in the file; never the paperback\'s.'],
   ['language', 'Language', 'A code: en, en-GB, en-US, de, fr. Empty means English. Readers\' devices use it for the dictionary and hyphens.'],
   ['contributors', 'Others credited', 'Role: Name, with | between, as "Editor: Jane Doe | Cover: Sam Lee". Written in the file\'s details for the stores.'],

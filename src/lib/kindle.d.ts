@@ -15,8 +15,10 @@ export interface BookMeta { language: string; isbn: string; contributors: { role
 /** One book of a box set (2026-12-19), as arrangeSet takes it. */
 export interface BoxVolume { title: string; subtitle: string; number: number | null; chapters: KindleChapter[]; layout: BookLayout; folder?: string }
 export interface PictureAsset { key: string; file: string; paths: string[]; name: string; type: string }
-export interface KindleBook { title: string; number: number | null; url: string }
-export interface TitleInfo { title: string; subtitle?: string; series?: string; number?: number | null; author?: string; publisher?: string; logo?: string }
+export interface KindleBook { title: string; number: number | null; url: string; data?: Record<string, unknown> }
+/** The book whose pages are made: its store link, number and Book.md (for the fill-ins, 2026-12-19). */
+export interface KindleCurrent { title: string; url?: string; number?: number | null; data?: Record<string, unknown> }
+export interface TitleInfo { title: string; subtitle?: string; series?: string; number?: number | null; author?: string; publisher?: string; publisherUrl?: string; logo?: string }
 /** A look as the builder takes it: one value per choice, the style it started from, picture file names. */
 export type KindleLook = Record<string, string>;
 /** A file the look needs: where it is in the vault and the name it takes in the book. */
@@ -52,7 +54,11 @@ export declare const Kindle: {
   matterSections(body: string): KindleSection[];
   mergeMatter(book: KindleSection[], series: KindleSection[]): KindleSection[];
   alsoBy(page: KindleSection, seriesName: string, books: KindleBook[], current: { title: string; url?: string }): KindleSection;
-  bookMatter(bookBody: string, seriesBody: string, seriesName: string, books: KindleBook[], current: { title: string; url?: string }, everyBody?: string): KindleSection[];
+  /** Words in braces each book fills in on a page of matter: [name, what it is]. */
+  FILL_INS: [string, string][];
+  fillValues(seriesName: string, books: KindleBook[], current: KindleCurrent, when?: Date): Record<string, string>;
+  fillPage(page: KindleSection, values: Record<string, string>): KindleSection;
+  bookMatter(bookBody: string, seriesBody: string, seriesName: string, books: KindleBook[], current: KindleCurrent, everyBody?: string, when?: Date): KindleSection[];
   PICTURE_SIZES: [string, string][];
   PICTURE_WRAPS: [string, string][];
   pictureBlock(opt: string, text: string): { alt: string; file: string; size: string; wrap: string; caption: string } | null;
