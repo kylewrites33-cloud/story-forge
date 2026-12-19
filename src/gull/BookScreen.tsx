@@ -16,22 +16,24 @@ import { addTeaser, ChapterSettings, PartPage, TeaserPage } from './LayoutPanels
 import { fileBase64 } from '../lib/books.ts';
 import type { TextChange } from '../vault/text.ts';
 import type { EditorCommands } from '../write/prose.ts';
-import { INSERTS, insertion, pictureName, storeLinkInsertion, type InsertKind } from './insert.ts';
-import { asManuscript, blockAt, boxCandidates, boxLine, boxTitles, withVolumeMoved, builtMatter, blockOffset, bookParts, chapterBlocks, followRows, gullChapters, hasPageWords, matterNotePath, pageIdOf, withFollowRows, withNewPage, withPageAdded, withPageMoved, withPageOut, withPageRemoved, withPageTitle, withPageWords, type FollowRow, type GullMatter, type GullPart, type MatterScope } from './data.ts';
+import { INSERTS, insertion, pictureName, pictureText, picturesIn, storeLinkInsertion, type InsertKind, type PictureSpot } from './insert.ts';
+import { asManuscript, blockAt, boxCandidates, findIn, replaceIn, type FindHit, type FindOptions, boxLine, boxTitles, withVolumeMoved, builtMatter, blockOffset, bookParts, chapterBlocks, followRows, gullChapters, hasPageWords, matterNotePath, pageIdOf, withFollowRows, withNewPage, withPageAdded, withPageMoved, withPageOut, withPageRemoved, withPageTitle, withPageWords, type FollowRow, type GullMatter, type GullPart, type MatterScope } from './data.ts';
 import { GullMark } from './Mark.tsx';
 import { Preview, type Made } from './Preview.tsx';
 import { SceneBox, type SaveState } from './SceneBox.tsx';
 import { placeHref } from './place.ts';
 import { downloadBytes } from './download.ts';
+import { zip } from '../lib/docx.ts';
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 export type SendText = (changes: { path: string; change: TextChange }[]) => Promise<string | null>;
 export type SendFiles = (files: DeviceFile[]) => Promise<string | null>;
-type Panel = 'part' | 'look' | 'check';
+export type SendScenes = (changes: { path: string; was: string; body: string }[]) => Promise<string | null>;
+type Panel = 'part' | 'look' | 'check' | 'find';
 
-export function BookScreen({ source, schema, index, book, part, online, syncing, onSync, sendText, sendFiles, onSaved }: {
+export function BookScreen({ source, schema, index, book, part, online, syncing, onSync, sendText, sendScenes, sendFiles, onSaved }: {
   source: VaultSource; schema: Schema; index: VaultIndex; book: BookEntry; part: string; online: boolean; syncing: boolean;
-  onSync: () => Promise<void>; sendText: SendText; sendFiles: SendFiles; onSaved: (note: NoteRecord) => void;
+  onSync: () => Promise<void>; sendText: SendText; sendScenes: SendScenes; sendFiles: SendFiles; onSaved: (note: NoteRecord) => void;
 }) {
   const data = index.notes[book.path] ? index.notes[book.path].data : {};
   const author = str(data.author);
@@ -96,7 +98,7 @@ export function BookScreen({ source, schema, index, book, part, online, syncing,
   const boxSet = isBoxSet(index, book);
   const volumes = useMemo(() => (boxSet ? boxVolumes(schema, index, book) : null), [boxSet, schema, index, book]);
   const volumeFolders = (volumes || []).filter(Boolean).map((v) => v!.folder || '');
-  const texts = useMemo(() => chapterTexts(ms, teasers, volumes), [ms, teasers, volumes]);
+  const texts = useMemo(() => chapterTexts(ms, teasers, volumes, layout), [ms, teasers, volumes, layout]);
   // Looked for again only when the pictures named change, not at every letter typed.
   const picKey = Kindle.pictureAssets(matterNow, [], texts).map((a) => a.file).join('|');
   useEffect(() => {
@@ -133,12 +135,12 @@ export function BookScreen({ source, schema, index, book, part, online, syncing,
       title: book.title, author, manuscript: ms, matter, cover,
       series: { name: book.seriesName, number: book.number }, subtitle: Kindle.subtitleOf(book.title, data), publisher: str(data.publisher),
       look: Kindle.lookReady(shown, assets.map((a) => a.key)), assets, layout, teasers, store: shop, shelf: shelfFor(index, shop),
-      volumes: volumes || undefined, boxContents: str(data.box_contents)
+      volumes: volumes || undefined, boxContents: str(data.box_contents), meta: Kindle.bookMeta(data)
     };
     const made = epubFiles(input);
     const sb = storeBooks(index, book, shop);
     return { made, check: Kindle.check({ pages: made.pages, matter: sections, cover: cover ? cover.bytes : null, author, pictures: pics ? pics.map((p) => p.name) : undefined,
-      store: shop, dropped: made.dropped, unlinked: made.unlinked, gaps: Kindle.storeGaps(sb.books, sb.current, shop), box: volumes ? Kindle.boxProblems(boxTitles(index, book), volumes) : [] }) };
+      store: shop, dropped: made.dropped, unlinked: made.unlinked, gaps: Kindle.storeGaps(sb.books, sb.current, shop), box: volumes ? Kindle.boxProblems(boxTitles(index, book), volumes) : [], details: input.meta ? input.meta.problems : [] }) };
   }, [schema, index, book, ms, volumes, matterNow, layout, teasers, cover, shown, got, wantKey, pics, shop]);
 
   // Where each scene's writing box saves, for the line at the top.
@@ -188,6 +190,7 @@ export function BookScreen({ source, schema, index, book, part, online, syncing,
             <button type="button" class={view === 'text' ? 'on' : ''} aria-pressed={view === 'text'} onClick={() => setView('text')}>Text</button>
             <button type="button" class={view === 'preview' ? 'on' : ''} aria-pressed={view === 'preview'} onClick={() => setView('preview')}>Preview</button>
           </div>
+          {!boxSet && <button type="button" class={panel === 'find' ? 'on' : ''} aria-pressed={panel === 'find'} onClick={() => setPanel(panel === 'find' ? 'part' : 'find')}>Find</button>}
           <button type="button" class={panel === 'look' ? 'on' : ''} aria-pressed={panel === 'look'} onClick={() => { setPanel(panel === 'look' ? 'part' : 'look'); setLook(bookLook(index, book)); setLookScope(ownLook ? 'book' : 'series'); }}>Look</button>
           <button type="button" class={(panel === 'check' ? 'on ' : '') + (problems ? 'warn' : 'good')} aria-pressed={panel === 'check'} onClick={() => setPanel(panel === 'check' ? 'part' : 'check')}>
             {problems ? 'Check (' + problems + ')' : 'Ready'}
@@ -203,6 +206,7 @@ export function BookScreen({ source, schema, index, book, part, online, syncing,
         {list && <div class="gull-scrim" onClick={() => setList(false)} />}
         <main class="gull-text">
           {panel === 'look' ? <LookPanel index={index} book={book} look={look} setLook={setLook} saved={savedLook} scope={lookScope} setScope={setLookScope} ownLook={ownLook} sendText={sendText} sendFiles={sendFiles} onClose={() => setPanel('part')} />
+            : panel === 'find' ? <FindPanel source={source} index={index} parts={parts} live={live} sendScenes={sendScenes} go={go} onClose={() => setPanel('part')} />
             : panel === 'check' ? <CheckPanel source={source} schema={schema} index={index} book={book} check={built.check} shop={shop} setShop={setShop} onClose={() => setPanel('part')} />
               : <PartPanel key={open.id + (open.kind === 'matter' ? ':' + open.page.from + ':' + open.page.at : '')} source={source} index={index} book={book} part={open} author={author} sendText={sendText} sendFiles={sendFiles} onSaved={onSaved} onLive={onLive}
                 onCaret={onCaret} onState={onState} onCommands={onCommands} cover={cover} onSync={onSync} go={go} />}
@@ -314,6 +318,9 @@ function ChapterPanel({ source, index, book, chapter, label, sendText, sendFiles
   // in the chapter, at the end of its last scene.
   const last = useRef('');
   const boxes = useRef<Record<string, { current: EditorCommands | null }>>({});
+  // Each scene's words as typed, for the chapter's list of pictures.
+  const [bodies, setBodies] = useState<Record<string, string>>({});
+  const live = useCallback((p: string, body: string) => { setBodies((b) => (b[p] === body ? b : { ...b, [p]: body })); onLive(p, body); }, [onLive]);
   const caret = useCallback((p: string, body: string, at: number) => { last.current = p; onCaret(p, body, at); }, [onCaret]);
   const commands = useCallback((p: string, c: { current: EditorCommands | null }, lead: number) => { boxes.current[p] = c; onCommands(p, c, lead); }, [onCommands]);
   const [said, setSaid] = useState<{ error: boolean; text: string } | null>(null);
@@ -341,10 +348,17 @@ function ChapterPanel({ source, index, book, chapter, label, sendText, sendFiles
     c.select(ins.select[0], ins.select[1]);
     setSaid({ error: false, text: 'Store link put in. Each store\'s file links to ' + title + ' in that store.' });
   };
-  const addPicture = async (f: File | undefined) => {
-    if (!f) return;
-    if (!/^image\/(png|jpeg)$/.test(f.type)) { setSaid({ error: true, text: 'That picture is not a PNG or JPEG. Save it as one and choose it again.' }); return; }
-    if (f.size > 5 * 1024 * 1024) { setSaid({ error: true, text: 'That picture is over 5 MB, which makes the book heavy to download. Choose a smaller one.' }); return; }
+  // The book's pictures, for a chapter's own heading picture (2026-12-19).
+  const [pictures, setPictures] = useState<string[]>([]);
+  useEffect(() => {
+    let gone = false;
+    source.tree().then((t) => { if (!gone) setPictures(t.files.map((f) => f.path).filter((p) => p.startsWith(book.folder + '/Pictures/') && /\.(png|jpe?g)$/i.test(p)).map((p) => p.slice(book.folder.length + 10))); }).catch(() => { /* offline */ });
+    return () => { gone = true; };
+  }, [source, book.folder]);
+  /** A picture from the device saved into the book's Pictures folder under a name no other picture has: its name. */
+  const savePicture = async (f: File): Promise<string | null> => {
+    if (!/^image\/(png|jpeg)$/.test(f.type)) { setSaid({ error: true, text: 'That picture is not a PNG or JPEG. Save it as one and choose it again.' }); return null; }
+    if (f.size > 5 * 1024 * 1024) { setSaid({ error: true, text: 'That picture is over 5 MB, which makes the book heavy to download. Choose a smaller one.' }); return null; }
     setSaid({ error: false, text: 'Saving the picture…' });
     // A name no other picture of the book has, so no picture is written over.
     let name = pictureName(f.name, f.type);
@@ -354,7 +368,15 @@ function ChapterPanel({ source, index, book, chapter, label, sendText, sendFiles
       for (let n = 2; have.has((book.folder + '/Pictures/' + name).toLowerCase()); n++) name = stem + '-' + n + ext;
     } catch { /* offline: the save below says so */ }
     const problem = await sendFiles([{ path: book.folder + '/Pictures/' + name, taken: 'refuse', base64: await fileBase64(f), message: 'pictures: ' + name + ' for ' + book.title }]);
-    if (problem) { setSaid({ error: true, text: problem }); return; }
+    if (problem) { setSaid({ error: true, text: problem }); return null; }
+    setSaid(null);
+    setPictures((p) => p.concat(name));
+    return name;
+  };
+  const addPicture = async (f: File | undefined) => {
+    if (!f) return;
+    const name = await savePicture(f);
+    if (!name) return;
     if (put('picture', name)) setSaid({ error: false, text: 'Picture saved in the book\'s Pictures folder and put in the chapter.' });
   };
   return (
@@ -365,7 +387,7 @@ function ChapterPanel({ source, index, book, chapter, label, sendText, sendFiles
         <p class="hint">{chapter.words.toLocaleString()} words. Change a line here and it changes in Sparrow too: it is the same chapter.</p>
         <details class="gull-chapter-settings">
           <summary>Chapter settings: {label.replace(/:.*$/, '')}</summary>
-          <ChapterSettings index={index} book={book} chapter={chapter} label={chapter.parts.length ? label : ''} sendText={sendText} go={go} />
+          <ChapterSettings index={index} book={book} chapter={chapter} label={chapter.parts.length ? label : ''} sendText={sendText} go={go} pictures={pictures} upload={savePicture} />
         </details>
         <div class="gull-insert" role="toolbar" aria-label="Insert in the chapter">
           <span class="gull-insert-label">Insert</span>
@@ -375,15 +397,50 @@ function ChapterPanel({ source, index, book, chapter, label, sendText, sendFiles
           <StoreLinkPicker index={index} onPick={putLink} />
         </div>
         {said && <p class={said.error ? 'error' : 'hint'} role="status">{said.text}</p>}
+        <ChapterPictures notes={notes} live={bodies} boxes={boxes} />
       </header>
       {notes.map((n, i) => (
         <div key={n.path} class="gull-scene">
           {i > 0 && <p class="gull-break" aria-hidden="true">* * *</p>}
-          <SceneBox source={source} note={n} label={'The words of ' + (str(n.data.title) || 'this scene')} onLive={onLive} onCaret={caret} onSaved={onSaved} onState={onState} commands={commands} />
+          <SceneBox source={source} note={n} label={'The words of ' + (str(n.data.title) || 'this scene')} onLive={live} onCaret={caret} onSaved={onSaved} onState={onState} commands={commands} />
         </div>
       ))}
       {!notes.length && <p class="hint">This chapter has no scenes.</p>}
     </div>
+  );
+}
+
+/** The chapter's pictures with their size, wrap and caption (2026-12-19, Vellum's picture settings). A change is made in
+ * the scene's own words, where the picture is written, so it saves as typing does. */
+function ChapterPictures({ notes, live, boxes }: { notes: NoteRecord[]; live: Record<string, string>; boxes: { current: Record<string, { current: EditorCommands | null }> } }) {
+  const all: { path: string; k: number; spot: PictureSpot }[] = [];
+  notes.forEach((n) => picturesIn(live[n.path] != null ? live[n.path] : n.body).forEach((spot, k) => all.push({ path: n.path, k, spot })));
+  if (!all.length) return null;
+  const change = (path: string, k: number, v: Partial<PictureSpot>) => {
+    const c = boxes.current[path] ? boxes.current[path].current : null;
+    if (!c) return;
+    const spot = picturesIn(c.text())[k];
+    if (!spot) return;
+    c.replaceRange(spot.start, spot.end, pictureText({ ...spot, ...v }));
+  };
+  return (
+    <details class="gull-pictures">
+      <summary>Pictures in this chapter ({all.length})</summary>
+      {all.map(({ path, k, spot }) => (
+        <div class="gull-picture-row" key={path + ':' + k + ':' + spot.file}>
+          <span class="t">{spot.file}</span>
+          <select aria-label={'Size of ' + spot.file} value={spot.size} onChange={(e) => change(path, k, { size: (e.target as HTMLSelectElement).value })}>
+            {Kindle.PICTURE_SIZES.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
+          </select>
+          <select aria-label={'Text round ' + spot.file} value={spot.wrap} disabled={spot.size === 'full'} onChange={(e) => change(path, k, { wrap: (e.target as HTMLSelectElement).value })}>
+            {Kindle.PICTURE_WRAPS.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
+          </select>
+          <input aria-label={'Caption of ' + spot.file} placeholder="Caption (optional)" value={spot.caption} onChange={(e) => change(path, k, { caption: (e.target as HTMLInputElement).value })} />
+          <input aria-label={'Words for readers who cannot see ' + spot.file} placeholder="What it shows, for screen readers" value={spot.alt} onChange={(e) => change(path, k, { alt: (e.target as HTMLInputElement).value })} />
+        </div>
+      ))}
+      <p class="hint">Text runs round a picture only when it is not full width. Kindle shows the caption under the picture in small italics.</p>
+    </details>
   );
 }
 
@@ -644,6 +701,9 @@ const DETAILS: [string, string, string][] = [
   ['subtitle', 'Subtitle', 'As in KDP\'s Subtitle box. Shown on the title page.'],
   ['author', 'Author', 'As on the cover.'],
   ['publisher', 'Publisher', 'Shown at the foot of the title page, as on the copyright page.'],
+  ['isbn', 'Ebook ISBN', 'Only if this ebook has an ISBN of its own (KDP does not need one). Written in the file; never the paperback\'s.'],
+  ['language', 'Language', 'A code: en, en-GB, en-US, de, fr. Empty means English. Readers\' devices use it for the dictionary and hyphens.'],
+  ['contributors', 'Others credited', 'Role: Name, with | between, as "Editor: Jane Doe | Cover: Sam Lee". Written in the file\'s details for the stores.'],
   ['amazon_url', 'Kindle link', 'The book\'s Amazon link, once it is on sale or on pre-order. Every Kindle file\'s Also by page in the series links to it.'],
   ['apple_url', 'Apple Books link', 'Once it is on sale there. The Apple Books file links here instead of Amazon.'],
   ['kobo_url', 'Kobo link', 'Once it is on sale there. Used by the Kobo file.'],
@@ -694,6 +754,91 @@ function TitlePanel({ index, book, sendText, cover }: { index: VaultIndex; book:
   );
 }
 
+/** The cover as a JPEG, as the stores' listing pages ask (KDP: JPEG or TIFF). A JPEG is kept as it is; a PNG is drawn
+ * again as a JPEG on a white ground. */
+async function asJpeg(cover: { bytes: Uint8Array; type: string }): Promise<Uint8Array> {
+  if (cover.type !== 'image/png') return cover.bytes;
+  const img = await createImageBitmap(new Blob([cover.bytes as BlobPart], { type: 'image/png' }));
+  const c = document.createElement('canvas');
+  c.width = img.width; c.height = img.height;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(img, 0, 0);
+  const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', 0.92));
+  if (!blob) throw new Error('the cover could not be made into a JPEG');
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+// ---------------------------------------------------------------------------------------------------- find and replace
+
+/** Find and replace in the book's chapters (2026-12-19, Vellum's Find and Replace). A replace saves the scenes as the
+ * writing box does, all in one save; a scene with words still waiting on this device is left alone and named. */
+function FindPanel({ source, index, parts, live, sendScenes, go, onClose }: {
+  source: VaultSource; index: VaultIndex; parts: GullPart[]; live: Record<string, string>; sendScenes: SendScenes; go: (id: string) => void; onClose: () => void;
+}) {
+  const [query, setQuery] = useState('');
+  const [by, setBy] = useState('');
+  const [o, setO] = useState<FindOptions>({ matchCase: false, wholeWords: false });
+  const [said, setSaid] = useState<{ error: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const hits = useMemo(() => findIn(parts, index, query, o), [parts, index, query, o]);
+  const waiting = (path: string) => {
+    if (live[path] != null && index.notes[path] && live[path] !== index.notes[path].body) return true;
+    const d = loadDrafts(source.key)[path];
+    return Boolean(d && isUnsaved(d));
+  };
+  const replace = async (only: FindHit | null) => {
+    const paths = only ? [only.path] : hits.map((h) => h.path).filter((p, i, a) => a.indexOf(p) === i);
+    const held = paths.filter(waiting);
+    const changes: { path: string; was: string; body: string }[] = [];
+    let count = 0;
+    paths.filter((p) => !waiting(p)).forEach((p) => {
+      const was = index.notes[p].body;
+      const r = replaceIn(was, query, o, by, only ? only.at : -1);
+      if (r.count) { changes.push({ path: p, was, body: r.text }); count += r.count; }
+    });
+    const names = held.map((p) => str(index.notes[p] && index.notes[p].data.title) || p);
+    if (!changes.length) { setSaid({ error: true, text: held.length ? 'Nothing replaced: ' + names.join(', ') + ' still has words saving from this device. Try again in a moment.' : 'Nothing to replace.' }); return; }
+    setBusy(true);
+    const problem = await sendScenes(changes);
+    setBusy(false);
+    setSaid(problem ? { error: true, text: problem } : { error: false, text: 'Replaced ' + count + (count === 1 ? ' time' : ' times') + ' in ' + changes.length + (changes.length === 1 ? ' scene' : ' scenes') + '. Sparrow has it too.' +
+      (held.length ? ' Left alone, still saving from this device: ' + names.join(', ') + '.' : '') });
+  };
+  const shown = hits.slice(0, 200);
+  return (
+    <div class="gull-panel gull-find">
+      <h2>Find and replace</h2>
+      <p class="hint">In the chapters' words. A replace changes the scenes themselves, the same ones you write in Sparrow; Sparrow keeps the history, so nothing is lost.</p>
+      <label class="gull-field"><span>Find</span><input value={query} autocomplete="off" onInput={(e) => { setQuery((e.target as HTMLInputElement).value); setSaid(null); }} /></label>
+      <label class="gull-field"><span>Replace with</span><input value={by} autocomplete="off" onInput={(e) => setBy((e.target as HTMLInputElement).value)} /></label>
+      <div class="gull-find-options">
+        <label class="gull-check-row"><input type="checkbox" checked={o.matchCase} onChange={(e) => setO({ ...o, matchCase: (e.target as HTMLInputElement).checked })} /><span>Match capitals</span></label>
+        <label class="gull-check-row"><input type="checkbox" checked={o.wholeWords} onChange={(e) => setO({ ...o, wholeWords: (e.target as HTMLInputElement).checked })} /><span>Whole words only</span></label>
+      </div>
+      <p class="buttons">
+        <button type="button" class="primary" disabled={busy || !hits.length} onClick={() => void replace(null)}>Replace all{hits.length ? ' (' + hits.length + ')' : ''}</button>
+        <button type="button" class="link" onClick={onClose}>Close</button>
+      </p>
+      {said && <p class={said.error ? 'error' : 'hint'} role="status">{said.text}</p>}
+      {query && <p class="hint" role="status">{hits.length ? 'Found ' + hits.length + (hits.length === 1 ? ' time' : ' times') + '.' : 'Not found in the chapters.'}</p>}
+      <ul class="gull-hits">
+        {shown.map((h) => (
+          <li key={h.path + ':' + h.at}>
+            <button type="button" class="gull-hit" onClick={() => go(h.partId)}>
+              <span class="sub">{chapterLabel(h.chapter)}</span>
+              <span>…{h.before}<mark>{h.match}</mark>{h.after}…</span>
+            </button>
+            <button type="button" class="link" disabled={busy} onClick={() => void replace(h)}>Replace</button>
+          </li>
+        ))}
+      </ul>
+      {hits.length > shown.length && <p class="hint">And {hits.length - shown.length} more.</p>}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------------------------------- check and make
 
 function CheckPanel({ source, schema, index, book, check, shop, setShop, onClose }: {
@@ -718,6 +863,33 @@ function CheckPanel({ source, schema, index, book, check, shop, setShop, onClose
       setBusy(false);
     }
   };
+  // Every store's file in one press (2026-12-19), with the cover as a JPEG for the stores' listing pages, in one zip.
+  const makeAll = async () => {
+    setBusy(true);
+    setSaid({ error: false, text: 'Making every store\'s file…' });
+    try {
+      const when = new Date();
+      const files: { name: string; data: Uint8Array }[] = [];
+      const fix: string[] = [];
+      let cover: { bytes: Uint8Array; type: string } | undefined;
+      let base = '';
+      for (const st of Kindle.STORES) {
+        const k = await kindleFile(source, schema, index, book, when, undefined, st.key);
+        files.push({ name: k.name, data: k.bytes });
+        if (k.check.problems.length) fix.push(st.label + ' (' + k.check.problems.length + ')');
+        if (!cover && k.input.cover) cover = k.input.cover;
+        if (!base) base = k.name.replace(/\.epub$/, '');
+      }
+      if (cover) files.push({ name: base.replace(/ \d{4}-\d{2}-\d{2}$/, '') + ' cover.jpg', data: await asJpeg(cover) });
+      downloadBytes(zip(files, when), base + ' all stores.zip', 'application/zip');
+      setSaid({ error: fix.length > 0, text: 'Made ' + Kindle.STORES.length + ' files' + (cover ? ' and the cover as a JPEG for the stores\' listing pages' : '') + ', in one zip. Look for it in your downloads.' +
+        (fix.length ? ' Check these before you upload: ' + fix.join(', ') + '.' : '') + (cover ? '' : ' There is no cover yet: add it on Book details in Sparrow.') });
+    } catch (e) {
+      setSaid({ error: true, text: 'The files could not be made: ' + (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
   const { problems, good } = check;
   return (
     <div class="gull-panel gull-check">
@@ -730,6 +902,7 @@ function CheckPanel({ source, schema, index, book, check, shop, setShop, onClose
       <p class="buttons">
         <button type="button" class="primary" disabled={busy} onClick={() => void make(false)}>Make the {store.label} file</button>
         {problems.length > 0 && <button type="button" class="link" disabled={busy} onClick={() => void make(true)}>Download anyway</button>}
+        <button type="button" disabled={busy} onClick={() => void makeAll()}>Every store at once</button>
         <button type="button" class="link" onClick={onClose}>Close</button>
       </p>
       {said && <p class={said.error ? 'error' : 'hint'} role="status">{said.text}</p>}

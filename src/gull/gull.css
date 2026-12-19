@@ -201,3 +201,19 @@ select.gull-storelink, .gull-follow select { min-height: 44px; font: inherit; pa
 .gull-volume .num { text-transform: uppercase; letter-spacing: .08em; font-size: .85em; color: var(--g-muted); margin: 0; }
 .gull-volume h2 { margin-top: 4px; }
 select.gull-add-link { min-height: 44px; }
+
+/* Picture settings in a chapter (2026-12-19) */
+.gull-pictures { margin: 8px 0; }
+.gull-pictures summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.gull-picture-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 8px; align-items: center; margin: 8px 0; padding-bottom: 8px; border-bottom: 1px solid var(--g-line); }
+.gull-picture-row .t { font-weight: 600; overflow-wrap: anywhere; }
+.gull-picture-row input { grid-column: 1 / -1; }
+.gull-picture-row select, .gull-picture-row input { min-height: 44px; }
+
+/* Find and replace (2026-12-19) */
+.gull-find-options { display: flex; flex-wrap: wrap; gap: 0 20px; }
+.gull-hits { list-style: none; margin: 8px 0; padding: 0; }
+.gull-hits li { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--g-line); }
+.gull-hit { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 8px 0; min-height: 44px; color: var(--g-text); display: flex; flex-direction: column; gap: 2px; }
+.gull-hit .sub { font-size: .85em; color: var(--g-muted); }
+.gull-hit mark { background: var(--g-accent-soft); color: inherit; border-radius: 3px; padding: 0 2px; }

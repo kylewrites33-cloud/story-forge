@@ -1,6 +1,7 @@
 // What Gull's Insert row puts in a scene (phase 3b): Vellum's letters, text messages, quotes, verse, centred lines, page
 // breaks and pictures, written as the plain Markdown the shared Kindle section reads (`::: letter` ... `:::`). No DOM
 // here, so the tests can check it.
+import { Kindle } from '../lib/kindle.js';
 
 export type InsertKind = 'letter' | 'texts' | 'quote' | 'verse' | 'center' | 'page-break' | 'picture';
 
@@ -32,7 +33,7 @@ export interface Insertion {
   select: [number, number];
 }
 
-const FENCE = /^\s*:::\s*(letter|texts|quote|verse|center)\b/i;
+const FENCE = /^\s*:::\s*(letter|texts|quote|verse|center|picture|follow)\b/i;
 const CLOSE = /^\s*:::\s*$/;
 
 /** Where a block goes when no words are selected: after the paragraph the cursor is in, or after the whole block when
@@ -99,4 +100,49 @@ export function storeLinkInsertion(text: string, start: number, end: number, tit
   const words = chosen || 'Get ' + title + ' here';
   const link = '[' + words + '](book:' + title.replace(/[()]/g, '') + ')';
   return { start, end, text: link, select: [start + 1, start + 1 + words.length] };
+}
+
+// ---------------------------------------------------------------------------------------------------- picture settings
+// A picture's size, wrap and caption (2026-12-19, Vellum's picture settings): a plain picture line when it has none, a
+// `::: picture half left` block around the picture line and its caption when it has any (Kindle.pictureBlock reads it).
+
+const PIC_LINE = /^!\[([^\]]*)\]\(([^/\\)\s]+\.(?:png|jpe?g))\)$/i;
+const PIC_OPEN = /^\s*:::\s*picture\b\s*(.*?)\s*$/i;
+
+export interface PictureSpot { start: number; end: number; alt: string; file: string; size: string; wrap: string; caption: string }
+
+/** The pictures in a scene's text, in order, with the stretch each is written in. */
+export function picturesIn(text: string): PictureSpot[] {
+  const out: PictureSpot[] = [];
+  const lines = text.split('\n');
+  const at: number[] = [];
+  let pos = 0;
+  lines.forEach((l) => { at.push(pos); pos += l.length + 1; });
+  const blank = (i: number) => i < 0 || i >= lines.length || !lines[i].trim();
+  for (let i = 0; i < lines.length; i++) {
+    const o = PIC_OPEN.exec(lines[i]);
+    if (o) {
+      let j = i + 1;
+      while (j < lines.length && !CLOSE.test(lines[j])) j++;
+      if (j >= lines.length) break;
+      const pb = Kindle.pictureBlock(o[1], lines.slice(i + 1, j).join('\n'));
+      if (pb) out.push({ start: at[i], end: at[j] + lines[j].length, ...pb });
+      i = j;
+      continue;
+    }
+    if (FENCE.test(lines[i])) { let j = i + 1; while (j < lines.length && !CLOSE.test(lines[j])) j++; i = j; continue; }
+    const m = PIC_LINE.exec(lines[i].trim());
+    if (m && blank(i - 1) && blank(i + 1)) out.push({ start: at[i], end: at[i] + lines[i].length, alt: m[1], file: m[2], size: 'full', wrap: 'none', caption: '' });
+  }
+  return out;
+}
+
+/** A picture written back with its settings. */
+export function pictureText(p: { alt: string; file: string; size: string; wrap: string; caption: string }): string {
+  const line = '![' + p.alt.replace(/[[\]\n]/g, ' ').trim() + '](' + p.file + ')';
+  const size = p.size && p.size !== 'full' ? p.size : '';
+  const wrap = size && p.wrap && p.wrap !== 'none' ? p.wrap : '';
+  const caption = p.caption.replace(/\n+/g, ' ').trim();
+  if (!size && !caption) return line;
+  return ['::: picture' + (size ? ' ' + size : '') + (wrap ? ' ' + wrap : ''), line].concat(caption ? [caption] : []).concat([':::']).join('\n');
 }

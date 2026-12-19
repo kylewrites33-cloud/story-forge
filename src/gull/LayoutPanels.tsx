@@ -36,7 +36,13 @@ const copy = (l: BookLayout): BookLayout => ({ chapters: { ...l.chapters }, part
 const PART_WORDS = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
 
 /** A chapter's settings, over its text. */
-export function ChapterSettings({ index, book, chapter, label, sendText, go }: { index: VaultIndex; book: BookEntry; chapter: GullChapter; label: string; sendText: SendText; go: (id: string) => void }) {
+export function ChapterSettings({ index, book, chapter, label, sendText, go, pictures = [], upload }: {
+  index: VaultIndex; book: BookEntry; chapter: GullChapter; label: string; sendText: SendText; go: (id: string) => void;
+  /** The book's pictures (its Pictures folder), for a picture over the heading. */
+  pictures?: string[];
+  /** Saves a picture from the device into the book's Pictures folder; its file name, or null when it did not save. */
+  upload?: (f: File) => Promise<string | null>;
+}) {
   const { layout, save, said } = useLayout(index, book, sendText);
   const id = chapter.key.toUpperCase();
   const set = layout.chapters[id] || { kind: 'chapter', subtitle: '', heading: 'shown' as const };
@@ -78,6 +84,21 @@ export function ChapterSettings({ index, book, chapter, label, sendText, go }: {
         <div class="gull-choices" role="group" aria-label="Heading">
           <button type="button" aria-pressed={set.heading !== 'hidden'} class={set.heading !== 'hidden' ? 'on' : ''} onClick={() => void put({ heading: 'shown' }, 'Saved.')}>Shown</button>
           <button type="button" aria-pressed={set.heading === 'hidden'} class={set.heading === 'hidden' ? 'on' : ''} onClick={() => void put({ heading: 'hidden' }, 'Saved. The heading is hidden; the chapter is still in the contents.')}>Hidden</button>
+        </div>
+      </div>
+      <div class="gull-look-row">
+        <span class="gull-look-label">Picture</span>
+        <div class="gull-choices">
+          <select aria-label="A picture over this chapter's heading" value={set.picture || ''} onChange={(e) => { const v = (e.target as HTMLSelectElement).value; void put({ picture: v || undefined }, v ? 'Saved. ' + v + ' shows over this chapter\'s heading, in place of the look\'s heading picture.' : 'Saved. No picture of its own.'); }}>
+            <option value="">None of its own</option>
+            {pictures.concat(set.picture && pictures.indexOf(set.picture) < 0 ? [set.picture] : []).map((f) => <option key={f} value={f}>{f}</option>)}
+          </select>
+          {upload && <label class="button">New picture…<input type="file" accept="image/png,image/jpeg" hidden onChange={(e) => {
+            const i = e.target as HTMLInputElement;
+            const f = i.files ? i.files[0] : undefined;
+            i.value = '';
+            if (f) void upload(f).then((name) => { if (name) void put({ picture: name }, 'Saved. ' + name + ' shows over this chapter\'s heading.'); });
+          }} /></label>}
         </div>
       </div>
       <div class="gull-look-row">

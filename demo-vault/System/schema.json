@@ -200,6 +200,18 @@
           "type": "string",
           "description": "The publisher name for the title page and the Kindle file, as on the copyright page (\"Kyle Writes\"). Empty: none shown."
         },
+        "isbn": {
+          "type": "string",
+          "description": "The ebook's ISBN (Gull, 2026-12-19), if it has its own; written in the file beside its id. KDP does not need one. Set on Gull's Title page."
+        },
+        "language": {
+          "type": "string",
+          "description": "The book's language as a code (en, en-GB, de); en when empty. Written in the file for readers' devices and stores (Gull, 2026-12-19)."
+        },
+        "contributors": {
+          "type": "string",
+          "description": "Others credited in the file, Role: Name, with | between (\"Editor: Jane Doe | Cover: Sam Lee\"); roles Gull knows are editor, illustrator, cover, translator, narrator, foreword, afterword, designer, photographer, maps, proofreader (Gull, 2026-12-19)."
+        },
         "amazon_url": {
           "type": "string",
           "description": "The book's Kindle store link (https://www.amazon.com/dp/<ASIN>), once it is on sale or on pre-order. Every Also by page in the series links to it (2026-11-14)."
@@ -3113,6 +3125,14 @@
           ],
           "default": "reader",
           "description": "reader (the device decides), auto (words split at line ends) or off."
+        },
+        "blocks": {
+          "enum": [
+            "split",
+            "keep"
+          ],
+          "default": "split",
+          "description": "System screens, letters, quotes, verse, texts and pictures: split across pages as Vellum does (split), or each kept whole on one page (keep). Gull, 2026-12-19."
         },
         "logo": {
           "type": "string",

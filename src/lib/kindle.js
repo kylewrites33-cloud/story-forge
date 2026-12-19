@@ -174,10 +174,11 @@ export const Kindle = (() => {
     scene_break: [['stars', '* * *'], ['dots', '\u00b7 \u00b7 \u00b7'], ['line', 'A short line'], ['space', 'A blank space'], ['ornament', 'An ornament']],
     ornament: [['fleuron', '\u2766'], ['leaf', '\u2767'], ['diamonds', '\u25c6 \u25c6 \u25c6'], ['star', '\u2726'], ['flower', '\u2741'], ['lozenge', '\u2756'], ['picture', 'My own picture']],
     paragraphs: [['indented', 'Indented'], ['spaced', 'Spaced, no indent']],
-    hyphenation: [['reader', 'As the reader\'s device does'], ['auto', 'On'], ['off', 'Off']]
+    hyphenation: [['reader', 'As the reader\'s device does'], ['auto', 'On'], ['off', 'Off']],
+    blocks: [['split', 'Split across pages'], ['keep', 'Kept on one page']]
   };
   const LOOK_DEFAULT = { chapter_number: 'numeral', heading_align: 'center', heading_style: 'classic', heading_size: 'medium', heading_font: 'body',
-    first_paragraph: 'plain', after_break: 'plain', scene_break: 'stars', ornament: 'fleuron', paragraphs: 'indented', hyphenation: 'reader' };
+    first_paragraph: 'plain', after_break: 'plain', scene_break: 'stars', ornament: 'fleuron', paragraphs: 'indented', hyphenation: 'reader', blocks: 'split' };
   // Pictures the look can carry, each a file in the `Look/` folder beside the look's note (a name, not a path).
   const LOOK_PICTURES = ['heading_image', 'logo', 'break_image'];
 
@@ -336,6 +337,8 @@ export const Kindle = (() => {
     if (l.paragraphs === 'spaced') out.push('p{text-indent:0;margin-bottom:0.8em;}', 'div.screen p{margin-bottom:0;}');
     if (l.hyphenation === 'auto') out.push('p{-webkit-hyphens:auto;hyphens:auto;adobe-hyphenate:auto;}');
     if (l.hyphenation === 'off') out.push('p{-webkit-hyphens:none;hyphens:none;adobe-hyphenate:none;}');
+    // System screens, letters, quotes, verse, texts and pictures kept whole on one page (2026-12-19; Vellum splits them).
+    if (l.blocks === 'keep') out.push('div.screen,div.letter,blockquote.quote,div.verse,div.center,div.texts,div.pic{page-break-inside:avoid;break-inside:avoid;}');
     return out.length ? out.join('\n') + '\n' : '';
   }
 
@@ -361,7 +364,8 @@ export const Kindle = (() => {
       return label ? '<span class="num">' + label + '</span> ' : '';
     });
     out = out.split('<p class="break">* * *</p>').join(breakHtml(l));
-    if (l.heading_image) out = out.replace(/<section epub:type="(?:chapter|prologue|epilogue)">/, (m) => m + '<div class="hpic"><img src="' + pictureName('heading_image', l.heading_image) + '" alt=""/></div>');
+    // A chapter's own heading picture (its Book Layout) takes the place of the look's.
+    if (l.heading_image && out.indexOf('<div class="hpic cpic">') < 0) out = out.replace(/<section epub:type="(?:chapter|prologue|epilogue)">/, (m) => m + '<div class="hpic"><img src="' + pictureName('heading_image', l.heading_image) + '" alt=""/></div>');
     let k = 0;
     out = out.replace(/<p class="first">[^<]*/g, (p) => opening(p, k++ === 0 ? l.first_paragraph : l.after_break));
     return out;
@@ -553,8 +557,27 @@ export const Kindle = (() => {
   //   ::: letter | texts [who is on the right] | quote | verse | center      the block's words, then a line with ::: alone
   //   ::: page-break                                                            alone, needs no closing line
   //   ![words](Map.png)                                                         a paragraph alone: a picture from Pictures/
+  //   ::: picture [small|half|large] [left|right]                               a picture with its size, wrap and caption
+  //   ![words](Map.png)                                                         (2026-12-19): the picture line, then the
+  //   The caption.                                                              caption's lines, then ::: alone
+  //   :::
   // A ::: line whose kind is not one of these stays as written, and the ready check lists it.
-  const BLOCK_KINDS = ['letter', 'texts', 'quote', 'verse', 'center', 'follow'];
+  const BLOCK_KINDS = ['letter', 'texts', 'quote', 'verse', 'center', 'follow', 'picture'];
+  const PICTURE_SIZES = [['full', 'Full width'], ['large', 'Large'], ['half', 'Half'], ['small', 'Small']];
+  const PICTURE_WRAPS = [['none', 'On its own'], ['left', 'Text round it, on the left'], ['right', 'Text round it, on the right']];
+  // A picture block's options and caption: { alt, file, size, wrap, caption }, or null when its first line is no picture.
+  function pictureBlock(opt, text) {
+    const lines = String(text || '').split('\n');
+    const i = lines.findIndex((l) => l.trim());
+    const pic = i >= 0 ? PICTURE_PARA.exec(lines[i].trim()) : null;
+    if (!pic) return null;
+    const words = String(opt || '').toLowerCase().split(/\s+/);
+    const size = (PICTURE_SIZES.find((z) => words.indexOf(z[0]) >= 0) || ['full'])[0];
+    let wrap = (PICTURE_WRAPS.find((w) => w[0] !== 'none' && words.indexOf(w[0]) >= 0) || ['none'])[0];
+    // Text runs round a picture only beside it: a full-width picture leaves no room, so it stands on its own.
+    if (size === 'full') wrap = 'none';
+    return { alt: pic[1], file: pic[2], size, wrap, caption: lines.slice(i + 1).join('\n').trim() };
+  }
   const FENCE_OPEN = /^\s*:::\s*([a-z-]+)\s*(.*?)\s*$/i;
   const FENCE_CLOSE = /^\s*:::\s*$/;
   const PICTURE_PARA = /^!\[([^\]]*)\]\(([^/\\)\s]+\.(?:png|jpe?g))\)$/i;
@@ -589,13 +612,27 @@ export const Kindle = (() => {
     // A block never closed stays as written, so the ready check shows its ::: line instead of losing the chapter's end.
     if (block) prose.push(block.open, ...block.lines);
     flush();
-    out.forEach((s) => { if (s.type === 'block') { s.text = s.lines.join('\n').replace(/^\n+|\n+$/g, ''); delete s.lines; delete s.open; } });
+    out.forEach((s, i) => {
+      if (s.type !== 'block') return;
+      s.text = s.lines.join('\n').replace(/^\n+|\n+$/g, '');
+      // A picture block is a picture with its settings; one with no picture line stays as written for the check.
+      if (s.kind === 'picture') {
+        const pb = pictureBlock(s.opt, s.text);
+        out[i] = pb ? Object.assign({ type: 'picture' }, pb) : { type: 'prose', text: s.open + '\n' + s.lines.join('\n') + '\n:::' };
+        return;
+      }
+      delete s.lines; delete s.open;
+    });
     return out;
   }
 
   // Every picture file a run of text names on a paragraph of its own (for gathering them from the vault).
   function pictureFiles(text) {
     return segments(text).filter((s) => s.type === 'picture').map((s) => s.file);
+  }
+  // The chapters' own heading pictures in a layout, as picture lines, to be gathered with the chapters' words.
+  function layoutPictureTexts(layout) {
+    return Object.keys((layout && layout.chapters) || {}).map((id) => layout.chapters[id].picture).filter(Boolean).map((f) => '![](' + f + ')');
   }
 
   // ------------------------------------------------------------------ follow-me links (2026-12-19)
@@ -654,7 +691,11 @@ export const Kindle = (() => {
   function blockHtml(seg, f) {
     if (seg.type === 'page-break') return '<hr class="pagebreak"/>';
     if (seg.kind === 'follow') return followHtml(seg.text);
-    if (seg.type === 'picture') return '<div class="pic"><img src="pictures/' + x(seg.file) + '" alt="' + x(seg.alt) + '"/></div>';
+    if (seg.type === 'picture') {
+      const cls = 'pic' + (seg.size && seg.size !== 'full' ? ' s-' + seg.size : '') + (seg.wrap && seg.wrap !== 'none' ? ' w-' + seg.wrap : '');
+      return '<div class="' + cls + '"><img src="pictures/' + x(seg.file) + '" alt="' + x(seg.alt) + '"/>' +
+        (seg.caption ? '<p class="caption">' + f.inline(seg.caption.replace(/\n/g, ' ')) + '</p>' : '') + '</div>';
+    }
     const paras = seg.text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
     const lines = seg.text.split('\n');
     const dash = /^(?:—|--|-)\s*/;
@@ -713,6 +754,20 @@ export const Kindle = (() => {
     'div.texts p.me span.who{display:none;}',
     'div.pic{text-align:center;margin:1em 0;}',
     'div.pic img{max-width:100%;}',
+    'div.pic.s-large img{width:75%;}',
+    'div.pic.s-half img{width:50%;}',
+    'div.pic.s-small img{width:33%;}',
+    'div.pic p.caption{text-indent:0;text-align:center;font-size:0.85em;font-style:italic;margin:0.4em 0 0;}',
+    'div.pic.w-left,div.pic.w-right{margin:0.3em 0 0.6em;}',
+    'div.pic.w-left{float:left;margin-right:1em;}',
+    'div.pic.w-right{float:right;margin-left:1em;}',
+    'div.pic.w-left.s-large,div.pic.w-right.s-large{width:60%;}',
+    'div.pic.w-left.s-half,div.pic.w-right.s-half{width:50%;}',
+    'div.pic.w-left.s-small,div.pic.w-right.s-small{width:33%;}',
+    'div.pic.w-left img,div.pic.w-right img{width:100%;}',
+    'div.hpic.cpic{text-align:center;margin:1.5em 0 0;}',
+    'div.hpic.cpic img{max-width:60%;max-height:8em;}',
+    'div.hpic.cpic + h1.chapter{margin-top:0.8em;}',
     'hr.pagebreak{border:0;margin:0;page-break-after:always;}',
     'p.follow{text-align:center;text-indent:0;margin:1.2em 0;}',
     'p.follow a{text-decoration:none;margin:0 0.25em;}',
@@ -735,7 +790,7 @@ export const Kindle = (() => {
   //   ## Teaser: <book title>  chapters: 1; the words go before the next book's first chapters
   // A chapter is named by its chapter_id, never its number, so moving chapters never moves the settings.
   const CHAPTER_KINDS = [['chapter', 'Chapter'], ['prologue', 'Prologue'], ['epilogue', 'Epilogue'], ['interlude', 'Interlude'], ['unnumbered', 'No number']];
-  const LAYOUT_KEYS = { chapter: ['kind', 'subtitle', 'heading'], part: ['starts', 'subtitle'], teaser: ['chapters'] };
+  const LAYOUT_KEYS = { chapter: ['kind', 'subtitle', 'heading', 'picture'], part: ['starts', 'subtitle'], teaser: ['chapters'] };
 
   function layoutOf(body) {
     const out = { chapters: {}, parts: [], teasers: [] };
@@ -746,6 +801,9 @@ export const Kindle = (() => {
       if (cur.type === 'chapter' && /^CH-\d+$/i.test(cur.name)) {
         const kind = CHAPTER_KINDS.some((k) => k[0] === cur.v.kind) ? cur.v.kind : 'chapter';
         out.chapters[cur.name.toUpperCase()] = { kind, subtitle: cur.v.subtitle || '', heading: cur.v.heading === 'hidden' ? 'hidden' : 'shown' };
+        // A picture over this chapter's heading (2026-12-19), a file in the book's Pictures/ folder.
+        const pic = /^[^/\\]+\.(?:png|jpe?g)$/i.test(cur.v.picture || '') ? cur.v.picture : '';
+        if (pic) out.chapters[cur.name.toUpperCase()].picture = pic;
       }
       if (cur.type === 'part' && cur.name) out.parts.push({ name: cur.name, starts: String(cur.v.starts || '').toUpperCase(), subtitle: cur.v.subtitle || '', body: words });
       if (cur.type === 'teaser' && cur.name) out.teasers.push({ book: cur.name, chapters: Math.max(1, Math.min(5, parseInt(cur.v.chapters, 10) || 1)), body: words });
@@ -772,6 +830,7 @@ export const Kindle = (() => {
       if (c.kind && c.kind !== 'chapter') lines.push('kind: ' + c.kind);
       if (c.subtitle) lines.push('subtitle: ' + c.subtitle);
       if (c.heading === 'hidden') lines.push('heading: hidden');
+      if (c.picture) lines.push('picture: ' + c.picture);
       if (lines.length) out.push('## Chapter ' + id + '\n' + lines.join('\n'));
     });
     (layout.parts || []).forEach((p) => out.push('## Part: ' + p.name + '\nstarts: ' + p.starts + (p.subtitle ? '\nsubtitle: ' + p.subtitle : '') + (p.body ? '\n\n' + p.body : '')));
@@ -812,7 +871,7 @@ export const Kindle = (() => {
       const type = set.kind === 'prologue' || set.kind === 'epilogue' ? set.kind : 'chapter';
       const h = set.heading === 'hidden' ? '' : heading(label, title || (label ? '' : 'Unnumbered'), set.subtitle);
       pages.push({ id: 'ch' + String(i + 1).padStart(3, '0'), label: toc, kind: 'chapter', type: 'bodymatter', level: inPart ? 1 : 0, chapterKind: set.kind,
-        html: '<section epub:type="' + type + '">' + h + '\n' + body(c) + '</section>' });
+        html: '<section epub:type="' + type + '">' + (set.picture ? '<div class="hpic cpic"><img src="pictures/' + x(set.picture) + '" alt=""/></div>' : '') + h + '\n' + body(c) + '</section>' });
     });
     // A teaser whose book is not found (null) or has no chapters yet is left out; the others keep their numbers.
     (teasers || []).forEach((t, i) => {
@@ -847,6 +906,39 @@ export const Kindle = (() => {
   // Book 1 is in the set the next time it is made. A volume opens on its own title page ("Book One", its title and
   // subtitle), its chapters numbered afresh with its own layout (prologue, parts); the set's own front and back pages and
   // look go round them. box_contents: chapters (the default: each book's chapters under it) or books (the books alone).
+  // The file's details (2026-12-19, Kyle: "build them all"; Vellum's ISBN, contributors and language): from Book.md's
+  // isbn, language (a code: en, en-GB, de) and contributors ("Editor: Jane Doe | Cover: Sam Lee"). The file always has
+  // its own id (bookId); an ISBN goes in beside it. A role Gull does not know is a contributor.
+  const ROLES = { editor: 'edt', illustrator: 'ill', 'cover designer': 'cov', 'cover artist': 'cov', cover: 'cov', translator: 'trl', narrator: 'nrt',
+    foreword: 'aui', introduction: 'aui', afterword: 'aft', designer: 'bkd', 'book designer': 'bkd', photographer: 'pht', maps: 'ctg', map: 'ctg', cartographer: 'ctg', proofreader: 'pfr', contributor: 'ctb' };
+  function isbnOk(d) {
+    if (/^\d{13}$/.test(d)) return d.split('').reduce((n, c, i) => n + (+c) * (i % 2 ? 3 : 1), 0) % 10 === 0;
+    if (/^\d{9}[\dX]$/.test(d)) return d.split('').reduce((n, c, i) => n + (c === 'X' ? 10 : +c) * (10 - i), 0) % 11 === 0;
+    return false;
+  }
+  function bookMeta(data) {
+    data = data || {};
+    const lang = String(data.language || '').trim();
+    const raw = String(data.isbn || '').trim();
+    const digits = raw.replace(/[^0-9Xx]/g, '').toUpperCase();
+    const problems = [];
+    const language = /^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i.test(lang) ? lang : 'en';
+    if (lang && language !== lang) problems.push('The language "' + lang + '" is not a language code. Use one like en, en-GB or de, on the Title page.');
+    const isbn = digits && isbnOk(digits) ? digits : '';
+    if (raw && !isbn) problems.push('The ISBN "' + raw + '" is not a whole ISBN (its last digit does not check). Copy it again from where you bought it, on the Title page.');
+    const contributors = String(data.contributors || '').split('|').map((c) => c.trim()).filter(Boolean).map((c) => {
+      const m = /^([^:]{1,40}):\s*(.+)$/.exec(c);
+      return m ? { role: m[1].trim(), name: m[2].trim() } : { role: 'Contributor', name: c };
+    });
+    return { language, isbn, contributors, problems };
+  }
+  // The package file's lines for them (dc:language is written by the builders with the language).
+  function metaXml(meta, t) {
+    if (!meta) return '';
+    return (meta.isbn ? '<dc:identifier id="isbn">urn:isbn:' + meta.isbn + '</dc:identifier>' : '') +
+      (meta.contributors || []).map((c, i) => '<dc:contributor id="contrib' + (i + 1) + '">' + t(c.name) + '</dc:contributor><meta refines="#contrib' + (i + 1) + '" property="role" scheme="marc:relators">' + (ROLES[c.role.toLowerCase()] || 'ctb') + '</meta>').join('');
+  }
+
   function boxOf(data) {
     return String((data && data.box_set) || '').split('|').map((t) => t.trim()).filter(Boolean);
   }
@@ -904,6 +996,7 @@ export const Kindle = (() => {
 
   function check(input) {
     const problems = [], good = [];
+    (input.details || []).forEach((d) => problems.push(d));
     const chapters = input.pages.filter((p) => p.kind === 'chapter');
     const say = (list, max, one) => { list.slice(0, max).forEach((s) => problems.push(s)); if (list.length > max) problems.push(one(list.length - max)); };
     const notes = [], marks = [], quotes = [], titles = [], short = [], links = [];
@@ -954,5 +1047,5 @@ export const Kindle = (() => {
     return { problems, good };
   }
 
-  return { boxOf, arrangeSet, boxProblems, EVERY_MATTER, FOLLOW, FOLLOW_FONT, followService, followUrl, followItems, assetCss, withBookLinks, shelfOf, STORES, storeOf, storeLink, storeLinks, storeMeta, storeGaps, smart, CSS: CSS + BLOCK_CSS, LONG_SCREEN, BLOCK_KINDS, segments, pictureFiles, blockHtml, numberWord, LOOK_OPTIONS, LOOK_DEFAULT, LOOK_PICTURES, FONTS, FONT_DIR, ORNAMENT_FONT, STYLES, lookOf, lookAssets, lookReady, lookFiles, pictureName, chapterLabel, breakHtml, lookCss, dress, subtitleOf, titlePage, QUIET, CHAPTER_KINDS, layoutOf, layoutText, headingParts, arrange, navList, picturePage, pictureAssets, pictureHtml, matterSections, mergeMatter, alsoBy, bookMatter, imageSize, coverProblems, check };
+  return { PICTURE_SIZES, PICTURE_WRAPS, pictureBlock, layoutPictureTexts, bookMeta, metaXml, isbnOk, boxOf, arrangeSet, boxProblems, EVERY_MATTER, FOLLOW, FOLLOW_FONT, followService, followUrl, followItems, assetCss, withBookLinks, shelfOf, STORES, storeOf, storeLink, storeLinks, storeMeta, storeGaps, smart, CSS: CSS + BLOCK_CSS, LONG_SCREEN, BLOCK_KINDS, segments, pictureFiles, blockHtml, numberWord, LOOK_OPTIONS, LOOK_DEFAULT, LOOK_PICTURES, FONTS, FONT_DIR, ORNAMENT_FONT, STYLES, lookOf, lookAssets, lookReady, lookFiles, pictureName, chapterLabel, breakHtml, lookCss, dress, subtitleOf, titlePage, QUIET, CHAPTER_KINDS, layoutOf, layoutText, headingParts, arrange, navList, picturePage, pictureAssets, pictureHtml, matterSections, mergeMatter, alsoBy, bookMatter, imageSize, coverProblems, check };
 })();

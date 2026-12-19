@@ -418,3 +418,57 @@ export function boxSetNote(seriesName: string, title: string, books: BookEntry[]
     'stage: publish', 'author: ' + q(author), 'box_set: ' + q(boxLine(books.map((b) => b.title))), 'box_contents: chapters', '---', '',
     'A box set, made in Gull. Its books are made from their own chapters each time its file is made, so it never needs updating by hand.', ''].join('\n');
 }
+
+// ---------------------------------------------------------------------------------------------------- find and replace
+// Vellum's Find and Replace (2026-12-19): in the chapters' words, the scenes Sparrow writes to.
+
+export interface FindOptions { matchCase: boolean; wholeWords: boolean }
+/** One place a search finds: its scene, its chapter (the part to open), and the words round it. */
+export interface FindHit { path: string; partId: string; chapter: string; at: number; before: string; match: string; after: string }
+
+/** The search as a pattern, or null when there is nothing to look for. */
+export function findPattern(query: string, o: FindOptions): RegExp | null {
+  if (!query) return null;
+  const esc = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // Straight and curly quotes find each other, as Kyle types straight ones and the book shows curly ones.
+  const quotes = esc.replace(/['\u2018\u2019]/g, '[\'\u2018\u2019]').replace(/["\u201c\u201d]/g, '["\u201c\u201d]');
+  const body = o.wholeWords ? '(?<![\\p{L}\\p{N}_])' + quotes + '(?![\\p{L}\\p{N}_])' : quotes;
+  return new RegExp(body, 'gu' + (o.matchCase ? '' : 'i'));
+}
+
+/** Every place the words are found in the book's chapters, in reading order. `bodies` are words typed on this device. */
+export function findIn(parts: GullPart[], index: VaultIndex, query: string, o: FindOptions, bodies: Record<string, string> = {}): FindHit[] {
+  const re = findPattern(query, o);
+  if (!re) return [];
+  const out: FindHit[] = [];
+  parts.forEach((p) => {
+    if (p.kind !== 'chapter') return;
+    p.chapter.scenes.forEach((path) => {
+      const n = index.notes[path];
+      if (!n) return;
+      const text = bodies[path] != null ? bodies[path] : n.body;
+      re.lastIndex = 0;
+      for (let m = re.exec(text); m; m = re.exec(text)) {
+        if (!m[0]) { re.lastIndex++; continue; }
+        out.push({ path, partId: p.id, chapter: p.label, at: m.index, match: m[0],
+          before: text.slice(Math.max(0, m.index - 40), m.index).replace(/^\S*\s/, '').replace(/\s+/g, ' '),
+          after: text.slice(m.index + m[0].length, m.index + m[0].length + 40).replace(/\s\S*$/, '').replace(/\s+/g, ' ') });
+      }
+    });
+  });
+  return out;
+}
+
+/** A scene's words with every place found replaced (or only the one at `only`): the new words and how many changed. */
+export function replaceIn(text: string, query: string, o: FindOptions, by: string, only = -1): { text: string; count: number } {
+  const re = findPattern(query, o);
+  if (!re) return { text, count: 0 };
+  let count = 0;
+  const out = text.replace(re, (m, ...rest) => {
+    const at = rest[rest.length - 2] as number;
+    if (only >= 0 && at !== only) return m;
+    count++;
+    return by;
+  });
+  return { text: out, count };
+}

@@ -9,7 +9,7 @@
 import { exportName, isScreen, manuscript, pieces, zip } from './docx.ts';
 import { Frontmatter } from './frontmatter.js';
 import { Kindle } from './kindle.js';
-import type { BookLayout, BoxVolume, KindleLook, KindlePage, KindleSection, LookAsset } from './kindle.js';
+import type { BookLayout, BookMeta, BoxVolume, KindleLook, KindlePage, KindleSection, LookAsset } from './kindle.js';
 import type { Manuscript } from './docx.ts';
 import type { BookEntry, Schema, VaultIndex, VaultSource } from './types.ts';
 
@@ -135,6 +135,8 @@ export interface EpubInput {
   volumes?: (BoxVolume | null)[];
   /** A box set's contents: 'chapters' (the default) or 'books'. */
   boxContents?: string;
+  /** The file's details from Book.md (2026-12-19): ISBN, language, contributors (Kindle.bookMeta). */
+  meta?: BookMeta;
 }
 
 /** A teaser as the builder takes it: another book's title, the words before it, its first chapters. */
@@ -151,8 +153,9 @@ export function epubFiles(input: EpubInput, when: Date = new Date()): { files: {
   const matter = input.matter || [];
   const modified = when.toISOString().replace(/\.\d+Z$/, 'Z');
   const t = (s: string) => Kindle.smart(x(s));
+  const lang = input.meta && input.meta.language ? input.meta.language : 'en';
   const page = (label: string, body: string, type = '') => '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE html>\n' +
-    '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en"><head><meta charset="utf-8"/><title>' + t(label) +
+    '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="' + lang + '" lang="' + lang + '"><head><meta charset="utf-8"/><title>' + t(label) +
     '</title><link rel="stylesheet" type="text/css" href="style.css"/></head><body' + (type ? ' epub:type="' + type + '"' : '') + '>' + body + '</body></html>\n';
   const files: { name: string; data: string | Uint8Array }[] = [
     { name: 'mimetype', data: 'application/epub+zip' },
@@ -215,9 +218,9 @@ export function epubFiles(input: EpubInput, when: Date = new Date()): { files: {
       (s.number != null ? '<meta refines="#series" property="group-position">' + s.number + '</meta>' : '')
     : '';
   const sm = Kindle.storeMeta(input.store, (input.assets || []).some((a) => a.key === 'font' || a.key === 'ornaments'));
-  files.push({ name: 'OEBPS/content.opf', data: '<?xml version="1.0" encoding="UTF-8"?>\n<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid" xml:lang="en"' + sm.prefix + '><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">' +
-    '<dc:identifier id="bookid">urn:uuid:' + id + '</dc:identifier><dc:title>' + t(title) + '</dc:title><dc:language>en</dc:language>' + (author ? '<dc:creator>' + t(author) + '</dc:creator>' : '') +
-    (input.publisher ? '<dc:publisher>' + t(input.publisher) + '</dc:publisher>' : '') +
+  files.push({ name: 'OEBPS/content.opf', data: '<?xml version="1.0" encoding="UTF-8"?>\n<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid" xml:lang="' + lang + '"' + sm.prefix + '><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">' +
+    '<dc:identifier id="bookid">urn:uuid:' + id + '</dc:identifier><dc:title>' + t(title) + '</dc:title><dc:language>' + lang + '</dc:language>' + (author ? '<dc:creator>' + t(author) + '</dc:creator>' : '') +
+    (input.publisher ? '<dc:publisher>' + t(input.publisher) + '</dc:publisher>' : '') + Kindle.metaXml(input.meta, t) +
     series + '<meta property="dcterms:modified">' + modified + '</meta>' + sm.meta + (input.cover ? '<meta name="cover" content="cover"/>' : '') + '</metadata><manifest>' + items.join('') +
     '</manifest><spine toc="ncx">' + spine.join('') + '</spine></package>\n' });
   return { files, pages, dropped, unlinked };
@@ -335,11 +338,14 @@ export function isBoxSet(index: VaultIndex, book: BookEntry): boolean {
 
 /** The words of the book's chapters and its teasers' chapters, where pictures inside chapters are found; a box set's
  * books' chapters too. */
-export function chapterTexts(m: Manuscript, teasers: (Teaser | null)[] = [], volumes: (BoxVolume | null)[] | null = null): string[] {
+export function chapterTexts(m: Manuscript, teasers: (Teaser | null)[] = [], volumes: (BoxVolume | null)[] | null = null, layout: BookLayout | null = null): string[] {
   const all = m.chapters.slice();
   teasers.forEach((t) => { if (t) t.chapters.forEach((c) => all.push(c)); });
   (volumes || []).forEach((v) => { if (v) v.chapters.forEach((c) => all.push(c)); });
-  return all.map((c) => c.parts.join('\n\n'));
+  // The chapters' own heading pictures (2026-12-19), as picture lines.
+  const pics: string[] = Kindle.layoutPictureTexts(layout);
+  (volumes || []).forEach((v) => { if (v) Kindle.layoutPictureTexts(v.layout).forEach((t: string) => pics.push(t)); });
+  return all.map((c) => c.parts.join('\n\n')).concat(pics);
 }
 
 /** The pictures on front and back pages (a map) and inside chapters, found in the book's Pictures/ folder, else the
@@ -436,15 +442,15 @@ export async function kindleFile(source: VaultSource, schema: Schema, index: Vau
   const teasers = teasersOf(schema, index, layout);
   if (source.readBytes) {
     try {
-      for (const p of matterPictures((await source.tree()).files, matter, book, chapterTexts(m, teasers, volumes), (volumes || []).filter(Boolean).map((v) => v!.folder || ''))) assets.push({ key: p.key, path: p.path, name: p.name, type: p.type, data: new Uint8Array(await (await source.readBytes(p.path, p.sha)).arrayBuffer()) });
+      for (const p of matterPictures((await source.tree()).files, matter, book, chapterTexts(m, teasers, volumes, layout), (volumes || []).filter(Boolean).map((v) => v!.folder || ''))) assets.push({ key: p.key, path: p.path, name: p.name, type: p.type, data: new Uint8Array(await (await source.readBytes(p.path, p.sha)).arrayBuffer()) });
     } catch { /* offline: made without the picture */ }
   }
   const input: EpubInput = { title: book.title, author, manuscript: m, matter, cover, series: { name: book.seriesName, number: book.number },
     subtitle: Kindle.subtitleOf(book.title, data), publisher: str(data.publisher), look: ready.look, assets, layout, teasers, store: shop.key, shelf: shelfFor(index, shop.key),
-    volumes: volumes || undefined, boxContents: str(data.box_contents) };
+    volumes: volumes || undefined, boxContents: str(data.box_contents), meta: Kindle.bookMeta(data) };
   const made = epubFiles(input, when);
   const check = Kindle.check({ pages: made.pages, matter: sections, cover: cover ? cover.bytes : null, author, pictures: assets.filter((a) => a.key === 'picture').map((a) => a.name),
-    store: shop.key, dropped: made.dropped, unlinked: made.unlinked, gaps: Kindle.storeGaps(books, current, shop.key), box: volumes ? Kindle.boxProblems(Kindle.boxOf(data), volumes) : [] });
+    store: shop.key, dropped: made.dropped, unlinked: made.unlinked, gaps: Kindle.storeGaps(books, current, shop.key), box: volumes ? Kindle.boxProblems(Kindle.boxOf(data), volumes) : [], details: input.meta ? input.meta.problems : [] });
   const chapters = volumes ? volumes.reduce((n, v) => n + (v ? v.chapters.length : 0), 0) : m.chapters.length;
   const words = volumes ? made.pages.filter((p) => p.kind === 'chapter').reduce((n, p) => n + p.html.replace(/<[^>]*>/g, ' ').split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length, 0) : m.words;
   return { bytes: zip(made.files, when), name: exportName(book, when).replace(/\.docx$/, shop.suffix + '.epub'), chapters, words, missing, check, files: made.files, pages: made.pages, input };

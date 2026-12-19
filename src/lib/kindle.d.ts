@@ -3,13 +3,15 @@ export interface KindleSection { place: 'front' | 'back'; title: string; body: s
 export interface KindlePage { id: string; label: string; html: string; kind: 'title' | 'matter' | 'chapter' | 'part' | 'teaser' | 'volume' }
 /** A chapter as the builders take it (a manuscript's chapter). */
 export interface KindleChapter { id?: string; num?: number | null; heading: string; parts: string[] }
-export interface ChapterSetting { kind: string; subtitle: string; heading: 'shown' | 'hidden' }
+export interface ChapterSetting { kind: string; subtitle: string; heading: 'shown' | 'hidden'; picture?: string }
 export interface LayoutPart { name: string; starts: string; subtitle: string; body: string }
 export interface LayoutTeaser { book: string; chapters: number; body: string }
 /** A book's Book Layout note (Gull, phase 3): chapter settings by chapter_id, parts, teasers. */
 export interface BookLayout { chapters: Record<string, ChapterSetting>; parts: LayoutPart[]; teasers: LayoutTeaser[] }
 /** A body page as Kindle.arrange makes it. */
 export interface ArrangedPage { id: string; label: string; html: string; type: string; kind: 'chapter' | 'part' | 'teaser' | 'volume'; level: number; chapterKind?: string }
+/** The file's details from Book.md (2026-12-19). */
+export interface BookMeta { language: string; isbn: string; contributors: { role: string; name: string }[]; problems: string[] }
 /** One book of a box set (2026-12-19), as arrangeSet takes it. */
 export interface BoxVolume { title: string; subtitle: string; number: number | null; chapters: KindleChapter[]; layout: BookLayout; folder?: string }
 export interface PictureAsset { key: string; file: string; paths: string[]; name: string; type: string }
@@ -19,7 +21,7 @@ export interface TitleInfo { title: string; subtitle?: string; series?: string; 
 export type KindleLook = Record<string, string>;
 /** A file the look needs: where it is in the vault and the name it takes in the book. */
 /** A scene cut into plain prose and Gull's blocks (phase 3b). */
-export type Segment = { type: 'prose'; text: string } | { type: 'block'; kind: string; opt: string; text: string } | { type: 'page-break' } | { type: 'picture'; alt: string; file: string };
+export type Segment = { type: 'prose'; text: string } | { type: 'block'; kind: string; opt: string; text: string } | { type: 'page-break' } | { type: 'picture'; alt: string; file: string; size?: string; wrap?: string; caption?: string };
 /** A store Gull makes a file for (phase 4): its key, its name, the Book.md property with a book's link there. */
 export interface KindleStore { key: string; label: string; field: string; host: RegExp | null; suffix: string }
 export interface LookAsset { key: string; path: string; name: string; type: string }
@@ -51,6 +53,13 @@ export declare const Kindle: {
   mergeMatter(book: KindleSection[], series: KindleSection[]): KindleSection[];
   alsoBy(page: KindleSection, seriesName: string, books: KindleBook[], current: { title: string; url?: string }): KindleSection;
   bookMatter(bookBody: string, seriesBody: string, seriesName: string, books: KindleBook[], current: { title: string; url?: string }, everyBody?: string): KindleSection[];
+  PICTURE_SIZES: [string, string][];
+  PICTURE_WRAPS: [string, string][];
+  pictureBlock(opt: string, text: string): { alt: string; file: string; size: string; wrap: string; caption: string } | null;
+  layoutPictureTexts(layout: BookLayout | null | undefined): string[];
+  bookMeta(data: Record<string, unknown> | undefined): BookMeta;
+  metaXml(meta: BookMeta | undefined, t: (s: string) => string): string;
+  isbnOk(digits: string): boolean;
   boxOf(data: Record<string, unknown> | undefined): string[];
   arrangeSet(volumes: (BoxVolume | null)[], f: { prose: (text: string, firstClass?: string, flat?: boolean) => string; inline: (text: string) => string }, contents?: string): ArrangedPage[];
   boxProblems(titles: string[], volumes: (BoxVolume | null)[]): string[];
@@ -81,7 +90,7 @@ export declare const Kindle: {
   pictureFiles(text: string): string[];
   blockHtml(seg: Segment, f: { inline: (text: string) => string }): string;
   pictureHtml(pic: { alt: string; file: string }): string;
-  check(input: { pages: { label: string; html: string; kind: string }[]; matter: KindleSection[]; cover: Uint8Array | null; author: string; pictures?: string[]; store?: string; dropped?: string[]; unlinked?: string[]; gaps?: string[]; box?: string[] }): { problems: string[]; good: string[] };
+  check(input: { pages: { label: string; html: string; kind: string }[]; matter: KindleSection[]; cover: Uint8Array | null; author: string; pictures?: string[]; store?: string; dropped?: string[]; unlinked?: string[]; gaps?: string[]; box?: string[]; details?: string[] }): { problems: string[]; good: string[] };
   STORES: KindleStore[];
   storeOf(key?: string): KindleStore;
   storeLink(data: Record<string, unknown> | undefined, key?: string): string;

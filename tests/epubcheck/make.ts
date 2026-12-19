@@ -94,4 +94,14 @@ const boxSet = (boxContents: string) => buildEpub({
 });
 fs.writeFileSync(path.join(out, 'box-set.epub'), boxSet('chapters'));
 fs.writeFileSync(path.join(out, 'box-set-books.epub'), boxSet('books'));
-console.log('Made box-set.epub, box-set-books.epub, back-matter.epub, back-matter-apple.epub, demo.epub, hard-cases.epub, styled.epub, styled-picture-break.epub, layout.epub, blocks.epub and styled-apple.epub in ' + out);
+// 2026-12-19, build 3: an ISBN, a language and credits; pictures with sizes, wrap and captions; a chapter's own heading
+// picture; blocks kept on one page.
+fs.writeFileSync(path.join(out, 'small-ones.epub'), buildEpub({
+  title: 'Small Ones', author: 'Test Author', meta: Kindle.bookMeta({ isbn: '978-0-306-40615-7', language: 'en-GB', contributors: 'Editor: Jane Doe | Cover: Sam Lee' }),
+  look: { ...Kindle.LOOK_DEFAULT, blocks: 'keep' },
+  layout: Kindle.layoutOf('## Chapter CH-001\npicture: River.png'),
+  assets: [{ key: 'picture', path: 'Pictures/River.png', name: 'pictures/River.png', type: 'image/png', data: pngCover }],
+  manuscript: { chapters: [{ id: 'CH-001', num: 1, heading: 'Chapter 1: Pictures', parts: [chapter + '\n\n::: picture half left\n![A river](River.png)\nThe river at *dawn*.\n:::\n\n' + chapter + '\n\n::: picture small\n![](River.png)\n:::'] }], words: 800, scenes: 1 },
+  matter: matterPages('## Front: Copyright\nCopyright © 2026 Test Author.'), cover: { bytes: pngCover, type: 'image/png' }
+}));
+console.log('Made small-ones.epub, box-set.epub, box-set-books.epub, back-matter.epub, back-matter-apple.epub, demo.epub, hard-cases.epub, styled.epub, styled-picture-break.epub, layout.epub, blocks.epub and styled-apple.epub in ' + out);

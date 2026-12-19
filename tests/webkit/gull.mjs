@@ -230,7 +230,31 @@ try {
       await until("const d = document.querySelector('.gull-side iframe').contentDocument; const i = d.querySelector('div.pic img'); return !!(i && i.src.startsWith('data:image/png'))", 'the chapter picture in the preview', 15000)
         .then(() => ok(true, at + ': and shows in the preview')).catch(async () => ok(false, at + ': and shows in the preview', JSON.stringify(await pv("const p = d.querySelector('div.pic'); return p ? p.outerHTML.slice(0, 160) : 'no div.pic; ' + d.body.textContent.slice(0, 120)"))));
       if (!wide) { await click('Text'); await sleep(300); }
+      // Picture settings (2026-12-19): half width, written in the scene as a picture block, shown so in the preview.
+      await until("return !!document.querySelector('details.gull-pictures')", 'the pictures list', 10000);
+      await js("document.querySelector('details.gull-pictures').open = true; return true;");
+      await until("return !!document.querySelector('.gull-picture-row select')", 'the picture settings');
+      await js("const s = document.querySelector('.gull-picture-row select'); s.value = 'half'; s.dispatchEvent(new Event('change', { bubbles: true })); return true;");
+      const half = await wait(() => /::: picture half\n!\[\]\(River-map\.png\)\n:::/.test(fake.headTree().get(SCENE) || ''), 'the picture size save', 15000);
+      ok(half, at + ': Half saves the picture as a picture block in the scene', half ? '' : JSON.stringify(bodyOf(fake.headTree().get(SCENE) || '').slice(-200)));
+      if (!wide) { await click('Preview'); await sleep(300); }
+      await until("const d = document.querySelector('.gull-side iframe').contentDocument; const p = d.querySelector('div.pic.s-half img'); return !!(p && p.getBoundingClientRect().width > 0)", 'the half picture', 10000)
+        .then(() => ok(true, at + ': and the preview shows it at half width')).catch(() => ok(false, at + ': and the preview shows it at half width'));
+      if (!wide) { await click('Text'); await sleep(300); }
     } else console.log('  (skipped the picture: ' + put2 + ')');
+    // Find and replace (2026-12-19): every Tobin in the chapters, replaced in one save.
+    await click('Find');
+    await until("return !!document.querySelector('.gull-find input')", 'the find panel');
+    await js("const [f, r] = document.querySelectorAll('.gull-find input:not([type=checkbox])'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(f, 'Tobin'); f.dispatchEvent(new Event('input', { bubbles: true })); set.call(r, 'Toby'); r.dispatchEvent(new Event('input', { bubbles: true })); return true;");
+    const found = await until("const n = document.querySelectorAll('.gull-hits li').length; return n || null", 'the hits', 5000).catch(() => 0);
+    ok(found >= 2, at + ': Find lists every Tobin in the chapters', String(found));
+    await js("[...document.querySelectorAll('.gull-find button.primary')][0].click(); return true;");
+    const replaced = await wait(() => { const t = bodyOf(fake.headTree().get(SCENE) || ''); return /Toby/.test(t) && !/Tobin/.test(t) && /\[\[Tobin Quill\]\]/.test(fake.headTree().get(SCENE) || ''); }, 'the replace', 15000);
+    ok(replaced, at + ': Replace all saves the scenes\' words with Toby for Tobin, their properties untouched', replaced ? '' : JSON.stringify([...fake.headTree().entries()].filter(([k]) => /Ash Bell\/Scenes\//.test(k)).map(([k, v]) => k.slice(-22) + ': ' + (bodyOf(v).match(/.{0,12}Tob\w*/g) || []).join(' | '))));
+    const after = await until("const s = document.querySelector('.gull-find [role=status]'); return s && /Replaced/.test(s.textContent) ? s.textContent : null", 'the replace message', 5000).catch(() => null);
+    ok(!!after, at + ': and says how many', JSON.stringify(after));
+    if (process.env.SHOTS) { const png = await wd('GET', '/session/' + sid + '/screenshot'); fs.writeFileSync('gull-find-wk-' + w + '.png', Buffer.from(png, 'base64')); }
+    await click('Close');
     // Stores (phase 4): the Title page saves the book's Apple Books link to Book.md; Check offers each store's file.
     await js("location.hash = '#/book/' + encodeURIComponent(arguments[0]) + '/title'; return true;", BOOK);
     await until("return [...document.querySelectorAll('.gull-field span')].some((s) => s.textContent === 'Apple Books link')", 'the store links');

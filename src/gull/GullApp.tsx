@@ -12,7 +12,7 @@ import { sync } from '../lib/sync.ts';
 import type { BookEntry, DeviceFile, NoteRecord, Snapshot, VaultSource } from '../lib/types.ts';
 import { foldSaved, overlayActions } from '../vault/apply.ts';
 import { add, loadOutbox, saveOutbox, settle } from '../vault/outbox.ts';
-import { filesAction, textAction, type Action } from '../vault/ops.ts';
+import { filesAction, newId, textAction, wordsAction, type Action } from '../vault/ops.ts';
 import { pushAll } from '../vault/push.ts';
 import type { TextChange } from '../vault/text.ts';
 import { readJson, writeJson, PREF } from '../lib/prefs.ts';
@@ -111,8 +111,7 @@ export function GullApp({ fromLink }: { fromLink: Settings | null }) {
 
   /** Changes to notes' words (a page of matter, the look, the book's details): they show at once, wait in the app's own
    * outbox, and go up straight away when the connection is there. Answers a plain sentence when they did not save. */
-  const sendText = useCallback(async (changes: { path: string; change: TextChange }[]): Promise<string | null> => {
-    const action = textAction(changes);
+  const sendAction = useCallback(async (action: Action): Promise<string | null> => {
     saveOutbox(source.key, add(loadOutbox(source.key), action));
     setOutboxState(loadOutbox(source.key));
     if (!source.commit) return null;
@@ -122,6 +121,28 @@ export function GullApp({ fromLink }: { fromLink: Settings | null }) {
     const left = loadOutbox(source.key).find((a) => a.id === action.id);
     return left ? (left.error || 'It is kept on this device and saves when the connection is back.') : null;
   }, [source, sendMine]);
+  const sendText = useCallback((changes: { path: string; change: TextChange }[]) => sendAction(textAction(changes)), [sendAction]);
+  /** New words for several scenes at once (Find and replace, 2026-12-19), as one save: each merged line by line with
+   * what changed elsewhere since, as the writing box saves. */
+  // Scene words never wait in the outbox (a scene's words wait as the writing box's drafts), so this needs the
+  // connection, as a picture does.
+  const sendScenes = useCallback(async (changes: { path: string; was: string; body: string }[]): Promise<string | null> => {
+    if (!source.commit) return 'Replacing works once Gull is connected to your vault.';
+    if (!navigator.onLine) return 'Replacing needs the connection. Try again when you are back online.';
+    const now = new Date();
+    const id = newId(now);
+    const ops = changes.flatMap((c) => wordsAction(c.path, { baseBody: c.was, body: c.body, target: null }, [], now).ops);
+    const cur = snapRef.current;
+    const res = await pushAll(source, [{ id, at: now.toISOString(), ops }], { known: cur ? cur.index.notes : undefined });
+    if (res.failed[id] || res.error) return 'The replace did not save: ' + (res.failed[id] || res.error);
+    const after = snapRef.current;
+    if (after && (res.saved.length || res.removed.length)) {
+      const next = { ...after, index: foldSaved(after.index, res.saved, parseSchema(after.schemaText), res.removed, res.texts) };
+      snapRef.current = next;
+      setSnap(next);
+    }
+    return null;
+  }, [source]);
 
   /** Pictures for the look (a heading picture, a logo, an ornament): saved at once, as Sparrow saves a cover. A picture
    * never waits on the device (too big for the small store the waiting saves live in), so it needs the connection.
@@ -156,7 +177,7 @@ export function GullApp({ fromLink }: { fromLink: Settings | null }) {
         <div class="gull-loading"><GullMark size={56} /><p>{syncing ? 'Opening your books…' : 'Gull could not read the vault yet.'}</p></div>
       ) : book ? (
         <BookScreen key={book.folder} source={source} schema={schema} index={index} book={book} part={place ? place.part : ''}
-          online={online} syncing={syncing} onSync={runSync} sendText={sendText} sendFiles={sendFiles} onSaved={onSaved} />
+          online={online} syncing={syncing} onSync={runSync} sendText={sendText} sendScenes={sendScenes} sendFiles={sendFiles} onSaved={onSaved} />
       ) : (
         <Books index={index} books={index.books} syncing={syncing} missing={Boolean(place)} sendText={sendText} />
       )}
