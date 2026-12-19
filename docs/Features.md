@@ -2487,3 +2487,28 @@ download and `sf compile --epub` show the same.
   inside them, as Vellum's file does; the Vellum heading is at the text's own size and spaced as Book 1's Vellum file
   measures on the same screen ("this starting word seems low"); after Make, "Save … to Google Drive…" opens the device's
   share list (Drive, or Save to Files) ("maybe wed export to my drive").
+
+## Fixes from Gemini's audit (2026-12-19)
+
+Kyle had Gemini check Gull against Vellum and Amazon's rules ("neon's audit"; the plan is vault
+`Docs/Sparrow/28 Gull Audit Fix Plan.md`) and said "make the app changes". The builder is sf.js's Kindle section, so the
+preview, the download and `sf compile --epub` show the same.
+
+- No lost words or edits. A back page, the Title page, a part page or a teaser saves what was typed when Kyle leaves it,
+  switches app or closes the page (`src/gull/flush.ts`); Move up, Move down and Take out wait for the save before them;
+  Find and replace finds words not yet saved. Check names any words a writing mark would hide from the book (a fence
+  left open, a `> [!note]` callout, a `#` heading in a scene, `%%` or `<!-- -->` comments), and highlights the sentence.
+  A link whose address has brackets in it, such as a Wikipedia link, keeps its whole address.
+- A line with only `-`, `–`, `—` or `~` is a scene break, as `#` and `***` were (Book 1's chapter 36 and Book 3 use them).
+- Amazon safety: the contents page is its own page in the reading order, and the Go To list starts with Title Page,
+  Copyright and Contents (in the reading order, as EPUBCheck asks) and is never more than two levels deep; no margins in
+  percent; pictures sized by their width with height auto; the drop cap's pull-ups are only for Kindle's newer reader;
+  a System screen and a scene break never sit beside a floating picture; the package file has the title with its
+  subtitle, the author's sort name (Heath, Kyle) and the accessibility lines.
+- Looks like Vellum: the Vellum look's title page (title in capitals in a thin wine box, series and book number under
+  it, the KW Publishing logo at the foot linking to the publisher's site); after a scene break the first words in small
+  caps (through the first comma or sentence end within five words, else two words); text justified with hyphens kept
+  rare; Vellum's drop cap size and per-letter nudges. The Quest Declined series look has these on (Book Look.md:
+  after_break smallcaps, hyphenation auto, logo kw-publishing-logo.jpg).
+- Not built, Kyle's words or choice: "Click here" and the http:// address on the back page (Amazon's advice, per Gemini,
+  is to name the link and use https), and store links that send readers outside the US to their own Amazon.
