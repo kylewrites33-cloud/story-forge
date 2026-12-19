@@ -42,7 +42,9 @@ export function otherLooks(index: VaultIndex, book: BookEntry): { path: string; 
 }
 
 const GROUPS: { title: string; rows: [string, string][] }[] = [
-  { title: 'Chapter headings', rows: [['heading_font', 'Font'], ['chapter_number', 'Number'], ['heading_style', 'Style'], ['heading_size', 'Size'], ['heading_align', 'Place']] },
+  { title: 'Chapter headings', rows: [['heading_font', 'Font'], ['chapter_number', 'Number'], ['heading_style', 'Style'], ['heading_size', 'Size'], ['heading_align', 'Place'], ['heading_space', 'Room round it']] },
+  // Subheads (2026-12-19, Vellum 4.0): titles inside a chapter, put in from the chapter's Insert menu.
+  { title: 'Subheads', rows: [['subhead_align', 'Place'], ['subhead_case', 'Letters'], ['subhead_contents', 'In the contents']] },
   { title: 'First paragraphs', rows: [['first_paragraph', 'A chapter\'s first'], ['after_break', 'After a scene break']] },
   { title: 'Scene breaks', rows: [['scene_break', 'Break'], ['ornament', 'Ornament']] },
   { title: 'Paragraphs', rows: [['body_font', 'Text font'], ['paragraphs', 'Paragraphs'], ['hyphenation', 'Split words at line ends'], ['blocks', 'Screens, letters and pictures'], ['links', 'Links']] },
@@ -172,6 +174,8 @@ export function LookPanel({ index, book, look, setLook, saved, scope, setScope, 
           <h3>{g.title}</h3>
           {g.rows.map(([k, label]) => choice(k, label))}
           {g.title === 'Chapter headings' && picture('heading_image')}
+          {g.title === 'Chapter headings' && choice('heading_image_size', 'Heading picture size')}
+          {g.title === 'Chapter headings' && choice('heading_image_place', 'Heading picture place')}
           {g.title === 'Scene breaks' && picture('break_image')}
         </section>
       ))}

@@ -3,7 +3,7 @@ import { readSnapshot, writeSnapshot, clearSnapshots } from '../lib/cache.ts';
 import { builtInSchemaText, DemoSource } from '../lib/demo-source.ts';
 import { timeAgo } from '../lib/format.ts';
 import { GitHubSource } from '../lib/github.ts';
-import { parseSchema } from '../lib/schema.ts';
+import { CONFIG_PATH, parseSchema } from '../lib/schema.ts';
 import { isConnected, loadSettings, saveSettings, type Settings } from '../lib/settings.ts';
 import { sync } from '../lib/sync.ts';
 import type { Decision } from '../lib/ideas.ts';
@@ -15,7 +15,7 @@ import { NO_WATCH, openAsk, watchStep, type Take } from '../team/asks.ts';
 import { defaultJobTitle, jobLabel, jobNotes, type NewJob } from '../lib/jobs.ts';
 import { orderBetween, safeTitle } from '../lib/scenes.ts';
 import { chapterTitleEdits } from '../lib/chapters.ts';
-import { fileBase64, manuscriptPath, manuscriptProblem } from '../lib/books.ts';
+import { defaultAuthor, fileBase64, manuscriptPath, manuscriptProblem } from '../lib/books.ts';
 import { jobAsk } from '../lib/jobs.ts';
 import { moveDrafts, putDraft } from '../lib/drafts.ts';
 import type { BookEntry, DeviceFile, NoteRecord, Schema, Snapshot, VaultIndex, VaultSource } from '../lib/types.ts';
@@ -554,7 +554,10 @@ export function App() {
   }, [create, runFlush]);
 
   const onCreateBook = useCallback(async (seriesFolder: string, seriesName: string, title: string, number: number): Promise<string | null> => {
-    try { const a = create('book', { seriesFolder, seriesName, title, number, at: new Date().toISOString() }); runFlush(); const p = a.ops[0].path; location.hash = href.book(p.slice(0, p.lastIndexOf('/'))); return null; } catch (e) { return (e as Error).message; }
+    // The author it starts with (2026-12-19, Vellum's default author): Config's default_author, else the series' books'.
+    const ix = snapRef.current ? snapRef.current.index : null;
+    const author = ix ? defaultAuthor(ix.notes[CONFIG_PATH]?.data.default_author, ix.books.map((b) => ({ seriesName: b.seriesName, number: b.number, author: ix.notes[b.path]?.data.author })), seriesName) : '';
+    try { const a = create('book', { seriesFolder, seriesName, title, number, author, at: new Date().toISOString() }); runFlush(); const p = a.ops[0].path; location.hash = href.book(p.slice(0, p.lastIndexOf('/'))); return null; } catch (e) { return (e as Error).message; }
   }, [create, runFlush]);
 
   /** Rewrite now: after the Rewrite choice reaches the vault, ask the team to do the rewrite. */

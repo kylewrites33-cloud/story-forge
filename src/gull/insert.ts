@@ -3,7 +3,7 @@
 // here, so the tests can check it.
 import { Kindle } from '../lib/kindle.js';
 
-export type InsertKind = 'letter' | 'texts' | 'quote' | 'verse' | 'center' | 'page-break' | 'picture';
+export type InsertKind = 'letter' | 'texts' | 'quote' | 'verse' | 'center' | 'page-break' | 'picture' | 'subhead' | 'subhead2' | 'subhead3' | 'subhead4';
 
 export const INSERTS: { kind: InsertKind; label: string; hint: string }[] = [
   { kind: 'letter', label: 'Letter', hint: 'A letter or note, set in from both sides in italics; a last line that starts with a dash is the signature.' },
@@ -12,7 +12,12 @@ export const INSERTS: { kind: InsertKind; label: string; hint: string }[] = [
   { kind: 'verse', label: 'Verse', hint: 'A poem or song: every line stays its own line.' },
   { kind: 'center', label: 'Centered', hint: 'Lines in the middle of the page, like a sign or a carving.' },
   { kind: 'page-break', label: 'Page break', hint: 'What comes next starts on a new page.' },
-  { kind: 'picture', label: 'Picture', hint: 'A picture in the chapter, from the book\'s Pictures folder.' }
+  { kind: 'picture', label: 'Picture', hint: 'A picture in the chapter, from the book\'s Pictures folder.' },
+  // Subheads (2026-12-19, Vellum 4.0's four levels): a title inside the chapter; Look sets their place and the contents.
+  { kind: 'subhead', label: 'Subhead', hint: 'A title inside the chapter, the largest of four sizes. Look says if the contents lists it.' },
+  { kind: 'subhead2', label: 'Subhead 2', hint: 'A smaller subhead, under a Subhead.' },
+  { kind: 'subhead3', label: 'Subhead 3', hint: 'Smaller again.' },
+  { kind: 'subhead4', label: 'Subhead 4', hint: 'The smallest subhead, in italics.' }
 ];
 
 /** The words each block starts with, the first line Kyle types over. */
@@ -21,7 +26,11 @@ const SAMPLE: Record<Exclude<InsertKind, 'page-break' | 'picture'>, { open: stri
   texts: { open: '::: texts Me', body: 'Me: My message.\nThem: Their answer.' },
   quote: { open: '::: quote', body: 'The words quoted.\n\n— Who said them' },
   verse: { open: '::: verse', body: 'The first line,\nthe second line.' },
-  center: { open: '::: center', body: 'Words in the middle' }
+  center: { open: '::: center', body: 'Words in the middle' },
+  subhead: { open: '::: subhead', body: 'The subhead' },
+  subhead2: { open: '::: subhead 2', body: 'The subhead' },
+  subhead3: { open: '::: subhead 3', body: 'The subhead' },
+  subhead4: { open: '::: subhead 4', body: 'The subhead' }
 };
 
 export interface Insertion {
@@ -33,7 +42,7 @@ export interface Insertion {
   select: [number, number];
 }
 
-const FENCE = /^\s*:::\s*(letter|texts|quote|verse|center|picture|follow)\b/i;
+const FENCE = /^\s*:::\s*(letter|texts|quote|verse|center|picture|follow|subhead)\b/i;
 const CLOSE = /^\s*:::\s*$/;
 
 /** Where a block goes when no words are selected: after the paragraph the cursor is in, or after the whole block when
@@ -95,10 +104,11 @@ export function pictureName(name: string, type: string): string {
 
 /** A store link to a book (2026-12-19): `[words](book:<title>)`, which each store's file makes into that book's link
  * for that store. Selected words become the link's words; else "Get <title> here", selected to type over. */
-export function storeLinkInsertion(text: string, start: number, end: number, title: string): Insertion {
+export function storeLinkInsertion(text: string, start: number, end: number, title: string, series = false): Insertion {
   const chosen = text.slice(start, end).replace(/[[\]\n]/g, ' ').trim();
-  const words = chosen || 'Get ' + title + ' here';
-  const link = '[' + words + '](book:' + title.replace(/[()]/g, '') + ')';
+  // A link to a whole series (2026-12-19): `[words](series:<name>)`, the series' own page in each store.
+  const words = chosen || (series ? 'See the whole ' + title + ' series' : 'Get ' + title + ' here');
+  const link = '[' + words + '](' + (series ? 'series:' : 'book:') + title.replace(/[()]/g, '') + ')';
   return { start, end, text: link, select: [start + 1, start + 1 + words.length] };
 }
 

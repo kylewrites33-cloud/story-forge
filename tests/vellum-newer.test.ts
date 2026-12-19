@@ -1,0 +1,88 @@
+// Vellum's newer features in Gull and Sparrow (2026-12-19; Kyle: "Build everything missing"): subheads and the
+// contents, translated Chapter and Contents, series store links, the default author, words over time and its PDF.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Kindle } from '../src/lib/kindle.js';
+import { storeLinkInsertion, insertion } from '../src/gull/insert.ts';
+import { bookText, defaultAuthor } from '../src/lib/books.ts';
+import { linesPdf } from '../src/lib/pdf.ts';
+import { bookHistory, historyReport, historySums } from '../src/lib/wordhistory.ts';
+import type { VaultIndex } from '../src/lib/types.ts';
+
+test('subheads get anchors, and only the levels Look asks for go in the contents', () => {
+  const r = Kindle.subheads('<p>a</p><h2 class="sub l1">One</h2><h3 class="sub l2">Two</h3><h4 class="sub l3">Three</h4>', { subhead_contents: '2' } as never);
+  assert.match(r.html, /<h2 class="sub l1" id="sub1">One<\/h2>/);
+  assert.deepEqual(r.entries.map((e) => [e.anchor, e.level, e.label]), [['sub1', 1, 'One'], ['sub2', 2, 'Two']]);
+  assert.equal(Kindle.subheads('<h2 class="sub l1">One</h2>', { subhead_contents: 'none' } as never).entries.length, 0);
+});
+
+test('a subhead block becomes a heading one size per level', () => {
+  assert.equal(Kindle.subheadLevel('2'), 2);
+  assert.equal(Kindle.subheadLevel(''), 1);
+});
+
+test('Chapter, Contents and the special chapters are in the book\'s language', () => {
+  assert.equal(Kindle.langWords('nl').contents, 'Inhoud');
+  assert.equal(Kindle.langWords('en-GB').en, true);
+  assert.equal(Kindle.chapterLabel(3, undefined, 'nl'), 'Hoofdstuk 3');
+  assert.equal(Kindle.tocLabel('Epilogue', 'de'), Kindle.langWords('de').epilogue);
+  assert.equal(Kindle.tocLabel('Epilogue', 'en'), 'Epilogue');
+});
+
+test('a series store link goes to the series page of that store, else its words stay', () => {
+  const shelf = Kindle.shelfOf([], 'google', [{ name: 'Ember Road', data: { google_url: 'https://play.google.com/store/books/series?id=x' } }]);
+  const on = Kindle.storeLinks('<p><a href="series:Ember Road">See</a></p>', 'google', shelf);
+  assert.match(on.html, /href="https:\/\/play\.google\.com\/store\/books\/series\?id=x"/);
+  const off = Kindle.storeLinks('<p><a href="series:Ember Road">See</a></p>', 'kobo', Kindle.shelfOf([], 'kobo', [{ name: 'Ember Road', data: {} }]));
+  assert.equal(off.html, '<p>See</p>');
+  assert.deepEqual(off.unlinked, ['Ember Road (the series)']);
+});
+
+test('Gull puts in series links and subheads', () => {
+  const s = storeLinkInsertion('Hi there', 8, 8, 'Ember Road', true);
+  assert.equal(s.text, '[See the whole Ember Road series](series:Ember Road)');
+  const ins = insertion('subhead2', 'One.\n\nTwo.', 2, 2);
+  assert.match(ins.text, /::: subhead 2\nThe subhead\n:::/);
+});
+
+test('a new book starts with the default author', () => {
+  const books = [
+    { seriesName: 'A', number: 1, author: 'Old Name' }, { seriesName: 'A', number: 2, author: 'Kyle Heath' },
+    { seriesName: 'B', number: 1, author: 'Kyle Heath' }
+  ];
+  assert.equal(defaultAuthor('Pen Name', books, 'A'), 'Pen Name');
+  assert.equal(defaultAuthor('', books, 'A'), 'Kyle Heath');
+  assert.equal(defaultAuthor(undefined, books, 'New'), 'Kyle Heath');
+  assert.equal(defaultAuthor('', [], 'New'), '');
+  assert.match(bookText('T', 'S', 1, new Date(), 'Kyle Heath'), /\nauthor: Kyle Heath\n/);
+  assert.doesNotMatch(bookText('T', 'S', 1, new Date()), /author/);
+});
+
+const day = (date: string, typed: number, minutes: number) => ({
+  ['Writing Log/' + date + '.md']: { path: 'Writing Log/' + date + '.md', data: { type: 'writing-day', typed_books: ['1 Ash Bell: ' + typed, '2 Other: 50'], typing_books: ['1 Ash Bell: ' + minutes] }, body: '' }
+});
+
+test('words over time: a day for every day since the first, with a running total', () => {
+  const index = { notes: { ...day('2026-12-15', 300, 20), ...day('2026-12-17', 500, 30) }, books: [], series: [] } as unknown as VaultIndex;
+  const h = bookHistory(index, '1 Ash Bell', new Date(2026, 11, 18));
+  assert.deepEqual(h.map((d) => [d.date, d.words, d.total]), [['2026-12-15', 300, 300], ['2026-12-16', 0, 300], ['2026-12-17', 500, 800], ['2026-12-18', 0, 800]]);
+  const s = historySums(h);
+  assert.equal(s.daysWritten, 2);
+  assert.equal(s.perDay, 400);
+  assert.equal(s.best!.date, '2026-12-17');
+  assert.equal(s.perHour, 960);
+  assert.deepEqual(bookHistory(index, '9 None', new Date(2026, 11, 18)), []);
+});
+
+test('the day by day report is a PDF with a row for each day written', () => {
+  const index = { notes: { ...day('2026-12-15', 300, 20), ...day('2026-12-17', 500, 30) }, books: [], series: [] } as unknown as VaultIndex;
+  const lines = historyReport('Ash Bell', bookHistory(index, '1 Ash Bell', new Date(2026, 11, 18)), new Date(2026, 11, 18));
+  assert.equal(lines.filter((l) => l.columns).length, 3);
+  const pdf = new TextDecoder('latin1').decode(linesPdf(lines));
+  assert.match(pdf, /^%PDF-1\.4/);
+  assert.match(pdf, /\(Ash Bell: words day by day\) Tj/);
+  assert.match(pdf, /\(800\) Tj/);
+  assert.match(pdf, /startxref\n\d+\n%%EOF\n$/);
+  const xref = Number(/startxref\n(\d+)/.exec(pdf)![1]);
+  assert.equal(pdf.slice(xref, xref + 4), 'xref');
+});

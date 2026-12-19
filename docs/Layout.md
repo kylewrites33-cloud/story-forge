@@ -20,6 +20,8 @@ src/lib/market.ts        Publisher Rocket files: the ones a series has, safe nam
 src/lib/tasks.ts         the to-do list: task notes by status, due dates, what a new to-do is (planTask: next free ID, path, text)
 src/lib/todos.ts         a book's chapter to-dos: by chapter, open first, what a new one is (planTodo, in the book's Tasks folder)
 src/lib/pomodoro.ts      the Pomodoro timer: its state on the device, words per Pomodoro, words typed all day, the Writing Log notes, and what is due from the two meters for the saving system to carry (takeTypingCounts)
+src/lib/wordhistory.ts   a book's words over time from the Writing Log (a day each since the first) and the day by day report's lines
+src/lib/pdf.ts           a tiny PDF writer: pages of plain lines and table rows in Helvetica
 src/lib/timer-sound.ts   what the Pomodoro's bird did each time it was due, kept on the device, and the sentences Settings shows for it
 src/lib/prefs.ts         WHAT A DEVICE KEEPS, IN ONE PLACE: `PREF`, every name the app stores under (never renamed); `readPref`, `writePref`, `readJson`, `writeJson`, `storeOf`. The only file that names localStorage or sessionStorage (tests/prefs.test.ts)
 src/lib/props.ts         THE ONE WAY TO READ A NOTE'S PROPERTIES: `propText(note, 'title')`, `propNum(note, 'rating')`; the name must be in the schema (tests/props.test.ts)
@@ -28,7 +30,7 @@ src/lib/jobs.ts          Ask the team: job notes by status, a new job with the n
 src/lib/chat.ts          Chat with the team: conversations from chat jobs by thread, messages and replies, next chat-NNN, a message's job
 src/lib/scenes.ts        new scenes (planScene, for the `scene` maker), split and join: next free ID, order between neighbours, the text and place of an archived scene, the note to the team after a join; a scene's notes
 src/lib/codex.ts         the codex: names that light up, mentions, presence per scene (Matrix, Appears in), longest absence
-src/lib/books.ts         new series and books (planSeries and planBook are their makers' plans), manuscript files for Bring in a manuscript
+src/lib/books.ts         new series and books (planSeries and planBook are their makers' plans; defaultAuthor), manuscript files for Bring in a manuscript
 src/lib/markdown.ts      small, escaping Markdown reader for the note view, tables included
 src/lib/bookstatus.ts    where each book is for the Books page: stage, percent of it done, where Continue opens
 src/lib/bookstages.ts    the Overview's six stages (market research to publishing) with a percent each, and the publish date
@@ -114,6 +116,7 @@ src/lib/notes.ts         Notes to the Team: the book's notes, open first, who fo
 src/lib/sessions.ts      session notes: newest first, read speaker by speaker, voice colours, the ideas each filed
 src/lib/recipes.ts       Kyle's recipes: the list, a job's ask with a recipe, a new one (planRecipe, for the `recipe` maker), an edited one's text
 src/ui/Overview.tsx      the Overview page and the six stages
+src/ui/WordsOverTime.tsx the Overview's Words over time panel and its Day by day report (PDF)
 src/ui/NotesToTeam.tsx   the Notes to the Team screen
 src/ui/Sessions.tsx      the Sessions list and one session
 src/ui/Recipes.tsx       the Recipes page and the "With a recipe" picker
@@ -132,6 +135,7 @@ public/sw.js             service worker for the app shell only; never caches Git
 public/icons/            the app icons (home screen, tab, manifest), made by `npm run icons`
 scripts/make-gull-icons.mjs  Gull's icons from scripts/gull-icon.svg (Playwright's Chromium draws them)
 scripts/make-follow-font.py  the vault's GullFollow.ttf, the follow-me icons under About the Author (fontTools; Simple Icons' shapes)
+scripts/make-ornaments.py   the vault's ornament pictures in System/Look/Ornaments/ (Pillow), as Vellum 4.1.7 puts them in for Kindle
 scripts/make-icons.js    makes every icon size from scripts/icon-source.png (Kyle's picture) and holds the traced bird for the SVG;
                          the same for Crow from scripts/crow-icon-source.png into public/crow/icons
 demo-vault/              a tiny vault that follows the schema, for tests and the Pages preview (System/Look/Fonts/ holds two of the vault's look fonts, Cinzel and the ornaments, for the tests)

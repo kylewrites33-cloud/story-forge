@@ -1365,3 +1365,17 @@ button.link.inline { min-height: 0; display: inline; align-self: auto; font-size
 .phone-writing-said { margin: 8px 0 0; background: var(--accent-soft); color: var(--text); border-radius: 10px; padding: 8px 12px; }
 /* What the timer did lately (Settings, Timer sound; 2026-12-07) */
 .sound-tries { margin: 0 0 24px; padding-left: 20px; display: grid; gap: 6px; color: var(--text); }
+
+/* Words over time on the Overview (2026-12-19, after Vellum 4.2's word count history). */
+.wot { grid-column: 1 / -1; }
+.wot-controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; }
+.wot-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.wot-seg button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 0; background: transparent; color: var(--text); font: inherit; }
+.wot-seg button.on { background: var(--accent-soft); color: var(--text); font-weight: 600; }
+.wot-chart { width: 100%; height: auto; display: block; }
+.wot-grid { stroke: var(--line); stroke-width: 1; }
+.wot-axis { fill: var(--muted); font-size: 12px; }
+.wot-bar { fill: var(--accent); }
+.wot-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.wot-hit { fill: transparent; }
+.wot-hit:hover { fill: var(--hover); fill-opacity: 0.5; }
