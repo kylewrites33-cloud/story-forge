@@ -117,7 +117,12 @@ export const Kindle = (() => {
     'section.half-title p{text-align:center;font-size:1.4em;}',
     'section.picture{text-align:center;}',
     'section.picture p.pic{text-align:center;text-indent:0;margin:0;}',
-    'section.picture img{max-width:100%;}'
+    'section.picture img{max-width:100%;}',
+    'section.volume{text-align:center;}',
+    'h1.volume{text-align:center;font-weight:normal;margin:30% 0 1.5em;page-break-before:always;}',
+    'h1.volume .num{display:block;font-size:0.8em;letter-spacing:0.12em;text-transform:uppercase;}',
+    'h1.volume .ctitle{display:block;font-size:1.6em;margin-top:0.5em;}',
+    'h1.volume .csub{display:block;font-size:0.95em;font-style:italic;margin-top:0.5em;}'
   ].join('\n') + '\n';
 
   // Kept for older callers: since 2026-12-17 every screen may split across pages, as in Vellum.
@@ -835,6 +840,42 @@ export const Kindle = (() => {
     return html + (open ? '</ol></li>' : '');
   }
 
+  // ------------------------------------------------------------------ box sets (2026-12-19)
+  // A box set (Kyle, 2026-12-19: "build them all") is a book of its own whose Book.md names its books in reading order:
+  //   box_set: Quest Declined | Quest Declined 2 | Quest Declined 3
+  // It has no chapters of its own: each book is a volume, made from that book's chapters as they are now, so a fix in
+  // Book 1 is in the set the next time it is made. A volume opens on its own title page ("Book One", its title and
+  // subtitle), its chapters numbered afresh with its own layout (prologue, parts); the set's own front and back pages and
+  // look go round them. box_contents: chapters (the default: each book's chapters under it) or books (the books alone).
+  function boxOf(data) {
+    return String((data && data.box_set) || '').split('|').map((t) => t.trim()).filter(Boolean);
+  }
+  // volumes: [{ title, subtitle, number, chapters, layout } | null (not found)]; f as arrange's.
+  function arrangeSet(volumes, f, contents) {
+    const pages = [];
+    (volumes || []).forEach((v, i) => {
+      if (!v || !v.chapters || !v.chapters.length) return;
+      const pre = 'v' + (i + 1);
+      const label = v.number != null && v.number !== '' ? 'Book ' + numberWord(+v.number) : '';
+      pages.push({ id: pre + 'title', label: v.title, kind: 'volume', type: 'bodymatter', level: 0,
+        html: '<section class="volume" epub:type="part"><h1 class="volume">' + (label ? '<span class="num">' + x(label) + '</span> ' : '') + '<span class="ctitle">' + f.inline(v.title) + '</span>' +
+          (v.subtitle ? ' <span class="csub">' + f.inline(v.subtitle) + '</span>' : '') + '</h1></section>' });
+      arrange(v.chapters, v.layout, [], f).forEach((pg) => pages.push(Object.assign({}, pg, { id: pre + pg.id, level: contents === 'books' ? -1 : 1 })));
+    });
+    return pages;
+  }
+  // What the ready check says about a set's books: one not found, one with no chapters yet.
+  function boxProblems(titles, volumes) {
+    const out = [];
+    (titles || []).forEach((t, i) => {
+      const v = (volumes || [])[i];
+      if (!v) out.push('The box set names "' + t + '", but there is no book with that title. Fix the name in the box set, or take it out.');
+      else if (!v.chapters || !v.chapters.length) out.push(t + ' has no written chapters yet, so it is left out of the box set.');
+    });
+    if (!(titles || []).length) out.push('The box set has no books in it yet. Add them under Books.');
+    return out;
+  }
+
   // Pictures in front and back pages (a map, a full-page picture): `![words](Map.png)` alone on a page. The file lives in
   // the book's (or the series') Pictures/ folder and goes in the book as pictures/<name>.
   const PICTURE_LINE = /^!\[([^\]]*)\]\(([^/\\)]+\.(?:png|jpe?g))\)$/i;
@@ -891,6 +932,7 @@ export const Kindle = (() => {
     if (input.dropped && input.dropped.length) problems.push('The ' + shop.label + ' file leaves out ' + (input.dropped.length === 1 ? 'a link' : input.dropped.length + ' links') + ' to another store, which ' + (shop.key === 'kindle' ? 'Amazon does' : shop.key === 'any' ? 'stores may' : shop.label + ' does') + ' not allow: ' + input.dropped.slice(0, 3).map((d) => '"' + d + '"').join(', ') + (input.dropped.length > 3 ? ' and more' : '') + '. The words stay, without the link.');
     const unlinked = (input.unlinked || []).filter((t, i, a) => a.indexOf(t) === i);
     if (unlinked.length) problems.push('The ' + shop.label + ' file has a store link to ' + unlinked.join(', ') + ', which ' + (unlinked.length === 1 ? 'has' : 'have') + ' no ' + shop.label + ' link yet (or no such book), so the words stay without the link. Add the link on that book\'s Title page in Gull.');
+    (input.box || []).forEach((p) => problems.push(p));
     if (input.gaps && input.gaps.length && (input.matter || []).some((p) => ALSO.test(p.title))) problems.push('Also by leaves out ' + input.gaps.join(', ') + ': ' + (input.gaps.length === 1 ? 'it has' : 'they have') + ' no ' + shop.label + ' link yet. Add ' + (input.gaps.length === 1 ? 'it' : 'them') + ' on the Title page in Gull.');
     say(notes, 5, (n) => 'And ' + n + ' more { } notes.');
     say(marks, 5, (n) => 'And ' + n + ' more pages with stray marks.');
@@ -912,5 +954,5 @@ export const Kindle = (() => {
     return { problems, good };
   }
 
-  return { EVERY_MATTER, FOLLOW, FOLLOW_FONT, followService, followUrl, followItems, assetCss, withBookLinks, shelfOf, STORES, storeOf, storeLink, storeLinks, storeMeta, storeGaps, smart, CSS: CSS + BLOCK_CSS, LONG_SCREEN, BLOCK_KINDS, segments, pictureFiles, blockHtml, numberWord, LOOK_OPTIONS, LOOK_DEFAULT, LOOK_PICTURES, FONTS, FONT_DIR, ORNAMENT_FONT, STYLES, lookOf, lookAssets, lookReady, lookFiles, pictureName, chapterLabel, breakHtml, lookCss, dress, subtitleOf, titlePage, QUIET, CHAPTER_KINDS, layoutOf, layoutText, headingParts, arrange, navList, picturePage, pictureAssets, pictureHtml, matterSections, mergeMatter, alsoBy, bookMatter, imageSize, coverProblems, check };
+  return { boxOf, arrangeSet, boxProblems, EVERY_MATTER, FOLLOW, FOLLOW_FONT, followService, followUrl, followItems, assetCss, withBookLinks, shelfOf, STORES, storeOf, storeLink, storeLinks, storeMeta, storeGaps, smart, CSS: CSS + BLOCK_CSS, LONG_SCREEN, BLOCK_KINDS, segments, pictureFiles, blockHtml, numberWord, LOOK_OPTIONS, LOOK_DEFAULT, LOOK_PICTURES, FONTS, FONT_DIR, ORNAMENT_FONT, STYLES, lookOf, lookAssets, lookReady, lookFiles, pictureName, chapterLabel, breakHtml, lookCss, dress, subtitleOf, titlePage, QUIET, CHAPTER_KINDS, layoutOf, layoutText, headingParts, arrange, navList, picturePage, pictureAssets, pictureHtml, matterSections, mergeMatter, alsoBy, bookMatter, imageSize, coverProblems, check };
 })();

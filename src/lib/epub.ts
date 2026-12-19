@@ -9,7 +9,7 @@
 import { exportName, isScreen, manuscript, pieces, zip } from './docx.ts';
 import { Frontmatter } from './frontmatter.js';
 import { Kindle } from './kindle.js';
-import type { BookLayout, KindleLook, KindlePage, KindleSection, LookAsset } from './kindle.js';
+import type { BookLayout, BoxVolume, KindleLook, KindlePage, KindleSection, LookAsset } from './kindle.js';
 import type { Manuscript } from './docx.ts';
 import type { BookEntry, Schema, VaultIndex, VaultSource } from './types.ts';
 
@@ -131,6 +131,10 @@ export interface EpubInput {
   store?: string;
   /** Every book's link for this store by its title in lower case (Kindle.shelfOf), for store links in the text. */
   shelf?: Record<string, string>;
+  /** A box set's books (2026-12-19), each a volume in place of chapters of the book's own; null where not found. */
+  volumes?: (BoxVolume | null)[];
+  /** A box set's contents: 'chapters' (the default) or 'books'. */
+  boxContents?: string;
 }
 
 /** A teaser as the builder takes it: another book's title, the words before it, its first chapters. */
@@ -184,15 +188,19 @@ export function epubFiles(input: EpubInput, when: Date = new Date()): { files: {
   Kindle.lookFiles(input.assets).forEach((f) => { files.push({ name: f.name, data: f.data }); items.push(f.item); });
   const s = input.series;
   const logo = input.look && input.look.logo ? Kindle.pictureName('logo', input.look.logo) : '';
-  add('title', title, Kindle.titlePage({ title, subtitle: input.subtitle, series: s && s.name, number: s ? s.number : null, author, publisher: input.publisher, logo }), false, '', 'title');
+  // A box set's title page names its series but no book number.
+  add('title', title, Kindle.titlePage({ title, subtitle: input.subtitle, series: s && s.name, number: s && !input.volumes ? s.number : null, author, publisher: input.publisher, logo }), false, '', 'title');
   matter.filter((p) => p.place === 'front').forEach((p, i) => add('front' + (i + 1), p.title, matterHtml(p), !QUIET.test(p.title), '', 'matter'));
   spine.push('<itemref idref="nav"/>');
   let firstChapter = '';
   // Parts, chapters (prologue, epilogue, subtitles: the book's Book Layout) and teasers (Gull, phase 3), made by the
   // shared builder so sf compile --epub makes the same pages.
-  Kindle.arrange(m.chapters, input.layout, input.teasers, { prose: proseHtml, inline: inlineHtml }).forEach((pg) => {
+  // A box set (2026-12-19): each of its books a volume, in place of chapters of its own.
+  const body = input.volumes ? Kindle.arrangeSet(input.volumes, { prose: proseHtml, inline: inlineHtml }, input.boxContents)
+    : Kindle.arrange(m.chapters, input.layout, input.teasers, { prose: proseHtml, inline: inlineHtml });
+  body.forEach((pg) => {
     if (!firstChapter && pg.type === 'bodymatter') firstChapter = pg.id + '.xhtml';
-    add(pg.id, pg.label, pg.kind === 'part' ? pg.html : Kindle.dress(pg.html, input.look), true, pg.type, pg.kind, pg.level);
+    add(pg.id, pg.label, pg.kind === 'part' || pg.kind === 'volume' ? pg.html : Kindle.dress(pg.html, input.look), pg.level >= 0, pg.type, pg.kind, pg.level);
   });
   matter.filter((p) => p.place === 'back').forEach((p, i) => add('back' + (i + 1), p.title, matterHtml(p), true, '', 'matter'));
   const navList = Kindle.navList(toc, t);
@@ -306,18 +314,39 @@ export function teasersOf(schema: Schema, index: VaultIndex, layout: BookLayout)
     return b ? { book: t.book, body: t.body, chapters: manuscript(schema, index, b).chapters.slice(0, t.chapters) } : null;
   });
 }
-/** The words of the book's chapters and its teasers' chapters, where pictures inside chapters are found. */
-export function chapterTexts(m: Manuscript, teasers: (Teaser | null)[] = []): string[] {
+/** A box set's books (2026-12-19), by the titles on its Book.md, each as it is now: its chapters and its own layout;
+ * null for a title no book has. null when the book is not a box set. */
+export function boxVolumes(schema: Schema, index: VaultIndex, book: BookEntry): (BoxVolume | null)[] | null {
+  const data = index.notes[book.path] ? index.notes[book.path].data : {};
+  const titles = Kindle.boxOf(data);
+  if (!titles.length && !('box_set' in data)) return null;
+  return titles.map((t) => {
+    const b = index.books.find((x) => x.title.toLowerCase() === t.toLowerCase() && x.path !== book.path);
+    if (!b) return null;
+    const d = index.notes[b.path] ? index.notes[b.path].data : {};
+    return { title: b.title, subtitle: Kindle.subtitleOf(b.title, d), number: b.number, folder: b.folder, chapters: manuscript(schema, index, b).chapters, layout: bookLayout(index, b) };
+  });
+}
+/** Whether a book is a box set: its Book.md has a box_set line. */
+export function isBoxSet(index: VaultIndex, book: BookEntry): boolean {
+  const n = index.notes[book.path];
+  return Boolean(n && 'box_set' in n.data);
+}
+
+/** The words of the book's chapters and its teasers' chapters, where pictures inside chapters are found; a box set's
+ * books' chapters too. */
+export function chapterTexts(m: Manuscript, teasers: (Teaser | null)[] = [], volumes: (BoxVolume | null)[] | null = null): string[] {
   const all = m.chapters.slice();
   teasers.forEach((t) => { if (t) t.chapters.forEach((c) => all.push(c)); });
+  (volumes || []).forEach((v) => { if (v) v.chapters.forEach((c) => all.push(c)); });
   return all.map((c) => c.parts.join('\n\n'));
 }
 
 /** The pictures on front and back pages (a map) and inside chapters, found in the book's Pictures/ folder, else the
  * series'. One that is not there is left out, and the ready check names it. */
-export function matterPictures(files: { path: string; sha: string }[], matter: MatterPage[], book: BookEntry, texts: string[] = []): (LookAsset & { sha: string })[] {
+export function matterPictures(files: { path: string; sha: string }[], matter: MatterPage[], book: BookEntry, texts: string[] = [], more: string[] = []): (LookAsset & { sha: string })[] {
   const out: (LookAsset & { sha: string })[] = [];
-  Kindle.pictureAssets(matter, [book.folder, seriesFolder(book), '.'], texts).forEach((a) => {
+  Kindle.pictureAssets(matter, [book.folder, seriesFolder(book), '.'].concat(more), texts).forEach((a) => {
     const f = a.paths.map((p) => files.find((x) => x.path === p)).find(Boolean);
     if (f) out.push({ key: a.key, path: f.path, name: a.name, type: a.type, sha: f.sha });
   });
@@ -380,7 +409,8 @@ export function storeBooks(index: VaultIndex, book: BookEntry, store = 'kindle')
 export async function kindleFile(source: VaultSource, schema: Schema, index: VaultIndex, book: BookEntry, when: Date = new Date(), look?: BookLook, store = 'kindle'): Promise<KindleMade> {
   const shop = Kindle.storeOf(store);
   const m = manuscript(schema, index, book);
-  if (!m.scenes) throw new Error('This book has no written scenes yet, so there is nothing to put in a Kindle file.');
+  const volumes = boxVolumes(schema, index, book);
+  if (!m.scenes && !volumes) throw new Error('This book has no written scenes yet, so there is nothing to put in a Kindle file.');
   const data = index.notes[book.path] ? index.notes[book.path].data : {};
   const author = str(data.author);
   const fresh = await loadMatter(source, index, book);
@@ -406,15 +436,18 @@ export async function kindleFile(source: VaultSource, schema: Schema, index: Vau
   const teasers = teasersOf(schema, index, layout);
   if (source.readBytes) {
     try {
-      for (const p of matterPictures((await source.tree()).files, matter, book, chapterTexts(m, teasers))) assets.push({ key: p.key, path: p.path, name: p.name, type: p.type, data: new Uint8Array(await (await source.readBytes(p.path, p.sha)).arrayBuffer()) });
+      for (const p of matterPictures((await source.tree()).files, matter, book, chapterTexts(m, teasers, volumes), (volumes || []).filter(Boolean).map((v) => v!.folder || ''))) assets.push({ key: p.key, path: p.path, name: p.name, type: p.type, data: new Uint8Array(await (await source.readBytes(p.path, p.sha)).arrayBuffer()) });
     } catch { /* offline: made without the picture */ }
   }
   const input: EpubInput = { title: book.title, author, manuscript: m, matter, cover, series: { name: book.seriesName, number: book.number },
-    subtitle: Kindle.subtitleOf(book.title, data), publisher: str(data.publisher), look: ready.look, assets, layout, teasers, store: shop.key, shelf: shelfFor(index, shop.key) };
+    subtitle: Kindle.subtitleOf(book.title, data), publisher: str(data.publisher), look: ready.look, assets, layout, teasers, store: shop.key, shelf: shelfFor(index, shop.key),
+    volumes: volumes || undefined, boxContents: str(data.box_contents) };
   const made = epubFiles(input, when);
   const check = Kindle.check({ pages: made.pages, matter: sections, cover: cover ? cover.bytes : null, author, pictures: assets.filter((a) => a.key === 'picture').map((a) => a.name),
-    store: shop.key, dropped: made.dropped, unlinked: made.unlinked, gaps: Kindle.storeGaps(books, current, shop.key) });
-  return { bytes: zip(made.files, when), name: exportName(book, when).replace(/\.docx$/, shop.suffix + '.epub'), chapters: m.chapters.length, words: m.words, missing, check, files: made.files, pages: made.pages, input };
+    store: shop.key, dropped: made.dropped, unlinked: made.unlinked, gaps: Kindle.storeGaps(books, current, shop.key), box: volumes ? Kindle.boxProblems(Kindle.boxOf(data), volumes) : [] });
+  const chapters = volumes ? volumes.reduce((n, v) => n + (v ? v.chapters.length : 0), 0) : m.chapters.length;
+  const words = volumes ? made.pages.filter((p) => p.kind === 'chapter').reduce((n, p) => n + p.html.replace(/<[^>]*>/g, ' ').split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length, 0) : m.words;
+  return { bytes: zip(made.files, when), name: exportName(book, when).replace(/\.docx$/, shop.suffix + '.epub'), chapters, words, missing, check, files: made.files, pages: made.pages, input };
 }
 
 /** A note as the vault has it now (fresh when the source can), or as the app shows it, or null. */

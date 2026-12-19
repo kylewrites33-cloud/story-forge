@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Kindle } from '../lib/kindle.js';
 import type { KindleSection } from '../lib/kindle.js';
-import { bookLayout, bookLook, chapterTexts, everyMatterPath, storeBooks, bookLookPath, coverFile, epubFiles, kindleFile, lookFolder, lookNotePath, matterPath, matterPictures, seriesFolder, seriesMatterPath, shelfFor, splitNote, starterEveryMatter, starterMatter, starterSeriesMatter, teasersOf, type BookLook, type EpubInput } from '../lib/epub.ts';
+import { bookLayout, bookLook, boxVolumes, chapterTexts, isBoxSet, everyMatterPath, storeBooks, bookLookPath, coverFile, epubFiles, kindleFile, lookFolder, lookNotePath, matterPath, matterPictures, seriesFolder, seriesMatterPath, shelfFor, splitNote, starterEveryMatter, starterMatter, starterSeriesMatter, teasersOf, type BookLook, type EpubInput } from '../lib/epub.ts';
 import { coverSrc } from '../lib/lookinside.ts';
 import { isUnsaved, loadDrafts } from '../lib/drafts.ts';
 import { PREF, readPref, writePref } from '../lib/prefs.ts';
@@ -17,7 +17,7 @@ import { fileBase64 } from '../lib/books.ts';
 import type { TextChange } from '../vault/text.ts';
 import type { EditorCommands } from '../write/prose.ts';
 import { INSERTS, insertion, pictureName, storeLinkInsertion, type InsertKind } from './insert.ts';
-import { asManuscript, blockAt, builtMatter, blockOffset, bookParts, chapterBlocks, followRows, gullChapters, hasPageWords, matterNotePath, pageIdOf, withFollowRows, withNewPage, withPageAdded, withPageMoved, withPageOut, withPageRemoved, withPageTitle, withPageWords, type FollowRow, type GullMatter, type GullPart, type MatterScope } from './data.ts';
+import { asManuscript, blockAt, boxCandidates, boxLine, boxTitles, withVolumeMoved, builtMatter, blockOffset, bookParts, chapterBlocks, followRows, gullChapters, hasPageWords, matterNotePath, pageIdOf, withFollowRows, withNewPage, withPageAdded, withPageMoved, withPageOut, withPageRemoved, withPageTitle, withPageWords, type FollowRow, type GullMatter, type GullPart, type MatterScope } from './data.ts';
 import { GullMark } from './Mark.tsx';
 import { Preview, type Made } from './Preview.tsx';
 import { SceneBox, type SaveState } from './SceneBox.tsx';
@@ -92,12 +92,16 @@ export function BookScreen({ source, schema, index, book, part, online, syncing,
   const layout = useMemo(() => bookLayout(index, book), [index, book]);
   const teasers = useMemo(() => teasersOf(schema, index, layout), [schema, index, layout]);
   const ms = useMemo(() => asManuscript(gullChapters(schema, index, book, settled)), [schema, index, book, settled]);
-  const texts = useMemo(() => chapterTexts(ms, teasers), [ms, teasers]);
+  // A box set (2026-12-19): its books, each made from its own chapters as they are now.
+  const boxSet = isBoxSet(index, book);
+  const volumes = useMemo(() => (boxSet ? boxVolumes(schema, index, book) : null), [boxSet, schema, index, book]);
+  const volumeFolders = (volumes || []).filter(Boolean).map((v) => v!.folder || '');
+  const texts = useMemo(() => chapterTexts(ms, teasers, volumes), [ms, teasers, volumes]);
   // Looked for again only when the pictures named change, not at every letter typed.
   const picKey = Kindle.pictureAssets(matterNow, [], texts).map((a) => a.file).join('|');
   useEffect(() => {
     let gone = false;
-    source.tree().then((t) => { if (!gone) setPics(matterPictures(t.files, matterNow, book, texts)); }).catch(() => { /* offline */ });
+    source.tree().then((t) => { if (!gone) setPics(matterPictures(t.files, matterNow, book, texts, volumeFolders)); }).catch(() => { /* offline */ });
     return () => { gone = true; };
   }, [source, picKey, index]);
   const want = Kindle.lookAssets(shown, folder).concat(pics || []);
@@ -128,13 +132,14 @@ export function BookScreen({ source, schema, index, book, part, online, syncing,
     const input: EpubInput = {
       title: book.title, author, manuscript: ms, matter, cover,
       series: { name: book.seriesName, number: book.number }, subtitle: Kindle.subtitleOf(book.title, data), publisher: str(data.publisher),
-      look: Kindle.lookReady(shown, assets.map((a) => a.key)), assets, layout, teasers, store: shop, shelf: shelfFor(index, shop)
+      look: Kindle.lookReady(shown, assets.map((a) => a.key)), assets, layout, teasers, store: shop, shelf: shelfFor(index, shop),
+      volumes: volumes || undefined, boxContents: str(data.box_contents)
     };
     const made = epubFiles(input);
     const sb = storeBooks(index, book, shop);
     return { made, check: Kindle.check({ pages: made.pages, matter: sections, cover: cover ? cover.bytes : null, author, pictures: pics ? pics.map((p) => p.name) : undefined,
-      store: shop, dropped: made.dropped, unlinked: made.unlinked, gaps: Kindle.storeGaps(sb.books, sb.current, shop) }) };
-  }, [schema, index, book, ms, matterNow, layout, teasers, cover, shown, got, wantKey, pics, shop]);
+      store: shop, dropped: made.dropped, unlinked: made.unlinked, gaps: Kindle.storeGaps(sb.books, sb.current, shop), box: volumes ? Kindle.boxProblems(boxTitles(index, book), volumes) : [] }) };
+  }, [schema, index, book, ms, volumes, matterNow, layout, teasers, cover, shown, got, wantKey, pics, shop]);
 
   // Where each scene's writing box saves, for the line at the top.
   const [states, setStates] = useState<Record<string, { state: SaveState; message?: string }>>({});
@@ -167,7 +172,8 @@ export function BookScreen({ source, schema, index, book, part, online, syncing,
   const onLive = useCallback((path: string, body: string) => setLive((l) => (l[path] === body ? l : { ...l, [path]: body })), []);
 
   const pageId = panel === 'look' ? (open.kind === 'chapter' && open.chapter.parts.length ? pageIdOf(parts, open.id) : pageIdOf(parts, firstChapter ? firstChapter.id : '')) : pageIdOf(parts, open.id);
-  const empty = open.kind === 'chapter' ? 'This chapter has no words yet, so it is not in the book.' : open.kind === 'matter' ? 'This page has no words, so it is left out of the book.' : '';
+  const empty = open.kind === 'chapter' ? 'This chapter has no words yet, so it is not in the book.' : open.kind === 'matter' ? 'This page has no words, so it is left out of the book.'
+    : open.kind === 'volume' && !open.inBook ? (open.volume ? open.label + ' has no written chapters yet, so it is left out of the box set.' : 'No book is called ' + open.title + ', so it is left out.') : '';
   const problems = built.check.problems.length;
 
   return (
@@ -234,6 +240,7 @@ function PartList({ parts, open, go, index, book, author, sendText }: { parts: G
         <span class="t">{p.kind === 'chapter' ? chapterLabel(p.label) : p.label}</span>
         {p.kind === 'chapter' && <span class="sub">{p.chapter.title || (p.chapter.num == null ? '' : 'No title yet')}</span>}
         {p.kind === 'part' && <span class="sub">{p.part.subtitle || 'Part page'}</span>}
+        {p.kind === 'volume' && <span class="sub">{!p.volume ? 'No book has this title' : !p.inBook ? 'No chapters yet, left out' : (p.volume.number != null ? 'Book ' + p.volume.number + ' · ' : '') + p.volume.chapters.length + (p.volume.chapters.length === 1 ? ' chapter' : ' chapters')}</span>}
         {p.kind === 'teaser' && <span class="sub">{p.inBook ? 'Teaser: its first ' + (p.teaser.chapters === 1 ? 'chapter' : p.teaser.chapters + ' chapters') : 'Teaser: no chapters yet, left out'}</span>}
         {p.kind === 'matter' && p.page.from === 'series' && <span class="sub">For every {book.seriesName} book</span>}
         {p.kind === 'matter' && p.page.from === 'every' && <span class="sub">For every book</span>}
@@ -242,7 +249,8 @@ function PartList({ parts, open, go, index, book, author, sendText }: { parts: G
     </li>
   );
   const front = parts.filter((p) => p.kind === 'title' || (p.kind === 'matter' && p.page.place === 'front'));
-  const chapters = parts.filter((p) => p.kind === 'contents' || p.kind === 'chapter' || p.kind === 'part');
+  const chapters = parts.filter((p) => p.kind === 'contents' || p.kind === 'chapter' || p.kind === 'part' || p.kind === 'volume');
+  const boxSet = parts.some((p) => p.kind === 'volume') || isBoxSet(index, book);
   const back = parts.filter((p) => p.kind === 'teaser' || (p.kind === 'matter' && p.page.place === 'back'));
   const adder = (place: 'front' | 'back') => adding === place ? (
     <form class="gull-add" onSubmit={(e) => { e.preventDefault(); void add(); }}>
@@ -256,12 +264,13 @@ function PartList({ parts, open, go, index, book, author, sendText }: { parts: G
       <h2>Front</h2>
       <ul>{front.map(row)}</ul>
       {adder('front')}
-      <h2>Chapters</h2>
+      <h2>{boxSet ? 'Books' : 'Chapters'}</h2>
       <ul>{chapters.map(row)}</ul>
+      {boxSet && <AddVolume index={index} book={book} sendText={sendText} onSaid={setSaid} />}
       <h2>Back</h2>
       <ul>{back.map(row)}</ul>
       {adder('back')}
-      <button type="button" class="link gull-add-link" onClick={() => void addTeaser(index, book, sendText).then((p) => setSaid(p || ''))}>+ Teaser</button>
+      {!boxSet && <button type="button" class="link gull-add-link" onClick={() => void addTeaser(index, book, sendText).then((p) => setSaid(p || ''))}>+ Teaser</button>}
       {said && <p class="hint" role="status">{said}</p>}
     </>
   );
@@ -282,7 +291,9 @@ function PartPanel(props: {
   if (part.kind === 'matter') return <MatterPanel index={props.index} book={props.book} page={part.page} author={props.author} sendText={props.sendText} sendFiles={props.sendFiles} />;
   if (part.kind === 'part') return <PartPage index={props.index} book={props.book} part={part.part} n={part.n} sendText={props.sendText} />;
   if (part.kind === 'teaser') return <TeaserPage index={props.index} book={props.book} teaser={part.teaser} n={part.n} inBook={part.inBook} sendText={props.sendText} />;
+  if (part.kind === 'volume') return <VolumePanel index={props.index} book={props.book} part={part} sendText={props.sendText} go={props.go} />;
   if (part.kind === 'title') return <TitlePanel index={props.index} book={props.book} sendText={props.sendText} cover={props.cover} />;
+  if (isBoxSet(props.index, props.book)) return <BoxContents index={props.index} book={props.book} sendText={props.sendText} />;
   return (
     <div class="gull-panel">
       <h2>Contents</h2>
@@ -372,6 +383,82 @@ function ChapterPanel({ source, index, book, chapter, label, sendText, sendFiles
         </div>
       ))}
       {!notes.length && <p class="hint">This chapter has no scenes.</p>}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------- box sets
+
+/** Save a box set's books (its box_set line on Book.md). */
+const saveBox = (book: BookEntry, titles: string[], sendText: SendText) =>
+  sendText([{ path: book.path, change: { what: 'details', values: { box_set: boxLine(titles) }, name: book.title } }]);
+
+/** "+ Add a book" under a box set's books: the series' books not in it yet. */
+function AddVolume({ index, book, sendText, onSaid }: { index: VaultIndex; book: BookEntry; sendText: SendText; onSaid: (s: string) => void }) {
+  const titles = boxTitles(index, book);
+  const have = new Set(titles.map((t) => t.toLowerCase()));
+  const free = boxCandidates(index, book.seriesFolder, book.path).filter((b) => !have.has(b.title.toLowerCase()));
+  if (!free.length) return null;
+  return (
+    <select class="gull-add-link" aria-label="Add a book to the box set" value="" onChange={(e) => {
+      const t = (e.target as HTMLSelectElement).value;
+      (e.target as HTMLSelectElement).value = '';
+      if (t) void saveBox(book, titles.concat([t]), sendText).then((p) => onSaid(p || t + ' added to the box set.'));
+    }}>
+      <option value="">+ Add a book…</option>
+      {free.map((b) => <option key={b.path} value={b.title}>{(b.number != null ? b.number + '. ' : '') + b.title}</option>)}
+    </select>
+  );
+}
+
+/** One book of a box set: where it comes from, and moving it or taking it out of the set. Its words are that book's. */
+function VolumePanel({ index, book, part, sendText, go }: { index: VaultIndex; book: BookEntry; part: Extract<GullPart, { kind: 'volume' }>; sendText: SendText; go: (id: string) => void }) {
+  const titles = boxTitles(index, book);
+  const [said, setSaid] = useState<{ error: boolean; text: string } | null>(null);
+  const v = part.volume;
+  const from = v ? index.books.find((b) => b.folder === v.folder) : null;
+  const save = async (next: string[], done: string, then?: string) => {
+    const problem = await saveBox(book, next, sendText);
+    setSaid(problem ? { error: true, text: problem } : { error: false, text: done });
+    if (!problem && then) go(then);
+  };
+  return (
+    <div class="gull-panel gull-volume">
+      <p class="num">{v && v.number != null ? 'Book ' + Kindle.numberWord(v.number) : 'In the box set'}</p>
+      <h2>{part.label}</h2>
+      {!v ? <p class="error">No book in the vault is called {part.title}. Take it out, or rename it here to match the book's title.</p>
+        : <p class="hint">{v.chapters.length ? v.chapters.length + (v.chapters.length === 1 ? ' chapter' : ' chapters') + ', made from ' + v.title + ' as it is now. Change a line in that book and the box set has it too.' : v.title + ' has no written chapters yet, so it is left out of the box set until it has.'}</p>}
+      <p class="hint">In the file it starts with its own title page ("{v && v.number != null ? 'Book ' + Kindle.numberWord(v.number) + ' ' : ''}{part.label}"), then its chapters with their own numbers. Its front and back pages stay with the book; the box set's own pages are the ones in this list.</p>
+      <p class="buttons">
+        {from && <a class="button" href={placeHref(from.folder)}>Open {from.title} in Gull</a>}
+        <button type="button" disabled={part.n === 0} onClick={() => void save(withVolumeMoved(titles, part.n, -1), 'Moved up.', 'vol:' + (part.n - 1))}>Move up</button>
+        <button type="button" disabled={part.n >= titles.length - 1} onClick={() => void save(withVolumeMoved(titles, part.n, 1), 'Moved down.', 'vol:' + (part.n + 1))}>Move down</button>
+        <button type="button" class="link" onClick={() => void save(titles.filter((_, i) => i !== part.n), part.title + ' taken out of the box set. The book itself is not changed.', 'contents')}>Take it out of the box set</button>
+      </p>
+      {said && <p class={said.error ? 'error' : 'hint'} role="status">{said.text}</p>}
+    </div>
+  );
+}
+
+/** A box set's contents: each book with its chapters under it, or the books alone. */
+function BoxContents({ index, book, sendText }: { index: VaultIndex; book: BookEntry; sendText: SendText }) {
+  const data = index.notes[book.path] ? index.notes[book.path].data : {};
+  const now = str(data.box_contents) === 'books' ? 'books' : 'chapters';
+  const [said, setSaid] = useState<{ error: boolean; text: string } | null>(null);
+  const set = async (to: 'chapters' | 'books') => {
+    if (to === now) return;
+    const problem = await sendText([{ path: book.path, change: { what: 'details', values: { box_contents: to }, name: book.title } }]);
+    setSaid(problem ? { error: true, text: problem } : null);
+  };
+  return (
+    <div class="gull-panel">
+      <h2>Contents</h2>
+      <p class="hint">Made from the box set: each book, and after them the back pages. A Kindle's own Go To menu uses it too.</p>
+      <div class="gull-seg" role="group" aria-label="What the contents lists">
+        <button type="button" class={now === 'chapters' ? 'on' : ''} aria-pressed={now === 'chapters'} onClick={() => void set('chapters')}>Books and their chapters</button>
+        <button type="button" class={now === 'books' ? 'on' : ''} aria-pressed={now === 'books'} onClick={() => void set('books')}>The books alone</button>
+      </div>
+      {said && <p class={said.error ? 'error' : 'hint'} role="status">{said.text}</p>}
     </div>
   );
 }
@@ -590,7 +677,8 @@ function TitlePanel({ index, book, sendText, cover }: { index: VaultIndex; book:
   return (
     <div class="gull-panel gull-titlepage">
       <h2>Title page</h2>
-      <p class="hint">Made from the book: its title, the subtitle, "{book.seriesName}, Book {book.number != null ? Kindle.numberWord(book.number) : '…'}", the author and the publisher.</p>
+      <p class="hint">{isBoxSet(index, book) ? 'Made from the box set: its title, the subtitle, "' + book.seriesName + '" with no book number, the author and the publisher.'
+        : 'Made from the book: its title, the subtitle, "' + book.seriesName + ', Book ' + (book.number != null ? Kindle.numberWord(book.number) : '…') + '", the author and the publisher.'}</p>
       <label class="gull-field"><span>Title</span><input value={book.title} disabled /></label>
       {DETAILS.map(([k, label, hint]) => (
         <label class="gull-field" key={k}>

@@ -405,6 +405,18 @@
             "type": "integer"
           },
           "description": "The chapters Kyle has been through in the app's Rewrite tab (Done with this chapter, 2026-11-05). When every rewritten chapter is listed, the app saves the next draft."
+        },
+        "box_set": {
+          "type": "string",
+          "description": "A box set (Gull, 2026-12-19): the books in it, by title, in reading order, with | between them (\"Quest Declined | Quest Declined 2\"). The box set is a book of its own with no chapters: each book in it is a volume made from that book's chapters as they are now, with its own title page and chapter numbers. Set in Gull."
+        },
+        "box_contents": {
+          "enum": [
+            "chapters",
+            "books"
+          ],
+          "default": "chapters",
+          "description": "A box set's contents page: chapters (each book's chapters under it) or books (the books alone)."
         }
       },
       "body": "Pitch, synopsis and working notes for the book."

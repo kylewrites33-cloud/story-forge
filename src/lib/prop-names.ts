@@ -34,6 +34,8 @@ export type Prop =
   | 'bonus'
   | 'book'
   | 'books'
+  | 'box_contents'
+  | 'box_set'
   | 'break_image'
   | 'build'
   | 'built'

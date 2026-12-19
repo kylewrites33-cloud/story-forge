@@ -83,4 +83,15 @@ const backMatter = (store: string) => buildEpub({
 });
 fs.writeFileSync(path.join(out, 'back-matter.epub'), backMatter('kindle'));
 fs.writeFileSync(path.join(out, 'back-matter-apple.epub'), backMatter('apple'));
-console.log('Made back-matter.epub, back-matter-apple.epub, demo.epub, hard-cases.epub, styled.epub, styled-picture-break.epub, layout.epub, blocks.epub and styled-apple.epub in ' + out);
+// 2026-12-19: a box set of two books (each with its own title page and chapter numbers) and a title no book has,
+// with the contents as books and chapters, and as the books alone.
+const vol = (title: string, number: number) => ({ title, subtitle: '', number, layout: { chapters: {}, parts: [], teasers: [] },
+  chapters: [{ id: 'CH-001', num: 1, heading: 'Chapter 1: Start', parts: [chapter] }, { id: 'CH-002', num: 2, heading: 'Chapter 2: On', parts: [chapter] }] });
+const boxSet = (boxContents: string) => buildEpub({
+  title: 'Ember Road Books 1-2', author: 'Test Author', series: { name: 'Ember Road', number: 2 }, volumes: [vol('Ash Bell', 1), null, vol('Ember Choir', 2)], boxContents,
+  manuscript: { chapters: [], words: 0, scenes: 0 },
+  matter: matterPages('## Front: Copyright\nCopyright © 2026 Test Author.\n\n## Back: About the Author\nWrites.'), cover: { bytes: pngCover, type: 'image/png' }
+});
+fs.writeFileSync(path.join(out, 'box-set.epub'), boxSet('chapters'));
+fs.writeFileSync(path.join(out, 'box-set-books.epub'), boxSet('books'));
+console.log('Made box-set.epub, box-set-books.epub, back-matter.epub, back-matter-apple.epub, demo.epub, hard-cases.epub, styled.epub, styled-picture-break.epub, layout.epub, blocks.epub and styled-apple.epub in ' + out);

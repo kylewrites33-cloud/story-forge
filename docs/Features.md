@@ -2335,6 +2335,23 @@ links, `withBookLinks`, `assetCss`) makes it in Gull, the files and `sf compile 
 `tests/gull-backmatter.test.ts` (sf and the app make the same page), EPUBCheck on a book with icons and store links
 (Kindle and Apple Books), and `tests/webkit/gull.mjs` (an icon, a store link and a move to every book, saved and shown).
 
+Box sets (2026-12-19; Kyle, 2026-12-19: "build them all", build 2): Vellum's box sets. + Box set under a series on Gull's
+list of books ticks its books (the main ones, in number order), names it from them ("Willow Lane Books 1-2") and makes it a
+book of its own: a `Book.md` in `Books/Box <title>/` with `bonus: true` (so "Book 2" still means the second book), stage
+publish, the first book's author, and `box_set: "Book One | Book Two"` (titles in reading order). It keeps no copy of the
+books: each is made from that book's chapters and Book Layout as they are when the file is made, so it is never out of
+date. In Gull its list says Books in place of Chapters: one row per book (Book N, how many chapters), + Add a book… for
+the series' books not in it, and a book's page has Open <book> in Gull, Move up, Move down and Take it out of the box set
+(the book itself is not changed). In the file each book starts with its own title page ("Book Two" over its title, page
+`v2title`), then its chapters with their own numbers (`v2ch001`); the box set's own title page names the series with no
+book number; its front and back pages are its own (with the series' and every book's, as for any book). Contents offers
+Books and their chapters (`box_contents: chapters`, the default) or The books alone (`books`). The ready check names a
+title no book has, a book with no chapters yet, and a box set with no books. One builder (`Kindle.boxOf`,
+`Kindle.arrangeSet`, `Kindle.boxProblems`, `boxVolumes` in `src/lib/epub.ts`) makes it in Gull, the files and
+`sf compile --epub` (which reads each book's scenes with the same status rule as the compile). Checked:
+`tests/gull-boxset.test.ts` (sf and the app make the same pages), EPUBCheck on a box set both ways, and
+`tests/webkit/gull.mjs` (a box set made, its second book's title page in the preview, a book moved up).
+
 What the Kindle file is, from before Gull:
   The Kindle file (Kyle, 2026-11-04: "Start on step 1", the first step of the vault's `Docs/Sparrow/17 Replacing Vellum.md`)
   sits under Export to Word, on Book details and Publish's first page: Make the Kindle file downloads the book as an EPUB 3

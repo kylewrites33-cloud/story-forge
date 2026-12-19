@@ -5,10 +5,10 @@
 import { chapterGroups, chapterHeading } from '../lib/board.ts';
 import { Prose, wordCount } from '../lib/prose.js';
 import { Kindle } from '../lib/kindle.js';
-import type { KindleSection, LayoutPart, LayoutTeaser } from '../lib/kindle.js';
+import type { BoxVolume, KindleSection, LayoutPart, LayoutTeaser } from '../lib/kindle.js';
 import type { Manuscript } from '../lib/docx.ts';
 import type { BookEntry, NoteRecord, Schema, VaultIndex } from '../lib/types.ts';
-import { bookLayout, everyMatterPath, matterPath, seriesMatterPath, storeBooks, teasersOf } from '../lib/epub.ts';
+import { bookLayout, boxVolumes, everyMatterPath, isBoxSet, matterPath, seriesMatterPath, storeBooks, teasersOf } from '../lib/epub.ts';
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
@@ -90,7 +90,10 @@ export type GullPart =
   /** A part page ("Part One"), before the chapter it starts (Gull, phase 3). `n` is its place in the layout. */
   | { kind: 'part'; id: string; label: string; part: LayoutPart; n: number; inBook: boolean }
   /** A teaser: another book's first chapters, after the last chapter. */
-  | { kind: 'teaser'; id: string; label: string; teaser: LayoutTeaser; n: number; inBook: boolean };
+  | { kind: 'teaser'; id: string; label: string; teaser: LayoutTeaser; n: number; inBook: boolean }
+  /** A box set's book (2026-12-19): `title` as the box set names it, `volume` that book now (null: no book has the
+   * title), `n` its place in the set. */
+  | { kind: 'volume'; id: string; label: string; title: string; volume: BoxVolume | null; n: number; inBook: boolean };
 
 const body = (index: VaultIndex, path: string) => { const n = index.notes[path]; return n ? n.body : ''; };
 const ALSO = /^also by\b/i;
@@ -127,6 +130,16 @@ export function bookParts(schema: Schema, index: VaultIndex, book: BookEntry, bo
   const front = matter.filter((m) => m.place === 'front'), back = matter.filter((m) => m.place === 'back');
   // The layout (phase 3): each chapter's name as the book gives it (Prologue, Chapter 1 after it), the parts before
   // their first chapter, the teasers after the last.
+  if (isBoxSet(index, book)) {
+    // A box set: its books in place of chapters, each one that book's chapters as they are now.
+    const titles = boxTitles(index, book);
+    const vols = boxVolumes(schema, index, book) || [];
+    const volumes = titles.map((t, n): GullPart => {
+      const v = vols[n] || null;
+      return { kind: 'volume', id: 'vol:' + n, label: v ? v.title : t, title: t, volume: v, n, inBook: Boolean(v && v.chapters.length) };
+    });
+    return [{ kind: 'title', id: 'title', label: 'Title page' } as GullPart, ...front.map(page), { kind: 'contents', id: 'contents', label: 'Contents' } as GullPart, ...volumes, ...back.map(page)];
+  }
   const layout = bookLayout(index, book);
   const chapters = gullChapters(schema, index, book, bodies);
   const inBook = asManuscript(chapters);
@@ -164,6 +177,7 @@ export function pageIdOf(parts: GullPart[], id: string): string {
     return 'ch' + String(n).padStart(3, '0');
   }
   if (!part.inBook) return '';
+  if (part.kind === 'volume') return 'v' + (part.n + 1) + 'title';
   if (part.kind === 'part') return 'part' + (parts.filter((p) => p.kind === 'part' && p.inBook).indexOf(part) + 1);
   if (part.kind === 'teaser') return 'teaser' + (part.n + 1);
   const same = parts.filter((p) => p.kind === 'matter' && p.page.place === part.page.place && p.inBook);
@@ -358,4 +372,49 @@ export function withFollowRows(words: string, rows: FollowRow[]): string {
   }
   if (!block) return words;
   return (words.trim() ? words.replace(/\s+$/, '') + '\n\n' : '') + block;
+}
+
+// ---------------------------------------------------------------------------------------------------- box sets
+// A box set (Vellum's box sets, 2026-12-19) is a book of its own, a Book.md with a box_set line naming its books in
+// order. It keeps no copy of them: each book in it is made from that book's chapters as they are when the file is made.
+
+/** The books a box set names, in order. */
+export function boxTitles(index: VaultIndex, book: BookEntry): string[] {
+  return Kindle.boxOf(index.notes[book.path] ? index.notes[book.path].data : {});
+}
+/** The box_set line for these titles. */
+export const boxLine = (titles: string[]) => titles.map((t) => t.replace(/\|/g, '/').trim()).filter(Boolean).join(' | ');
+/** The titles with the one at `n` moved one place up (-1) or down (1). */
+export function withVolumeMoved(titles: string[], n: number, by: -1 | 1): string[] {
+  const to = n + by;
+  if (n < 0 || n >= titles.length || to < 0 || to >= titles.length) return titles;
+  const out = titles.slice();
+  out.splice(n, 1);
+  out.splice(to, 0, titles[n]);
+  return out;
+}
+/** The books that can go in a box set of this series: its own books, not box sets themselves, in number order. */
+export function boxCandidates(index: VaultIndex, seriesFolder: string, except = ''): BookEntry[] {
+  return index.books.filter((b) => b.seriesFolder === seriesFolder && b.path !== except && !isBoxSet(index, b))
+    .sort((a, b) => (a.number ?? 999) - (b.number ?? 999) || a.title.localeCompare(b.title));
+}
+/** A new box set's name from its books: "Quest Declined Books 1-3" when they are numbered, else the series' name and
+ * "Box Set". */
+export function boxName(seriesName: string, books: BookEntry[]): string {
+  const nums = books.map((b) => b.number).filter((n): n is number => n != null);
+  if (nums.length === books.length && nums.length > 1) return seriesName + ' Books ' + Math.min(...nums) + '-' + Math.max(...nums);
+  return seriesName + ' Box Set';
+}
+/** Where a new box set's Book.md goes: a folder of its own under the series' Books. */
+export function boxSetPath(seriesFolder: string, title: string): string {
+  return seriesFolder + '/Books/Box ' + title.replace(/[\\/:*?"<>|#^[\]]/g, ' ').replace(/\s+/g, ' ').trim() + '/Book.md';
+}
+/** A new box set's Book.md: a book of the series, after the last book in it, set apart as a bonus (so "Book 2" still
+ * means the second book), at the publish stage, by the first book's author. */
+export function boxSetNote(seriesName: string, title: string, books: BookEntry[], author: string): string {
+  const nums = books.map((b) => b.number).filter((n): n is number => n != null);
+  const q = (v: string) => JSON.stringify(v);
+  return ['---', 'type: book', 'title: ' + q(title), 'series: ' + q('[[' + seriesName + ']]'), 'number: ' + (nums.length ? Math.max(...nums) : 1), 'bonus: true',
+    'stage: publish', 'author: ' + q(author), 'box_set: ' + q(boxLine(books.map((b) => b.title))), 'box_contents: chapters', '---', '',
+    'A box set, made in Gull. Its books are made from their own chapters each time its file is made, so it never needs updating by hand.', ''].join('\n');
 }

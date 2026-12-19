@@ -1,6 +1,6 @@
 /** Types for kindle.js, the copy of sf.js's Kindle section. */
 export interface KindleSection { place: 'front' | 'back'; title: string; body: string }
-export interface KindlePage { id: string; label: string; html: string; kind: 'title' | 'matter' | 'chapter' | 'part' | 'teaser' }
+export interface KindlePage { id: string; label: string; html: string; kind: 'title' | 'matter' | 'chapter' | 'part' | 'teaser' | 'volume' }
 /** A chapter as the builders take it (a manuscript's chapter). */
 export interface KindleChapter { id?: string; num?: number | null; heading: string; parts: string[] }
 export interface ChapterSetting { kind: string; subtitle: string; heading: 'shown' | 'hidden' }
@@ -9,7 +9,9 @@ export interface LayoutTeaser { book: string; chapters: number; body: string }
 /** A book's Book Layout note (Gull, phase 3): chapter settings by chapter_id, parts, teasers. */
 export interface BookLayout { chapters: Record<string, ChapterSetting>; parts: LayoutPart[]; teasers: LayoutTeaser[] }
 /** A body page as Kindle.arrange makes it. */
-export interface ArrangedPage { id: string; label: string; html: string; type: string; kind: 'chapter' | 'part' | 'teaser'; level: number; chapterKind?: string }
+export interface ArrangedPage { id: string; label: string; html: string; type: string; kind: 'chapter' | 'part' | 'teaser' | 'volume'; level: number; chapterKind?: string }
+/** One book of a box set (2026-12-19), as arrangeSet takes it. */
+export interface BoxVolume { title: string; subtitle: string; number: number | null; chapters: KindleChapter[]; layout: BookLayout; folder?: string }
 export interface PictureAsset { key: string; file: string; paths: string[]; name: string; type: string }
 export interface KindleBook { title: string; number: number | null; url: string }
 export interface TitleInfo { title: string; subtitle?: string; series?: string; number?: number | null; author?: string; publisher?: string; logo?: string }
@@ -49,6 +51,9 @@ export declare const Kindle: {
   mergeMatter(book: KindleSection[], series: KindleSection[]): KindleSection[];
   alsoBy(page: KindleSection, seriesName: string, books: KindleBook[], current: { title: string; url?: string }): KindleSection;
   bookMatter(bookBody: string, seriesBody: string, seriesName: string, books: KindleBook[], current: { title: string; url?: string }, everyBody?: string): KindleSection[];
+  boxOf(data: Record<string, unknown> | undefined): string[];
+  arrangeSet(volumes: (BoxVolume | null)[], f: { prose: (text: string, firstClass?: string, flat?: boolean) => string; inline: (text: string) => string }, contents?: string): ArrangedPage[];
+  boxProblems(titles: string[], volumes: (BoxVolume | null)[]): string[];
   /** The note of pages for every book (2026-12-19), at the top of the vault. */
   EVERY_MATTER: string;
   /** The follow-me services, in the icon font's order. */
@@ -76,7 +81,7 @@ export declare const Kindle: {
   pictureFiles(text: string): string[];
   blockHtml(seg: Segment, f: { inline: (text: string) => string }): string;
   pictureHtml(pic: { alt: string; file: string }): string;
-  check(input: { pages: { label: string; html: string; kind: string }[]; matter: KindleSection[]; cover: Uint8Array | null; author: string; pictures?: string[]; store?: string; dropped?: string[]; unlinked?: string[]; gaps?: string[] }): { problems: string[]; good: string[] };
+  check(input: { pages: { label: string; html: string; kind: string }[]; matter: KindleSection[]; cover: Uint8Array | null; author: string; pictures?: string[]; store?: string; dropped?: string[]; unlinked?: string[]; gaps?: string[]; box?: string[] }): { problems: string[]; good: string[] };
   STORES: KindleStore[];
   storeOf(key?: string): KindleStore;
   storeLink(data: Record<string, unknown> | undefined, key?: string): string;

@@ -16,7 +16,11 @@ const SCREEN = '\n\n> **Quest Offered: Ring the Bell**\n> Reward: 10 XP\n>\n> *D
 import fs from 'node:fs';
 const fontsIn = (m) => ['Cinzel.ttf', 'GullOrnaments.ttf', 'GullFollow.ttf'].forEach((f) => m.set('System/Look/Fonts/' + f, 'BYTES:' + fs.readFileSync(DEMO + '/System/Look/Fonts/' + f).toString('base64')));
 const NEXT = 'Series/Willow Lane/Books/1 Cinder Gate/Book.md';
-const patch = (m) => { m.set(SCENE, m.get(SCENE).replace(/\n*$/, '') + SCREEN); fontsIn(m); m.set(NEXT, m.get(NEXT).replace(/\n---\n/, '\namazon_url: "https://www.amazon.com/dp/B0CINDER"\n---\n')); };
+const patch = (m) => { m.set(SCENE, m.get(SCENE).replace(/\n*$/, '') + SCREEN); fontsIn(m); m.set(NEXT, m.get(NEXT).replace(/\n---\n/, '\namazon_url: "https://www.amazon.com/dp/B0CINDER"\n---\n'));
+  // A second Willow Lane book (its scenes the first one's), for a box set of the two.
+  [...m.keys()].filter((k) => k.startsWith(CINDER + '/Scenes/')).forEach((k) => m.set(k.replace(CINDER, SECOND), m.get(k)));
+  m.set(SECOND + '/Book.md', '---\ntype: book\ntitle: Ash Gate\nseries: "[[Willow Lane]]"\nnumber: 2\nstage: draft\nauthor: Test Author\n---\n'); };
+const CINDER = 'Series/Willow Lane/Books/1 Cinder Gate', SECOND = 'Series/Willow Lane/Books/2 Ash Gate', BOX = 'Series/Willow Lane/Books/Box Willow Lane Books 1-2/Book.md';
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
 let fake = makeFake(DEMO, patch);
@@ -244,6 +248,30 @@ try {
     const g2 = await js('return [document.documentElement.scrollWidth, innerWidth]');
     ok(g2[0] <= g2[1], at + ': no sideways scroll with Look open', JSON.stringify(g2));
     if (process.env.SHOTS) { const png = await wd('GET', '/session/' + sid + '/screenshot'); fs.writeFileSync('gull-look-wk-' + w + '.png', Buffer.from(png, 'base64')); }
+    // Box sets (2026-12-19): made from the list of books, each book a volume with its own title page.
+    await js("location.hash = '#/'; return true;");
+    await until("return [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === '+ Box set')", 'the box set button');
+    await click('+ Box set');
+    const named = await until("const i = [...document.querySelectorAll('.gull-boxset .gull-field input')][0]; return i && i.value", 'the box set name', 5000).catch(() => null);
+    ok(named === 'Willow Lane Books 1-2', at + ': a new box set takes both books and a name from them', JSON.stringify(named));
+    await click('Make the box set');
+    const made = await wait(() => /box_set: "Cinder Gate \| Ash Gate"/.test(fake.headTree().get(BOX) || ''), 'the box set save', 15000);
+    ok(made && /bonus: true/.test(fake.headTree().get(BOX) || ''), at + ': the box set saves as a Book.md of its own', made ? '' : JSON.stringify([...fake.headTree().keys()].filter((k) => /Box/.test(k))));
+    const vols = await until("const r = [...document.querySelectorAll('.gull-part.kind-volume')]; return r.length === 2 && [...document.querySelectorAll('.gull-parts h2')].some((h) => h.textContent === 'Books') ? r.map((b) => b.textContent) : null", 'the volumes', 15000).catch(() => null);
+    ok(!!vols && /Cinder Gate/.test(vols[0]) && /Ash Gate/.test(vols[1]), at + ': it opens with its two books under Books', JSON.stringify(vols));
+    if (!wide) { await click('Parts'); await sleep(300); }
+    await js("document.querySelectorAll('.gull-part.kind-volume')[1].click(); return true;");
+    await until("return !!document.querySelector('.gull-volume')", 'the volume panel');
+    if (!wide) { await click('Preview'); await sleep(300); }
+    const vt = await until("const d = document.querySelector('.gull-side iframe').contentDocument; const h = d.querySelector('h1.volume'); return h ? h.textContent : null", 'the volume title page', 10000).catch(() => null);
+    ok(vt === 'Book Two Ash Gate', at + ': the preview shows the second book\'s own title page', JSON.stringify(vt));
+    if (!wide) { await click('Text'); await sleep(300); }
+    await click('Move up');
+    const up = await wait(() => /box_set: Ash Gate \| Cinder Gate/.test(fake.headTree().get(BOX) || ''), 'the move', 15000);
+    ok(up, at + ': Move up puts it first in the box set', up ? '' : JSON.stringify(fake.headTree().get(BOX)));
+    const g3 = await js('return [document.documentElement.scrollWidth, innerWidth]');
+    ok(g3[0] <= g3[1], at + ': no sideways scroll in the box set', JSON.stringify(g3));
+    if (process.env.SHOTS) { const png = await wd('GET', '/session/' + sid + '/screenshot'); fs.writeFileSync('gull-boxset-wk-' + w + '.png', Buffer.from(png, 'base64')); }
     const errs = await js('return window.__errs');
     ok(!errs.length, at + ': no errors on the page', JSON.stringify(errs));
     if (process.env.SHOTS) { const png = await wd('GET', '/session/' + sid + '/screenshot'); fs.writeFileSync('gull-wk-' + w + '.png', Buffer.from(png, 'base64')); }

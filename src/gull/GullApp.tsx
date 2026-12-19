@@ -19,6 +19,9 @@ import { readJson, writeJson, PREF } from '../lib/prefs.ts';
 import { BookScreen } from './BookScreen.tsx';
 import { GullMark } from './Mark.tsx';
 import { readPlace, placeHref, type Place } from './place.ts';
+import { boxCandidates, boxName, boxSetNote, boxSetPath } from './data.ts';
+import { isBoxSet } from '../lib/epub.ts';
+import type { VaultIndex } from '../lib/types.ts';
 
 function makeSource(s: Settings): VaultSource {
   return isConnected(s) ? new GitHubSource(s) : new DemoSource();
@@ -155,18 +158,18 @@ export function GullApp({ fromLink }: { fromLink: Settings | null }) {
         <BookScreen key={book.folder} source={source} schema={schema} index={index} book={book} part={place ? place.part : ''}
           online={online} syncing={syncing} onSync={runSync} sendText={sendText} sendFiles={sendFiles} onSaved={onSaved} />
       ) : (
-        <Books books={index.books} syncing={syncing} missing={Boolean(place)} />
+        <Books index={index} books={index.books} syncing={syncing} missing={Boolean(place)} sendText={sendText} />
       )}
     </div>
   );
 }
 
-function Books({ books, syncing, missing }: { books: BookEntry[]; syncing: boolean; missing: boolean }) {
+function Books({ index, books, syncing, missing, sendText }: { index: VaultIndex; books: BookEntry[]; syncing: boolean; missing: boolean; sendText: (changes: { path: string; change: TextChange }[]) => Promise<string | null> }) {
   const series = useMemo(() => {
-    const out: { name: string; books: BookEntry[] }[] = [];
+    const out: { name: string; folder: string; books: BookEntry[] }[] = [];
     books.forEach((b) => {
       let s = out.find((x) => x.name === b.seriesName);
-      if (!s) { s = { name: b.seriesName, books: [] }; out.push(s); }
+      if (!s) { s = { name: b.seriesName, folder: b.seriesFolder, books: [] }; out.push(s); }
       s.books.push(b);
     });
     out.forEach((s) => s.books.sort((a, b) => (a.number ?? 999) - (b.number ?? 999)));
@@ -184,16 +187,64 @@ function Books({ books, syncing, missing }: { books: BookEntry[]; syncing: boole
               <li key={b.folder}>
                 <a href={placeHref(b.folder)}>
                   <span class="t">{b.title}</span>
-                  <span class="hint">{b.number != null ? 'Book ' + b.number + ' · ' : ''}{b.stage}</span>
+                  <span class="hint">{isBoxSet(index, b) ? 'Box set · ' : b.number != null ? 'Book ' + b.number + ' · ' : ''}{b.stage}</span>
                 </a>
               </li>
             ))}
           </ul>
+          <NewBoxSet index={index} seriesName={s.name} seriesFolder={s.folder} sendText={sendText} />
         </section>
       ))}
       {!books.length && <p class="hint">{syncing ? 'Reading the vault…' : 'There are no books in this vault yet.'}</p>}
       <p class="hint"><a href="../">Back to Sparrow</a></p>
     </main>
+  );
+}
+
+/** "+ Box set" under a series (2026-12-19): pick its books, name it, and Gull makes it a Book.md of its own. */
+function NewBoxSet({ index, seriesName, seriesFolder, sendText }: { index: VaultIndex; seriesName: string; seriesFolder: string; sendText: (changes: { path: string; change: TextChange }[]) => Promise<string | null> }) {
+  const all = boxCandidates(index, seriesFolder);
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [name, setName] = useState('');
+  const [named, setNamed] = useState(false);
+  const [said, setSaid] = useState<{ error: boolean; text: string } | null>(null);
+  if (all.length < 2) return null;
+  const chosen = all.filter((b) => picked.indexOf(b.path) >= 0);
+  const title = named ? name : boxName(seriesName, chosen);
+  const start = () => { const main = all.filter((b) => !index.notes[b.path] || !index.notes[b.path].data.bonus); setPicked((main.length > 1 ? main : all).map((b) => b.path)); setNamed(false); setSaid(null); setOpen(true); };
+  const make = async () => {
+    const t = title.trim();
+    if (!t || chosen.length < 1) return;
+    const path = boxSetPath(seriesFolder, t);
+    if (index.notes[path]) { setSaid({ error: true, text: 'There is already a box set called ' + t + '. Give this one another name.' }); return; }
+    const first = index.notes[chosen[0].path];
+    const author = first && typeof first.data.author === 'string' ? first.data.author : '';
+    const problem = await sendText([{ path, change: { what: 'boxset', values: {}, start: boxSetNote(seriesName, t, chosen, author), name: t } }]);
+    if (problem) { setSaid({ error: true, text: problem }); return; }
+    setOpen(false);
+    location.hash = placeHref(path.replace(/\/Book\.md$/, ''));
+  };
+  if (!open) return <button type="button" class="link gull-add-link" onClick={start}>+ Box set</button>;
+  return (
+    <form class="gull-boxset" onSubmit={(e) => { e.preventDefault(); void make(); }}>
+      <p class="hint">A box set is one file with several books in it. Each book in it is made from its own chapters, so it is never out of date.</p>
+      <fieldset>
+        <legend>Books in it</legend>
+        {all.map((b) => (
+          <label key={b.path} class="gull-check-row">
+            <input type="checkbox" checked={picked.indexOf(b.path) >= 0} onChange={(e) => { const on = (e.target as HTMLInputElement).checked; setPicked(on ? picked.concat(b.path) : picked.filter((p) => p !== b.path)); }} />
+            <span>{(b.number != null ? 'Book ' + b.number + ': ' : '') + b.title}</span>
+          </label>
+        ))}
+      </fieldset>
+      <label class="gull-field"><span>Its title</span><input value={title} onInput={(e) => { setName((e.target as HTMLInputElement).value); setNamed(true); }} /></label>
+      <p class="buttons">
+        <button type="submit" class="primary" disabled={!chosen.length || !title.trim()}>Make the box set</button>
+        <button type="button" class="link" onClick={() => setOpen(false)}>Cancel</button>
+      </p>
+      {said && <p class={said.error ? 'error' : 'hint'} role="status">{said.text}</p>}
+    </form>
   );
 }
 
