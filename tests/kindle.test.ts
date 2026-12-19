@@ -73,7 +73,7 @@ test('Also by lists the series\' other books with links, then its own words, and
   const books = [{ title: 'Quest Declined 2', number: 2, url: 'https://www.amazon.com/dp/B2' }, { title: 'Quest Declined', number: 1, url: 'https://www.amazon.com/dp/B1' }, { title: 'Quest Declined 3', number: 3, url: '' }];
   const own = '[Useless Magic](https://www.amazon.com/dp/UM)\n\n[Quest Declined 2](https://www.amazon.com/dp/B2)';
   const p = Kindle.alsoBy({ place: 'back', title: 'Also by Kyle Heath', body: own }, 'Quest Declined', books, { title: 'Quest Declined 2', url: 'https://www.amazon.com/dp/B2' });
-  assert.equal(p.body, '*Quest Declined*\n\n[Quest Declined](https://www.amazon.com/dp/B1)\n\n[Useless Magic](https://www.amazon.com/dp/UM)');
+  assert.equal(p.body, '[Quest Declined](https://www.amazon.com/dp/B1)\n\n[Useless Magic](https://www.amazon.com/dp/UM)');
   const one = Kindle.bookMatter('', '## Back: Also by Kyle Heath\n', 'Quest Declined', [books[0]], { title: 'Quest Declined 2' });
   assert.deepEqual(one, [], 'nothing to list: the page is left out');
 });

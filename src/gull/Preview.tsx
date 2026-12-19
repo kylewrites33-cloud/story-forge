@@ -6,7 +6,7 @@
 // outside); Gull reaches into it only to show where the cursor is and to hear which paragraph was pressed (the jump
 // between text and preview). Not a sandboxed frame: Safari does not pass a press inside one to Gull's listener.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { DEVICE, PAGED, previewPage, type Paper, type Screen, type TypeSize } from '../lib/lookinside.ts';
+import { DEVICE, PAGED, PAGED_END, previewPage, type Paper, type Screen, type TypeSize } from '../lib/lookinside.ts';
 import type { KindlePage } from '../lib/kindle.js';
 import { PREF, readJson, writeJson } from '../lib/prefs.ts';
 
@@ -113,7 +113,7 @@ export function Preview({ made, page, empty, here, onBlock, cover, onGo, onStore
     if (!d || !d.scrollingElement) return;
     const w = width();
     if (!(w > 0)) return;
-    const c = Math.max(1, Math.round(d.scrollingElement.scrollWidth / w));
+    const c = Math.max(1, Math.round(d.scrollingElement.scrollWidth / w) - (d.body && d.body.lastElementChild && d.body.lastElementChild.className === 'gull-end' ? 1 : 0));
     const k = n < 0 ? c - 1 : Math.max(0, Math.min(c - 1, n));
     d.scrollingElement.scrollLeft = k * w;
     setCount(c);
@@ -137,6 +137,7 @@ export function Preview({ made, page, empty, here, onBlock, cover, onGo, onStore
     style.textContent = (shown ? shown.css : '') + HERE + PAGED;
     doc.body.innerHTML = shown ? (page === 'title' && cover ? '<div class="pg cover"><img alt="The cover" src="' + cover + '"/></div><div class="pg">' + shown.html + '</div>' : shown.html)
       : '<p style="text-indent:0;text-align:center;opacity:.6;margin-top:30%">' + empty.replace(/</g, '&lt;') + '</p>';
+    doc.body.insertAdjacentHTML('beforeend', PAGED_END);
     // The block the cursor is in stays lit when the words are put in again.
     const lit = hereRef.current >= 0 ? doc.querySelectorAll(BLOCKS)[hereRef.current] : null;
     if (lit) lit.classList.add('gull-here');
