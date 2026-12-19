@@ -5,10 +5,10 @@
 import { chapterGroups, chapterHeading } from '../lib/board.ts';
 import { Prose, wordCount } from '../lib/prose.js';
 import { Kindle } from '../lib/kindle.js';
-import type { KindleSection, LayoutPart, LayoutTeaser } from '../lib/kindle.js';
+import type { BoxVolume, KindleSection, LayoutPart, LayoutTeaser } from '../lib/kindle.js';
 import type { Manuscript } from '../lib/docx.ts';
 import type { BookEntry, NoteRecord, Schema, VaultIndex } from '../lib/types.ts';
-import { bookLayout, matterPath, seriesMatterPath, storeBooks, teasersOf } from '../lib/epub.ts';
+import { bookLayout, boxVolumes, everyMatterPath, isBoxSet, matterPath, seriesMatterPath, storeBooks, teasersOf } from '../lib/epub.ts';
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
@@ -65,12 +65,20 @@ export interface GullMatter {
   place: 'front' | 'back';
   title: string;
   body: string;
-  /** 'book': the book's own Book Matter note; 'series': the series' note, shared by every book in it. */
-  from: 'book' | 'series';
+  /** 'book': the book's own Book Matter note; 'series': the series' note, shared by every book in it; 'every': the
+   * note at the top of the vault, shared by every book of every series (2026-12-19). */
+  from: MatterScope;
   /** Its place among the sections of the note it is written in, counting from 0. */
   at: number;
   /** An Also by page fills itself from the series' books, so it goes in even with no words of its own. */
   auto: boolean;
+}
+
+/** Which note a page of matter is written in. */
+export type MatterScope = 'book' | 'series' | 'every';
+/** The note each scope writes to. */
+export function matterNotePath(book: BookEntry, from: MatterScope): string {
+  return from === 'book' ? matterPath(book) : from === 'series' ? seriesMatterPath(book) : everyMatterPath;
 }
 
 /** Every part of a book, in reading order, as Gull's list on the left shows it. */
@@ -82,7 +90,10 @@ export type GullPart =
   /** A part page ("Part One"), before the chapter it starts (Gull, phase 3). `n` is its place in the layout. */
   | { kind: 'part'; id: string; label: string; part: LayoutPart; n: number; inBook: boolean }
   /** A teaser: another book's first chapters, after the last chapter. */
-  | { kind: 'teaser'; id: string; label: string; teaser: LayoutTeaser; n: number; inBook: boolean };
+  | { kind: 'teaser'; id: string; label: string; teaser: LayoutTeaser; n: number; inBook: boolean }
+  /** A box set's book (2026-12-19): `title` as the box set names it, `volume` that book now (null: no book has the
+   * title), `n` its place in the set. */
+  | { kind: 'volume'; id: string; label: string; title: string; volume: BoxVolume | null; n: number; inBook: boolean };
 
 const body = (index: VaultIndex, path: string) => { const n = index.notes[path]; return n ? n.body : ''; };
 const ALSO = /^also by\b/i;
@@ -92,11 +103,12 @@ const ALSO = /^also by\b/i;
 export function matterOf(index: VaultIndex, book: BookEntry): GullMatter[] {
   const own: KindleSection[] = Kindle.matterSections(body(index, matterPath(book)));
   const series: KindleSection[] = Kindle.matterSections(body(index, seriesMatterPath(book)));
-  const merged: KindleSection[] = Kindle.mergeMatter(own, series);
+  const every: KindleSection[] = Kindle.matterSections(body(index, everyMatterPath));
+  const merged: KindleSection[] = Kindle.mergeMatter(Kindle.mergeMatter(own, series), every);
   return merged.map((p) => {
-    const si = series.indexOf(p);
-    const from: 'book' | 'series' = si >= 0 ? 'series' : 'book';
-    const at = from === 'series' ? si : own.indexOf(p);
+    const si = series.indexOf(p), ei = every.indexOf(p);
+    const from: MatterScope = si >= 0 ? 'series' : ei >= 0 ? 'every' : 'book';
+    const at = from === 'series' ? si : from === 'every' ? ei : own.indexOf(p);
     return { place: p.place as 'front' | 'back', title: p.title, body: p.body, from, at, auto: ALSO.test(p.title) };
   });
 }
@@ -105,7 +117,7 @@ export function matterOf(index: VaultIndex, book: BookEntry): GullMatter[] {
  * series' other books that have a store link, and a page that ends up with no words is left out. */
 export function builtMatter(index: VaultIndex, book: BookEntry, store = 'kindle'): KindleSection[] {
   const { books, current } = storeBooks(index, book, store);
-  return Kindle.bookMatter(body(index, matterPath(book)), body(index, seriesMatterPath(book)), book.seriesName, books, current);
+  return Kindle.bookMatter(body(index, matterPath(book)), body(index, seriesMatterPath(book)), book.seriesName, books, current, body(index, everyMatterPath));
 }
 
 /** Every part of the book in reading order. A chapter with no prose yet, or a page of matter that makes no page, is
@@ -118,6 +130,16 @@ export function bookParts(schema: Schema, index: VaultIndex, book: BookEntry, bo
   const front = matter.filter((m) => m.place === 'front'), back = matter.filter((m) => m.place === 'back');
   // The layout (phase 3): each chapter's name as the book gives it (Prologue, Chapter 1 after it), the parts before
   // their first chapter, the teasers after the last.
+  if (isBoxSet(index, book)) {
+    // A box set: its books in place of chapters, each one that book's chapters as they are now.
+    const titles = boxTitles(index, book);
+    const vols = boxVolumes(schema, index, book) || [];
+    const volumes = titles.map((t, n): GullPart => {
+      const v = vols[n] || null;
+      return { kind: 'volume', id: 'vol:' + n, label: v ? v.title : t, title: t, volume: v, n, inBook: Boolean(v && v.chapters.length) };
+    });
+    return [{ kind: 'title', id: 'title', label: 'Title page' } as GullPart, ...front.map(page), { kind: 'contents', id: 'contents', label: 'Contents' } as GullPart, ...volumes, ...back.map(page)];
+  }
   const layout = bookLayout(index, book);
   const chapters = gullChapters(schema, index, book, bodies);
   const inBook = asManuscript(chapters);
@@ -155,6 +177,7 @@ export function pageIdOf(parts: GullPart[], id: string): string {
     return 'ch' + String(n).padStart(3, '0');
   }
   if (!part.inBook) return '';
+  if (part.kind === 'volume') return 'v' + (part.n + 1) + 'title';
   if (part.kind === 'part') return 'part' + (parts.filter((p) => p.kind === 'part' && p.inBook).indexOf(part) + 1);
   if (part.kind === 'teaser') return 'teaser' + (part.n + 1);
   const same = parts.filter((p) => p.kind === 'matter' && p.page.place === part.page.place && p.inBook);
@@ -297,4 +320,155 @@ export function withPageOut(noteBody: string, at: number): string {
 export function pageWords(noteBody: string, at: number): string {
   const p = cut(noteBody).pages[at];
   return p ? p.text.trim() : '';
+}
+
+/** The note's body with page `at` taken out whole, for moving it to another note (its words go with it). */
+export function withPageRemoved(noteBody: string, at: number): string {
+  const c = cut(noteBody);
+  if (!c.pages[at]) return noteBody;
+  c.pages.splice(at, 1);
+  return join(c.lead, c.pages);
+}
+
+/** The note's body with a page added with its words, after the last page of its place. */
+export function withPageAdded(noteBody: string, place: 'front' | 'back', title: string, words: string): string {
+  const added = withNewPage(noteBody, place, title);
+  const at = cut(added).pages.findIndex((p) => p.place === place && p.title === title.trim() && !p.text.trim());
+  return at >= 0 ? withPageWords(added, at, words) : added;
+}
+
+/** Whether a note already has a page of this name and place with words (so moving a page there would hide it). */
+export function hasPageWords(noteBody: string, place: 'front' | 'back', title: string): boolean {
+  const k = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  return cut(noteBody).pages.some((p) => p.place === place && k(p.title) === k(title) && p.text.trim() !== '');
+}
+
+// ---------------------------------------------------------------------------------------------------- follow-me links
+// The follow-me icons (2026-12-19) are a `::: follow` block in a page's words, one "Service: link or user name" a line.
+// Gull shows them as rows; the block is written back where it was, or at the end of the page.
+
+export interface FollowRow { service: string; value: string }
+
+const FOLLOW_BLOCK = /(^|\n)[ \t]*:::[ \t]*follow\b[^\n]*\n([\s\S]*?)\n[ \t]*:::[ \t]*(?=\n|$)/i;
+
+/** The page's follow-me rows, in order. */
+export function followRows(words: string): FollowRow[] {
+  const m = FOLLOW_BLOCK.exec(words);
+  if (!m) return [];
+  return Kindle.followItems(m[2]).map((it) => ({ service: it.service || it.name, value: it.value }));
+}
+
+/** The page's words with its follow-me rows written in (rows with no link are kept, so nothing typed is lost; no rows
+ * takes the block out). */
+export function withFollowRows(words: string, rows: FollowRow[]): string {
+  const keep = rows.filter((r) => r.value.trim());
+  const label = (k: string) => { const f = Kindle.FOLLOW.find((x) => x.key === k); return f ? f.label : k; };
+  const block = keep.length ? '::: follow\n' + keep.map((r) => label(r.service) + ': ' + r.value.trim()).join('\n') + '\n:::' : '';
+  const m = FOLLOW_BLOCK.exec(words);
+  if (m) {
+    const start = m.index + m[1].length;
+    const out = words.slice(0, start) + block + words.slice(m.index + m[0].length);
+    return out.replace(/\n{3,}/g, '\n\n').trim();
+  }
+  if (!block) return words;
+  return (words.trim() ? words.replace(/\s+$/, '') + '\n\n' : '') + block;
+}
+
+// ---------------------------------------------------------------------------------------------------- box sets
+// A box set (Vellum's box sets, 2026-12-19) is a book of its own, a Book.md with a box_set line naming its books in
+// order. It keeps no copy of them: each book in it is made from that book's chapters as they are when the file is made.
+
+/** The books a box set names, in order. */
+export function boxTitles(index: VaultIndex, book: BookEntry): string[] {
+  return Kindle.boxOf(index.notes[book.path] ? index.notes[book.path].data : {});
+}
+/** The box_set line for these titles. */
+export const boxLine = (titles: string[]) => titles.map((t) => t.replace(/\|/g, '/').trim()).filter(Boolean).join(' | ');
+/** The titles with the one at `n` moved one place up (-1) or down (1). */
+export function withVolumeMoved(titles: string[], n: number, by: -1 | 1): string[] {
+  const to = n + by;
+  if (n < 0 || n >= titles.length || to < 0 || to >= titles.length) return titles;
+  const out = titles.slice();
+  out.splice(n, 1);
+  out.splice(to, 0, titles[n]);
+  return out;
+}
+/** The books that can go in a box set of this series: its own books, not box sets themselves, in number order. */
+export function boxCandidates(index: VaultIndex, seriesFolder: string, except = ''): BookEntry[] {
+  return index.books.filter((b) => b.seriesFolder === seriesFolder && b.path !== except && !isBoxSet(index, b))
+    .sort((a, b) => (a.number ?? 999) - (b.number ?? 999) || a.title.localeCompare(b.title));
+}
+/** A new box set's name from its books: "Quest Declined Books 1-3" when they are numbered, else the series' name and
+ * "Box Set". */
+export function boxName(seriesName: string, books: BookEntry[]): string {
+  const nums = books.map((b) => b.number).filter((n): n is number => n != null);
+  if (nums.length === books.length && nums.length > 1) return seriesName + ' Books ' + Math.min(...nums) + '-' + Math.max(...nums);
+  return seriesName + ' Box Set';
+}
+/** Where a new box set's Book.md goes: a folder of its own under the series' Books. */
+export function boxSetPath(seriesFolder: string, title: string): string {
+  return seriesFolder + '/Books/Box ' + title.replace(/[\\/:*?"<>|#^[\]]/g, ' ').replace(/\s+/g, ' ').trim() + '/Book.md';
+}
+/** A new box set's Book.md: a book of the series, after the last book in it, set apart as a bonus (so "Book 2" still
+ * means the second book), at the publish stage, by the first book's author. */
+export function boxSetNote(seriesName: string, title: string, books: BookEntry[], author: string): string {
+  const nums = books.map((b) => b.number).filter((n): n is number => n != null);
+  const q = (v: string) => JSON.stringify(v);
+  return ['---', 'type: book', 'title: ' + q(title), 'series: ' + q('[[' + seriesName + ']]'), 'number: ' + (nums.length ? Math.max(...nums) : 1), 'bonus: true',
+    'stage: publish', 'author: ' + q(author), 'box_set: ' + q(boxLine(books.map((b) => b.title))), 'box_contents: chapters', '---', '',
+    'A box set, made in Gull. Its books are made from their own chapters each time its file is made, so it never needs updating by hand.', ''].join('\n');
+}
+
+// ---------------------------------------------------------------------------------------------------- find and replace
+// Vellum's Find and Replace (2026-12-19): in the chapters' words, the scenes Sparrow writes to.
+
+export interface FindOptions { matchCase: boolean; wholeWords: boolean }
+/** One place a search finds: its scene, its chapter (the part to open), and the words round it. */
+export interface FindHit { path: string; partId: string; chapter: string; at: number; before: string; match: string; after: string }
+
+/** The search as a pattern, or null when there is nothing to look for. */
+export function findPattern(query: string, o: FindOptions): RegExp | null {
+  if (!query) return null;
+  const esc = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // Straight and curly quotes find each other, as Kyle types straight ones and the book shows curly ones.
+  const quotes = esc.replace(/['\u2018\u2019]/g, '[\'\u2018\u2019]').replace(/["\u201c\u201d]/g, '["\u201c\u201d]');
+  const body = o.wholeWords ? '(?<![\\p{L}\\p{N}_])' + quotes + '(?![\\p{L}\\p{N}_])' : quotes;
+  return new RegExp(body, 'gu' + (o.matchCase ? '' : 'i'));
+}
+
+/** Every place the words are found in the book's chapters, in reading order. `bodies` are words typed on this device. */
+export function findIn(parts: GullPart[], index: VaultIndex, query: string, o: FindOptions, bodies: Record<string, string> = {}): FindHit[] {
+  const re = findPattern(query, o);
+  if (!re) return [];
+  const out: FindHit[] = [];
+  parts.forEach((p) => {
+    if (p.kind !== 'chapter') return;
+    p.chapter.scenes.forEach((path) => {
+      const n = index.notes[path];
+      if (!n) return;
+      const text = bodies[path] != null ? bodies[path] : n.body;
+      re.lastIndex = 0;
+      for (let m = re.exec(text); m; m = re.exec(text)) {
+        if (!m[0]) { re.lastIndex++; continue; }
+        out.push({ path, partId: p.id, chapter: p.label, at: m.index, match: m[0],
+          before: text.slice(Math.max(0, m.index - 40), m.index).replace(/^\S*\s/, '').replace(/\s+/g, ' '),
+          after: text.slice(m.index + m[0].length, m.index + m[0].length + 40).replace(/\s\S*$/, '').replace(/\s+/g, ' ') });
+      }
+    });
+  });
+  return out;
+}
+
+/** A scene's words with every place found replaced (or only the one at `only`): the new words and how many changed. */
+export function replaceIn(text: string, query: string, o: FindOptions, by: string, only = -1): { text: string; count: number } {
+  const re = findPattern(query, o);
+  if (!re) return { text, count: 0 };
+  let count = 0;
+  const out = text.replace(re, (m, ...rest) => {
+    const at = rest[rest.length - 2] as number;
+    if (only >= 0 && at !== only) return m;
+    count++;
+    return by;
+  });
+  return { text: out, count };
 }

@@ -47,6 +47,8 @@ export type TextChange =
   /** Book details, Book look (2026-11-14): a series' look for its Kindle files, one property line per choice. `start` is
    * the note's text when the vault does not have it yet; `name` is the series, for the history. */
   | { what: 'look'; values: Record<string, string>; start: string; name: string }
+  /** Gull, box sets (2026-12-19): a new box set's Book.md, started from `start` with these property lines. */
+  | { what: 'boxset'; values: Record<string, string>; start: string; name: string }
   /** Gull's title page (2026-12-17): the book's details for the Kindle file (subtitle, author, publisher, store link,
    * ebook ISBN, language), one property line each on Book.md. `name` is the book, for the history. */
   | { what: 'details'; values: Record<string, string>; name: string }
@@ -61,8 +63,8 @@ export type TextChange =
 /** Does this change start its note when the vault does not have it yet? The Writing Log's do (the first Pomodoro or
  * the first words of a day make that day's note), and so do the first words of a book's front and back matter or its
  * Braindump. Every other change is to a note that is already there. */
-export function startsNote(c: TextChange): c is Extract<TextChange, { what: 'log-pomodoro' | 'log-typed' | 'log-typing' | 'words' | 'look' }> {
-  return c.what === 'log-pomodoro' || c.what === 'log-typed' || c.what === 'log-typing' || c.what === 'words' || c.what === 'look';
+export function startsNote(c: TextChange): c is Extract<TextChange, { what: 'log-pomodoro' | 'log-typed' | 'log-typing' | 'words' | 'look' | 'boxset' }> {
+  return c.what === 'log-pomodoro' || c.what === 'log-typed' || c.what === 'log-typing' || c.what === 'words' || c.what === 'look' || c.what === 'boxset';
 }
 
 /** A day's words or minutes per book, when a change carries them: book folder names and numbers. */
@@ -122,7 +124,7 @@ export function validChange(c: unknown): c is TextChange {
   if (x.what === 'log-typing') return typeof x.date === 'string' && typeof x.minutes === 'number' && x.minutes > 0 && typeof x.at === 'string' && perBook(x.books);
   if (x.what === 'change-reply') return typeof x.id === 'string' && /^C-\d+$/i.test(x.id) && typeof x.words === 'string' && x.words.trim().length > 0;
   if (x.what === 'details') return Boolean(x.values) && typeof x.values === 'object' && Object.values(x.values).every((v) => typeof v === 'string') && typeof x.name === 'string';
-  if (x.what === 'look') return Boolean(x.values) && typeof x.values === 'object' && Object.values(x.values).every((v) => typeof v === 'string') && typeof x.start === 'string' && typeof x.name === 'string';
+  if (x.what === 'look' || x.what === 'boxset') return Boolean(x.values) && typeof x.values === 'object' && Object.values(x.values).every((v) => typeof v === 'string') && typeof x.start === 'string' && typeof x.name === 'string';
   if (x.what === 'words') return (x.of === 'matter' || x.of === 'braindump' || x.of === 'layout') && typeof x.was === 'string' && typeof x.body === 'string' && typeof x.start === 'string' && typeof x.name === 'string';
   return x.what === 'recipe' && typeof x.use_for === 'string' && typeof x.body === 'string';
 }
@@ -138,7 +140,7 @@ export function changeText(text: string, c: TextChange): string {
   if (c.what === 'log-typed') return addTypedToDay(text, c.date, c.words, new Date(c.at), c.books);
   if (c.what === 'log-typing') return addTypingToDay(text, c.date, c.minutes, new Date(c.at), c.books);
   if (c.what === 'words') return withWords(text, c);
-  if (c.what === 'look') return Object.keys(c.values).reduce((t, k) => Frontmatter.setScalar(t, k, c.values[k]) as string, text || c.start);
+  if (c.what === 'look' || c.what === 'boxset') return Object.keys(c.values).reduce((t, k) => Frontmatter.setScalar(t, k, c.values[k]) as string, text || c.start);
   if (c.what === 'details') return Object.keys(c.values).reduce((t, k) => Frontmatter.setScalar(t, k, c.values[k]) as string, text);
   if (c.what === 'change-reply') return addReply(text, c.id, c.words);
   if (c.what === 'phone-claim') return claimText(text, c.at);
@@ -182,6 +184,7 @@ export function changeMessage(text: string, c: TextChange, path: string): string
   if (c.what === 'log-typing') return 'log: ' + c.minutes + (c.minutes === 1 ? ' minute' : ' minutes') + ' typing on ' + c.date + '\n\nKept by the Sparrow app.';
   if (c.what === 'change-reply') return 'changes: Kyle replied on ' + c.id.toUpperCase() + ' in ' + path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, '') + '\n\nWritten in the Sparrow app.';
   if (c.what === 'look') return 'book look: ' + c.name + '\n\nChosen in the Sparrow app.';
+  if (c.what === 'boxset') return 'box set: ' + c.name + '\n\nMade in Gull.';
   if (c.what === 'details') return 'book details: ' + c.name + '\n\nSet in Gull.';
   if (c.what === 'phone-claim') return 'phone: putting in Kyle\'s choices from his phone\n\nSparrow puts them in with its own buttons and writes each result on the note.';
   if (c.what === 'phone-results') {

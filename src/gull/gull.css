@@ -181,3 +181,39 @@ input:disabled { opacity: 0.7; }
 
 /* Which store's file (phase 4) */
 .gull-stores { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+/* Who a page of matter is for, store links, follow-me icons (2026-12-19). */
+.gull-scope { flex-wrap: wrap; max-width: 100%; }
+.gull-scope button { min-height: 44px; padding: 0 12px; }
+select.gull-storelink, .gull-follow select { min-height: 44px; font: inherit; padding: 0 10px; border: 1px solid var(--g-line); border-radius: 10px; background: var(--g-panel); color: var(--g-text); max-width: 100%; }
+.gull-follow { border: 1px solid var(--g-line); border-radius: 10px; padding: 8px 12px 12px; margin: 14px 0; min-width: 0; }
+.gull-follow legend { font-weight: 600; padding: 0 4px; }
+.gull-follow-row { display: grid; grid-template-columns: minmax(7em, 10em) minmax(0, 1fr) auto auto; gap: 6px 8px; align-items: center; margin: 8px 0; }
+.gull-follow-row input { min-height: 44px; font: inherit; padding: 0 10px; border: 1px solid var(--g-line); border-radius: 10px; background: var(--g-panel); color: var(--g-text); min-width: 0; }
+.gull-follow-row small { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.gull-follow-row button { min-height: 44px; }
+
+/* Box sets (2026-12-19) */
+.gull-boxset { margin: 8px 0 4px; padding: 12px 16px; border: 1px solid var(--g-line); border-radius: 10px; max-width: 34em; }
+.gull-boxset fieldset { border: 0; padding: 0; margin: 8px 0; }
+.gull-boxset legend { font-weight: 600; margin-bottom: 4px; }
+.gull-check-row { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.gull-check-row input { width: 22px; height: 22px; }
+.gull-volume .num { text-transform: uppercase; letter-spacing: .08em; font-size: .85em; color: var(--g-muted); margin: 0; }
+.gull-volume h2 { margin-top: 4px; }
+select.gull-add-link { min-height: 44px; }
+
+/* Picture settings in a chapter (2026-12-19) */
+.gull-pictures { margin: 8px 0; }
+.gull-pictures summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.gull-picture-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 8px; align-items: center; margin: 8px 0; padding-bottom: 8px; border-bottom: 1px solid var(--g-line); }
+.gull-picture-row .t { font-weight: 600; overflow-wrap: anywhere; }
+.gull-picture-row input { grid-column: 1 / -1; }
+.gull-picture-row select, .gull-picture-row input { min-height: 44px; }
+
+/* Find and replace (2026-12-19) */
+.gull-find-options { display: flex; flex-wrap: wrap; gap: 0 20px; }
+.gull-hits { list-style: none; margin: 8px 0; padding: 0; }
+.gull-hits li { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--g-line); }
+.gull-hit { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 8px 0; min-height: 44px; color: var(--g-text); display: flex; flex-direction: column; gap: 2px; }
+.gull-hit .sub { font-size: .85em; color: var(--g-muted); }
+.gull-hit mark { background: var(--g-accent-soft); color: inherit; border-radius: 3px; padding: 0 2px; }

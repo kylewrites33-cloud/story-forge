@@ -14,8 +14,13 @@ const SCENE = BOOK + '/Scenes/S-001 The Crack.md';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const SCREEN = '\n\n> **Quest Offered: Ring the Bell**\n> Reward: 10 XP\n>\n> *Decline at your own risk.*\n';
 import fs from 'node:fs';
-const fontsIn = (m) => ['Cinzel.ttf', 'GullOrnaments.ttf'].forEach((f) => m.set('System/Look/Fonts/' + f, 'BYTES:' + fs.readFileSync(DEMO + '/System/Look/Fonts/' + f).toString('base64')));
-const patch = (m) => { m.set(SCENE, m.get(SCENE).replace(/\n*$/, '') + SCREEN); fontsIn(m); };
+const fontsIn = (m) => ['Cinzel.ttf', 'GullOrnaments.ttf', 'GullFollow.ttf'].forEach((f) => m.set('System/Look/Fonts/' + f, 'BYTES:' + fs.readFileSync(DEMO + '/System/Look/Fonts/' + f).toString('base64')));
+const NEXT = 'Series/Willow Lane/Books/1 Cinder Gate/Book.md';
+const patch = (m) => { m.set(SCENE, m.get(SCENE).replace(/\n*$/, '') + SCREEN); fontsIn(m); m.set(NEXT, m.get(NEXT).replace(/\n---\n/, '\namazon_url: "https://www.amazon.com/dp/B0CINDER"\n---\n'));
+  // A second Willow Lane book (its scenes the first one's), for a box set of the two.
+  [...m.keys()].filter((k) => k.startsWith(CINDER + '/Scenes/')).forEach((k) => m.set(k.replace(CINDER, SECOND), m.get(k)));
+  m.set(SECOND + '/Book.md', '---\ntype: book\ntitle: Ash Gate\nseries: "[[Willow Lane]]"\nnumber: 2\nstage: draft\nauthor: Test Author\n---\n'); };
+const CINDER = 'Series/Willow Lane/Books/1 Cinder Gate', SECOND = 'Series/Willow Lane/Books/2 Ash Gate', BOX = 'Series/Willow Lane/Books/Box Willow Lane Books 1-2/Book.md';
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
 let fake = makeFake(DEMO, patch);
@@ -117,6 +122,33 @@ try {
     const mt = fake.headTree().get(BOOK + '/Book Matter.md') || '';
     ok(mt.includes('## Front: Copyright') && mt.includes('## Front: Dedication'), at + ': the other pages are untouched');
     await until("const d = document.querySelector('.gull-side iframe').contentDocument; return d.body.textContent.includes('Gull wrote this " + w + "')", 'matter in preview', 5000).then(() => ok(true, at + ': the page shows in the preview')).catch(() => ok(false, at + ': the page shows in the preview'));
+    // Back matter that sells the next book (2026-12-19): follow-me icons, a store link to the next book, and the page
+    // moved to the note for every book.
+    await click('Follow-me icons…');
+    await until("return !!document.querySelector('.gull-follow select')", 'the follow-me rows');
+    await js("const s = document.querySelector('.gull-follow select'); s.value = 'instagram'; s.dispatchEvent(new Event('change', { bubbles: true })); return true;");
+    await until("return !!document.querySelector('.gull-follow-row input')", 'the Instagram row');
+    await js("const i = document.querySelector('.gull-follow-row input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'testauthor'); i.dispatchEvent(new Event('input', { bubbles: true })); return true;");
+    const fol = await wait(() => /::: follow\nInstagram: testauthor\n:::/.test(fake.headTree().get(BOOK + '/Book Matter.md') || ''), 'the follow save', 15000);
+    ok(fol, at + ': a follow-me icon saves into the page as a follow block');
+    if (!wide) { await click('Preview'); await sleep(300); }
+    const icon = await until("const d = document.querySelector('.gull-side iframe').contentDocument; const a = d.querySelector('p.follow a[aria-label=Instagram]'); if (!a) return null; const f = [...d.fonts].filter((x) => x.family.replace(/\"/g, '') === 'Gull Follow'); f.forEach((x) => x.load()); const g = a.querySelector('span.fi'); return f.length && f.every((x) => x.status === 'loaded') ? { href: a.getAttribute('href'), shown: getComputedStyle(g).display, font: getComputedStyle(g).fontFamily, w: Math.round(g.getBoundingClientRect().width), name: getComputedStyle(a.querySelector('span.fn')).display } : null;", 'the icon in the preview', 15000).catch(() => null);
+    ok(icon && icon.href === 'https://www.instagram.com/testauthor' && icon.shown === 'inline' && /Gull Follow/.test(icon.font) && icon.w > 8 && icon.name === 'none', at + ': the preview shows the Instagram icon in its font, linked', JSON.stringify(icon));
+    if (!wide) { await click('Text'); await sleep(300); }
+    await js("const a = document.querySelector('textarea.gull-words'); a.focus(); a.setSelectionRange(0, 0); const s = document.querySelector('select.gull-storelink'); s.value = 'Cinder Gate'; s.dispatchEvent(new Event('change', { bubbles: true })); return true;");
+    const sl = await wait(() => /\[Get Cinder Gate here\]\(book:Cinder Gate\)/.test(fake.headTree().get(BOOK + '/Book Matter.md') || ''), 'the store link save', 15000);
+    ok(sl, at + ': a store link to the next book saves into the page');
+    if (!wide) { await click('Preview'); await sleep(300); }
+    await until("const d = document.querySelector('.gull-side iframe').contentDocument; const a = [...d.querySelectorAll('a')].find((x) => x.textContent === 'Get Cinder Gate here'); return !!(a && a.getAttribute('href') === 'https://www.amazon.com/dp/B0CINDER')", 'the store link in the preview', 10000)
+      .then(() => ok(true, at + ': the Kindle preview links it to the next book on Amazon')).catch(() => ok(false, at + ': the Kindle preview links it to the next book on Amazon'));
+    if (!wide) { await click('Text'); await sleep(300); }
+    await click('Every book, every series');
+    const moved = await wait(() => /## Back: About the Author\n[\s\S]*Gull wrote this /.test(fake.headTree().get('Book Matter.md') || '') && !/## Back: About the Author/.test(fake.headTree().get(BOOK + '/Book Matter.md') || ''), 'the move', 15000);
+    ok(moved && /type: book-matter/.test(fake.headTree().get('Book Matter.md') || ''), at + ': the page moves, words and icons, to the note for every book', moved ? '' : JSON.stringify((fake.headTree().get('Book Matter.md') || '').slice(0, 200)));
+    const shadowSaid = await until("const s = [...document.querySelectorAll('.gull-matter [role=status]')].map((e) => e.textContent).join(' '); return /still wins in Ember Road books/.test(s) ? s : null", 'the move message', 5000).catch(() => null);
+    ok(!!shadowSaid, at + ': and Gull says the series\' own page still wins in its books', JSON.stringify(shadowSaid));
+    if (process.env.SHOTS) { const png = await wd('GET', '/session/' + sid + '/screenshot'); fs.writeFileSync('gull-backmatter-wk-' + w + '.png', Buffer.from(png, 'base64')); }
+    if (!wide) { await click('Preview'); await sleep(300); await click('Text'); await sleep(200); }
     // Look: the Quest style's font and ornament in the preview, a heading picture, the book's own look saved.
     if (!wide) { await click('Preview'); await sleep(300); await click('Text'); await sleep(200); }
     await click('Look');
@@ -198,7 +230,31 @@ try {
       await until("const d = document.querySelector('.gull-side iframe').contentDocument; const i = d.querySelector('div.pic img'); return !!(i && i.src.startsWith('data:image/png'))", 'the chapter picture in the preview', 15000)
         .then(() => ok(true, at + ': and shows in the preview')).catch(async () => ok(false, at + ': and shows in the preview', JSON.stringify(await pv("const p = d.querySelector('div.pic'); return p ? p.outerHTML.slice(0, 160) : 'no div.pic; ' + d.body.textContent.slice(0, 120)"))));
       if (!wide) { await click('Text'); await sleep(300); }
+      // Picture settings (2026-12-19): half width, written in the scene as a picture block, shown so in the preview.
+      await until("return !!document.querySelector('details.gull-pictures')", 'the pictures list', 10000);
+      await js("document.querySelector('details.gull-pictures').open = true; return true;");
+      await until("return !!document.querySelector('.gull-picture-row select')", 'the picture settings');
+      await js("const s = document.querySelector('.gull-picture-row select'); s.value = 'half'; s.dispatchEvent(new Event('change', { bubbles: true })); return true;");
+      const half = await wait(() => /::: picture half\n!\[\]\(River-map\.png\)\n:::/.test(fake.headTree().get(SCENE) || ''), 'the picture size save', 15000);
+      ok(half, at + ': Half saves the picture as a picture block in the scene', half ? '' : JSON.stringify(bodyOf(fake.headTree().get(SCENE) || '').slice(-200)));
+      if (!wide) { await click('Preview'); await sleep(300); }
+      await until("const d = document.querySelector('.gull-side iframe').contentDocument; const p = d.querySelector('div.pic.s-half img'); return !!(p && p.getBoundingClientRect().width > 0)", 'the half picture', 10000)
+        .then(() => ok(true, at + ': and the preview shows it at half width')).catch(() => ok(false, at + ': and the preview shows it at half width'));
+      if (!wide) { await click('Text'); await sleep(300); }
     } else console.log('  (skipped the picture: ' + put2 + ')');
+    // Find and replace (2026-12-19): every Tobin in the chapters, replaced in one save.
+    await click('Find');
+    await until("return !!document.querySelector('.gull-find input')", 'the find panel');
+    await js("const [f, r] = document.querySelectorAll('.gull-find input:not([type=checkbox])'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(f, 'Tobin'); f.dispatchEvent(new Event('input', { bubbles: true })); set.call(r, 'Toby'); r.dispatchEvent(new Event('input', { bubbles: true })); return true;");
+    const found = await until("const n = document.querySelectorAll('.gull-hits li').length; return n || null", 'the hits', 5000).catch(() => 0);
+    ok(found >= 2, at + ': Find lists every Tobin in the chapters', String(found));
+    await js("[...document.querySelectorAll('.gull-find button.primary')][0].click(); return true;");
+    const replaced = await wait(() => { const t = bodyOf(fake.headTree().get(SCENE) || ''); return /Toby/.test(t) && !/Tobin/.test(t) && /\[\[Tobin Quill\]\]/.test(fake.headTree().get(SCENE) || ''); }, 'the replace', 15000);
+    ok(replaced, at + ': Replace all saves the scenes\' words with Toby for Tobin, their properties untouched', replaced ? '' : JSON.stringify([...fake.headTree().entries()].filter(([k]) => /Ash Bell\/Scenes\//.test(k)).map(([k, v]) => k.slice(-22) + ': ' + (bodyOf(v).match(/.{0,12}Tob\w*/g) || []).join(' | '))));
+    const after = await until("const s = document.querySelector('.gull-find [role=status]'); return s && /Replaced/.test(s.textContent) ? s.textContent : null", 'the replace message', 5000).catch(() => null);
+    ok(!!after, at + ': and says how many', JSON.stringify(after));
+    if (process.env.SHOTS) { const png = await wd('GET', '/session/' + sid + '/screenshot'); fs.writeFileSync('gull-find-wk-' + w + '.png', Buffer.from(png, 'base64')); }
+    await click('Close');
     // Stores (phase 4): the Title page saves the book's Apple Books link to Book.md; Check offers each store's file.
     await js("location.hash = '#/book/' + encodeURIComponent(arguments[0]) + '/title'; return true;", BOOK);
     await until("return [...document.querySelectorAll('.gull-field span')].some((s) => s.textContent === 'Apple Books link')", 'the store links');
@@ -216,6 +272,30 @@ try {
     const g2 = await js('return [document.documentElement.scrollWidth, innerWidth]');
     ok(g2[0] <= g2[1], at + ': no sideways scroll with Look open', JSON.stringify(g2));
     if (process.env.SHOTS) { const png = await wd('GET', '/session/' + sid + '/screenshot'); fs.writeFileSync('gull-look-wk-' + w + '.png', Buffer.from(png, 'base64')); }
+    // Box sets (2026-12-19): made from the list of books, each book a volume with its own title page.
+    await js("location.hash = '#/'; return true;");
+    await until("return [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === '+ Box set')", 'the box set button');
+    await click('+ Box set');
+    const named = await until("const i = [...document.querySelectorAll('.gull-boxset .gull-field input')][0]; return i && i.value", 'the box set name', 5000).catch(() => null);
+    ok(named === 'Willow Lane Books 1-2', at + ': a new box set takes both books and a name from them', JSON.stringify(named));
+    await click('Make the box set');
+    const made = await wait(() => /box_set: "Cinder Gate \| Ash Gate"/.test(fake.headTree().get(BOX) || ''), 'the box set save', 15000);
+    ok(made && /bonus: true/.test(fake.headTree().get(BOX) || ''), at + ': the box set saves as a Book.md of its own', made ? '' : JSON.stringify([...fake.headTree().keys()].filter((k) => /Box/.test(k))));
+    const vols = await until("const r = [...document.querySelectorAll('.gull-part.kind-volume')]; return r.length === 2 && [...document.querySelectorAll('.gull-parts h2')].some((h) => h.textContent === 'Books') ? r.map((b) => b.textContent) : null", 'the volumes', 15000).catch(() => null);
+    ok(!!vols && /Cinder Gate/.test(vols[0]) && /Ash Gate/.test(vols[1]), at + ': it opens with its two books under Books', JSON.stringify(vols));
+    if (!wide) { await click('Parts'); await sleep(300); }
+    await js("document.querySelectorAll('.gull-part.kind-volume')[1].click(); return true;");
+    await until("return !!document.querySelector('.gull-volume')", 'the volume panel');
+    if (!wide) { await click('Preview'); await sleep(300); }
+    const vt = await until("const d = document.querySelector('.gull-side iframe').contentDocument; const h = d.querySelector('h1.volume'); return h ? h.textContent : null", 'the volume title page', 10000).catch(() => null);
+    ok(vt === 'Book Two Ash Gate', at + ': the preview shows the second book\'s own title page', JSON.stringify(vt));
+    if (!wide) { await click('Text'); await sleep(300); }
+    await click('Move up');
+    const up = await wait(() => /box_set: Ash Gate \| Cinder Gate/.test(fake.headTree().get(BOX) || ''), 'the move', 15000);
+    ok(up, at + ': Move up puts it first in the box set', up ? '' : JSON.stringify(fake.headTree().get(BOX)));
+    const g3 = await js('return [document.documentElement.scrollWidth, innerWidth]');
+    ok(g3[0] <= g3[1], at + ': no sideways scroll in the box set', JSON.stringify(g3));
+    if (process.env.SHOTS) { const png = await wd('GET', '/session/' + sid + '/screenshot'); fs.writeFileSync('gull-boxset-wk-' + w + '.png', Buffer.from(png, 'base64')); }
     const errs = await js('return window.__errs');
     ok(!errs.length, at + ': no errors on the page', JSON.stringify(errs));
     if (process.env.SHOTS) { const png = await wd('GET', '/session/' + sid + '/screenshot'); fs.writeFileSync('gull-wk-' + w + '.png', Buffer.from(png, 'base64')); }

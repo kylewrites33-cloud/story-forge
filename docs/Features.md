@@ -2317,6 +2317,68 @@ a universal link. The Apple Books file of a book with its own fonts tells Apple 
 (0 errors; its Useless Magic Amazon link taken out and named), and `tests/webkit/gull.mjs` (an Apple Books link saved
 from the Title page; Check's store row).
 
+Back matter that sells the next book (2026-12-19; Kyle, 2026-12-19: "build them all", for the vault's
+`Docs/Sparrow/25 Gull and Vellum Compared.md`): Vellum's shared pages, follow-me icons and store links. A page of front or
+back matter has For: Only <book> | Every <series> book | Every book, every series; pressing one moves the page, words and
+all, to that note in one save (the book's `Book Matter.md`, the series', or the vault's top `Book Matter.md`, new). A
+book's own page wins over the series', and the series' over every book's, so Gull says when a series page of the same name
+still wins. Follow-me icons… under a page's words adds rows (Amazon, Bluesky, BookBub, Facebook, Goodreads, Instagram,
+LinkedIn, Mastodon, Patreon, Pinterest, Ream, Snapchat, Substack, Threads, TikTok, X, YouTube, website, email), each a
+link or a user name made into the link; they are written in the page as a `::: follow` block, one "Service: link" a line,
+and show in the ebook as a centred row of icons drawn from a small font in the file (`System/Look/Fonts/GullFollow.ttf`,
+Simple Icons' shapes), so they take the ink's colour in dark mode; the names show if a reader's device drops the font.
+The Amazon icon is left out of the other stores' files. Store link to a book… (on a page, and in a chapter's Insert row)
+puts in `[Get <book> here](book:<book>)` at the cursor, the selected words as its words: each store's file links to that
+book in its own store (its link on that book's Title page); with no link there the words stay and the ready check names
+it. The same shared builder (`Kindle.bookMatter` with the every-book note, `followItems`, `storeLinks` with the shelf of
+links, `withBookLinks`, `assetCss`) makes it in Gull, the files and `sf compile --epub`. Checked:
+`tests/gull-backmatter.test.ts` (sf and the app make the same page), EPUBCheck on a book with icons and store links
+(Kindle and Apple Books), and `tests/webkit/gull.mjs` (an icon, a store link and a move to every book, saved and shown).
+
+Box sets (2026-12-19; Kyle, 2026-12-19: "build them all", build 2): Vellum's box sets. + Box set under a series on Gull's
+list of books ticks its books (the main ones, in number order), names it from them ("Willow Lane Books 1-2") and makes it a
+book of its own: a `Book.md` in `Books/Box <title>/` with `bonus: true` (so "Book 2" still means the second book), stage
+publish, the first book's author, and `box_set: "Book One | Book Two"` (titles in reading order). It keeps no copy of the
+books: each is made from that book's chapters and Book Layout as they are when the file is made, so it is never out of
+date. In Gull its list says Books in place of Chapters: one row per book (Book N, how many chapters), + Add a book… for
+the series' books not in it, and a book's page has Open <book> in Gull, Move up, Move down and Take it out of the box set
+(the book itself is not changed). In the file each book starts with its own title page ("Book Two" over its title, page
+`v2title`), then its chapters with their own numbers (`v2ch001`); the box set's own title page names the series with no
+book number; its front and back pages are its own (with the series' and every book's, as for any book). Contents offers
+Books and their chapters (`box_contents: chapters`, the default) or The books alone (`books`). The ready check names a
+title no book has, a book with no chapters yet, and a box set with no books. One builder (`Kindle.boxOf`,
+`Kindle.arrangeSet`, `Kindle.boxProblems`, `boxVolumes` in `src/lib/epub.ts`) makes it in Gull, the files and
+`sf compile --epub` (which reads each book's scenes with the same status rule as the compile). Checked:
+`tests/gull-boxset.test.ts` (sf and the app make the same pages), EPUBCheck on a box set both ways, and
+`tests/webkit/gull.mjs` (a box set made, its second book's title page in the preview, a book moved up).
+
+Gull's small Vellum features (2026-12-19; Kyle, 2026-12-19: "build them all", build 3):
+- The file's details: the Title page has Ebook ISBN, Language and Others credited (`isbn`, `language`, `contributors` on
+  Book.md, "Editor: Jane Doe | Cover: Sam Lee"). The file's package carries the ISBN beside its own id (an ISBN whose
+  check digit is wrong is left out and named by the check), the language on every page and in the package (en when empty;
+  a word that is not a code is named by the check), and each credit with its role (MARC codes: editor edt, cover cov and
+  so on; another role is a contributor). The words "Chapter" and "Contents" are not translated yet.
+- Picture settings: a chapter's pictures are listed under "Pictures in this chapter" with Size (Full width, Large, Half,
+  Small), Text round it (on its own, left, right; not for full width), a caption and words for screen readers. A picture
+  with settings is written in the scene as `::: picture half left`, the picture line, the caption, `:::`; with none it
+  stays a plain picture line. The file shows it at that width, floated for wrap, the caption under it in small italics.
+- A chapter's own heading picture: Chapter settings, Picture (a picture of the book's Pictures folder, or New picture…),
+  saved as `picture: <file>` in the chapter's section of Book Layout.md; it shows over that chapter's heading in place of
+  the look's heading picture.
+- Keep together: Look, Paragraphs, "Screens, letters and pictures": Split across pages (the default, Vellum's way) or Kept
+  on one page (`blocks: keep` on the look; System screens, letters, quotes, verse, texts and pictures get
+  page-break-inside: avoid).
+- Find and replace: Find on Gull's top bar searches the chapters' words (Match capitals, Whole words only; straight and
+  curly quotes find each other), lists each place with its chapter (press it to open the chapter), and Replace or Replace
+  all saves the scenes themselves in one save, merged line by line as the writing box saves; a scene with words still
+  waiting on the device is left alone and named. Scene words never wait in the outbox, so replacing needs the connection.
+- Every store at once: Check has Every store at once, which makes each store's file and the cover as a JPEG for the
+  stores' listing pages (a PNG cover drawn again as a JPEG) in one zip.
+The same shared builder makes all of it in Gull, the files and `sf compile --epub` (`Kindle.bookMeta`, `metaXml`,
+`pictureBlock`, `layoutPictureTexts`, the `blocks` look choice). Checked: `tests/gull-small.test.ts` (sf and the app make
+the same chapter and package), EPUBCheck on a book with all of it, and `tests/webkit/gull.mjs` (a picture made half
+width, every Tobin replaced).
+
 What the Kindle file is, from before Gull:
   The Kindle file (Kyle, 2026-11-04: "Start on step 1", the first step of the vault's `Docs/Sparrow/17 Replacing Vellum.md`)
   sits under Export to Word, on Book details and Publish's first page: Make the Kindle file downloads the book as an EPUB 3
