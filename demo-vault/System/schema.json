@@ -198,7 +198,7 @@
         },
         "publisher": {
           "type": "string",
-          "description": "The publisher name for the title page and the Kindle file, as on the copyright page (\"Kyle Writes\"). Empty: none shown."
+          "description": "The publisher name for the title page and the Kindle file, as on the copyright page (\"KW Publishing\"). Empty: none shown."
         },
         "publisher_url": {
           "type": "string",
@@ -3000,7 +3000,7 @@
         },
         "style": {
           "type": "string",
-          "description": "The named look it started from (classic, quest, storybook, elegant, heirloom, romance, modern, bold, typewriter, minimal), or custom. Gull shows it; the choices below are what the file uses."
+          "description": "The named look it started from (vellum, classic, quest, storybook, elegant, heirloom, romance, modern, bold, typewriter, minimal), or custom. Gull shows it; the choices below are what the file uses."
         },
         "use": {
           "enum": [
@@ -3034,10 +3034,11 @@
             "classic",
             "caps",
             "rule",
-            "bold"
+            "bold",
+            "vellum"
           ],
           "default": "classic",
-          "description": "classic (the title under a small spaced number), caps (the title in spaced capitals), rule (a short line over the title), bold (a bold title)."
+          "description": "classic (the title under a small spaced number), caps (the title in spaced capitals), rule (a short line over the title), bold (a bold title). vellum (Kyle's Vellum books: the number over a short dark-red line, the title in bold capitals)."
         },
         "heading_size": {
           "enum": [
@@ -3147,6 +3148,38 @@
         },
         "created": {
           "type": "date"
+        },
+        "body_font": {
+          "enum": [
+            "reader",
+            "palatino"
+          ],
+          "default": "reader",
+          "description": "The text's font: reader (the reader's own) or palatino (Palatino, as Kyle's Vellum books)."
+        },
+        "links": {
+          "enum": [
+            "plain",
+            "wine"
+          ],
+          "default": "plain",
+          "description": "Links in the reader's own colour, or wine (dark red, as Kyle's Vellum books)."
+        },
+        "contents": {
+          "enum": [
+            "chapter",
+            "numbered"
+          ],
+          "default": "chapter",
+          "description": "How the contents lists a chapter: chapter \"Chapter 1: Retired\" or numbered \"1. Retired\" (Vellum's)."
+        },
+        "back_pages": {
+          "enum": [
+            "apart",
+            "together"
+          ],
+          "default": "apart",
+          "description": "The back pages each on a page of its own, or together on one page with a small heading each and none over the page, left out of the contents (as Kyle's Vellum file of Book 1, 2026-12-19)."
         }
       },
       "body": "Nothing needed. A note to the team, if any."

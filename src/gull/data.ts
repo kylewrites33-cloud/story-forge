@@ -169,7 +169,7 @@ export function bookParts(schema: Schema, index: VaultIndex, book: BookEntry, bo
 
 /** Which page of the built file a part is (title, front2, nav, ch007, back1), or '' when it makes none. The file's page
  * names come from the builder (epub.ts): pages with no words are left out, so the count skips them. */
-export function pageIdOf(parts: GullPart[], id: string): string {
+export function pageIdOf(parts: GullPart[], id: string, look?: Record<string, string> | null): string {
   const part = parts.find((p) => p.id === id);
   if (!part) return '';
   if (part.kind === 'title') return 'title';
@@ -183,7 +183,13 @@ export function pageIdOf(parts: GullPart[], id: string): string {
   if (part.kind === 'volume') return 'v' + (part.n + 1) + 'title';
   if (part.kind === 'part') return 'part' + (parts.filter((p) => p.kind === 'part' && p.inBook).indexOf(part) + 1);
   if (part.kind === 'teaser') return 'teaser' + (part.n + 1);
-  const same = parts.filter((p) => p.kind === 'matter' && p.page.place === part.page.place && p.inBook);
+  const same = parts.filter((p) => p.kind === 'matter' && p.page.place === part.page.place && p.inBook) as Extract<GullPart, { kind: 'matter' }>[];
+  if (part.page.place === 'back') {
+    // The back pages may share one page (the look's back_pages: together, as Vellum made Book 1's).
+    const at = same.indexOf(part);
+    const groups = Kindle.backGroups(same.map((p) => ({ title: p.page.title, body: p.page.body })), look);
+    return 'back' + (groups.findIndex((g) => g.indexOf(at) >= 0) + 1);
+  }
   return part.page.place + (same.indexOf(part) + 1);
 }
 

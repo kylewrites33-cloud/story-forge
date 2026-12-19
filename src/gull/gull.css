@@ -88,12 +88,23 @@ input:disabled { opacity: 0.7; }
 .gull-panel h2 { margin-top: 0; }
 .gull-field { display: grid; gap: 4px; margin: 14px 0; }
 .gull-field > span { font-weight: 600; }
+.gull-list-book { padding: 4px 8px 10px; border-bottom: 1px solid var(--g-line); margin-bottom: 6px; }
+.gull-list-book strong { display: block; font-size: 1.15rem; }
+.gull-list-book span { color: var(--g-muted); font-size: 0.9em; }
 .gull-words { min-height: 40vh; line-height: 1.6; font-family: Georgia, "Times New Roman", serif; font-size: 1.1rem; }
 .gull-problems { color: var(--g-warn); padding-left: 1.2em; }
 .gull-good { color: var(--g-good); padding-left: 1.2em; }
-.gull-chapter-head { text-align: center; margin-bottom: 18px; }
-.gull-chapter-head .num { text-transform: uppercase; letter-spacing: 0.12em; font-size: 0.85rem; color: var(--g-muted); margin: 0; }
-.gull-chapter-head h2 { font-family: Georgia, "Times New Roman", serif; font-weight: normal; font-size: 1.6rem; margin: 4px 0; }
+.gull-chapter-head { margin-bottom: 14px; }
+.gull-chapter-head h2.gull-chapter-title { font-size: 1.35rem; font-weight: 600; margin: 2px 0 8px; }
+.gull-wordcount { margin-left: auto; color: var(--g-muted); font-size: 0.9em; }
+.gull-insert-menu { position: relative; }
+.gull-insert-menu > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--g-line); border-radius: 10px; font-weight: 600; }
+.gull-insert-menu > summary::-webkit-details-marker { display: none; }
+.gull-insert-menu > summary::after { content: "\25BE"; margin-left: 8px; font-size: 0.8em; }
+.gull-insert-items { position: absolute; z-index: 4; top: calc(100% + 4px); left: 0; display: flex; flex-direction: column; gap: 4px; padding: 6px; min-width: 12rem;
+  background: var(--g-bg); border: 1px solid var(--g-line); border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25); }
+.gull-insert-items .button { justify-content: flex-start; text-align: left; }
+.gull-chapter-settings > summary { cursor: pointer; color: var(--g-muted); min-height: 44px; display: flex; align-items: center; }
 .gull-break { text-align: center; color: var(--g-muted); margin: 1em 0; }
 .gull-look-row { display: grid; grid-template-columns: 11rem 1fr; gap: 10px; align-items: start; padding: 10px 0; border-top: 1px solid var(--g-line); }
 .gull-look-label { font-weight: 600; padding-top: 10px; }
@@ -132,12 +143,28 @@ input:disabled { opacity: 0.7; }
 /* The preview */
 .gull-side { border-left: 1px solid var(--g-line); padding: 12px 12px 24px; background: var(--g-bg); display: flex; flex-direction: column; gap: 10px; }
 .gull-preview { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
-.gull-preview-controls { display: flex; flex-wrap: wrap; gap: 6px; }
-.gull-preview-controls button { padding: 0 10px; }
-.gull-device { flex: 1; min-height: 420px; display: flex; justify-content: center; }
-.gull-frame { height: 100%; min-height: 420px; max-width: 100%; border: 1px solid var(--g-line); border-radius: 14px; background: #fff; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12); }
-.gull-device[data-paper="sepia"] .gull-frame { background: #f8ecd4; }
-.gull-device[data-paper="dark"] .gull-frame { background: #0b0b0b; }
+.gull-preview-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.gull-preview-bar select { min-height: 44px; font: inherit; padding: 0 10px; border-radius: 10px; border: 1px solid var(--g-line); background: var(--g-panel, var(--g-bg)); color: inherit; }
+.gull-preview-bar button { padding: 0 12px; min-width: 44px; }
+.gull-preview-go { margin-left: auto; display: inline-flex; gap: 4px; }
+.gull-preview-menu { display: flex; flex-wrap: wrap; gap: 6px; }
+/* The device drawn round its page (Vellum's Kindle: Fire): a black body, a sheen across one corner. */
+.gull-stage { flex: 1; min-height: 420px; display: flex; justify-content: center; align-items: flex-start; }
+.gull-device { position: relative; box-sizing: content-box; background: #1b1b1d; box-shadow: 0 0 0 2px #3a3a3e inset, 0 10px 30px rgba(0, 0, 0, 0.35);
+  background-image: linear-gradient(118deg, rgba(255, 255, 255, 0.07) 0 58%, rgba(255, 255, 255, 0) 58%); }
+.gull-device[data-screen="phone"], .gull-device[data-screen="ipad"] { background-image: none; }
+.gull-screen { overflow: hidden; background: #fff; }
+/* Grey ink (Paperwhite, Nook, Kobo): no colour, a paper-grey page; the Nook's body is grey. */
+.gull-device[data-ink="yes"] .gull-screen { filter: grayscale(1) contrast(0.92); }
+.gull-device[data-ink="yes"][data-paper="light"] .gull-screen, .gull-device[data-ink="yes"][data-paper="light"] .gull-frame { background: #f1f0ec; }
+.gull-device[data-screen="nook"] { background: #5d5f63; }
+.gull-device[data-screen="android"] { background-image: none; }
+.gull-frame { display: block; border: 0; transform-origin: 0 0; background: #fff; }
+.gull-device[data-paper="sepia"] .gull-screen, .gull-device[data-paper="sepia"] .gull-frame { background: #f8ecd4; }
+.gull-device[data-paper="dark"] .gull-screen, .gull-device[data-paper="dark"] .gull-frame { background: #0b0b0b; }
+.gull-turn { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.gull-turn button { min-width: 44px; font-size: 1.4em; }
+.gull-turn span { color: var(--g-muted); font-variant-numeric: tabular-nums; }
 .gull-preview > .hint { margin: 0; font-size: 0.82em; }
 
 .gull-scrim { display: none; }
@@ -176,7 +203,6 @@ input:disabled { opacity: 0.7; }
 
 /* The Insert row: letters, text messages, quotes, verse, page breaks, pictures (phase 3b) */
 .gull-insert { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 4px; }
-.gull-insert-label { font-weight: 600; margin-right: 4px; }
 .gull-insert label.button { cursor: pointer; }
 
 /* Which store's file (phase 4) */

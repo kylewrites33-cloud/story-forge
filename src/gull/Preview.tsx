@@ -1,10 +1,12 @@
-// Gull's preview beside the text (2026-12-17): the Kindle file's own page for the part that is open, made from the same
+// Gull's preview beside the text (2026-12-17; as Vellum's since 2026-12-19, Kyle: "swiping side by side for pages vs
+// scrolling", "visualizing the actual device too, eg the kindle fire": the device drawn round its page, the page turned a
+// screen at a time by a swipe, the arrows or the arrow keys, and Vellum's three buttons over it): the Kindle file's own page for the part that is open, made from the same
 // XHTML and stylesheet the download holds, so preview and file cannot drift. A Kindle, a phone or an iPad; light, sepia
 // or dark; small or large type. The frame runs no script of its own (its page allows none, and loads nothing from
 // outside); Gull reaches into it only to show where the cursor is and to hear which paragraph was pressed (the jump
 // between text and preview). Not a sandboxed frame: Safari does not pass a press inside one to Gull's listener.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { previewPage, SCREEN_NAME, SCREEN_WIDTH, type Paper, type Screen, type TypeSize } from '../lib/lookinside.ts';
+import { DEVICE, PAGED, previewPage, type Paper, type Screen, type TypeSize } from '../lib/lookinside.ts';
 import type { KindlePage } from '../lib/kindle.js';
 import { PREF, readJson, writeJson } from '../lib/prefs.ts';
 
@@ -14,7 +16,7 @@ interface Look { screen: Screen; paper: Paper; size: TypeSize }
 function savedLook(): Look {
   const v = readJson(PREF.gullPreview) as Partial<Look> | null;
   return {
-    screen: v && (v.screen === 'phone' || v.screen === 'ipad') ? v.screen : 'kindle',
+    screen: v && typeof v.screen === 'string' && v.screen in DEVICE ? v.screen : 'kindle',
     paper: v && (v.paper === 'sepia' || v.paper === 'dark') ? v.paper : 'light',
     size: v && v.size === 'large' ? 'large' : 'small'
   };
@@ -28,7 +30,25 @@ const BLOCKS = 'section > p:not(.break), section > div.screen, section > div.let
 const HERE = '.gull-here{background:rgba(242,182,50,0.28);box-shadow:-6px 0 0 rgba(242,182,50,0.28),6px 0 0 rgba(242,182,50,0.28);border-radius:2px;}' +
   'section > p:not(.break), section > div.screen{cursor:pointer;}';
 
-export function Preview({ made, page, empty, here, onBlock, cover }: {
+/** The body round each screen, in the screen's pixels: top, right, bottom, left, and the corner's roundness. The Kindle
+ * Fire's is Vellum's picture of one: a black body with a deep band above and below the page. */
+const BEZEL: Record<Screen, [number, number, number, number, number]> = {
+  kindle: [84, 40, 84, 40, 44],
+  paperwhite: [56, 36, 96, 36, 30],
+  ipad: [34, 30, 34, 30, 40],
+  phone: [16, 14, 16, 14, 56],
+  nook: [76, 52, 120, 52, 36],
+  kobo: [44, 34, 70, 34, 26],
+  android: [40, 44, 40, 44, 36]
+};
+/** Vellum's device menu: each store's devices under its name. */
+const STORES = (Object.keys(DEVICE) as Screen[]).reduce((all, k) => {
+  const g = all.find((x) => x.name === DEVICE[k].storeName);
+  if (g) g.keys.push(k); else all.push({ name: DEVICE[k].storeName, keys: [k] });
+  return all;
+}, [] as { name: string; keys: Screen[] }[]);
+
+export function Preview({ made, page, empty, here, onBlock, cover, onGo, onStore }: {
   made: Made | null;
   /** The page of the file to show (title, front1, nav, ch007), or '' for none. */
   page: string;
@@ -39,47 +59,114 @@ export function Preview({ made, page, empty, here, onBlock, cover }: {
   onBlock?: (i: number) => void;
   /** The cover, as a picture's src, shown above the title page. */
   cover?: string;
+  /** Go to the part before or after (a turn past the first or last screen, or Vellum's arrows), or the contents. */
+  onGo?: (to: 'prev' | 'next' | 'contents') => void;
+  /** The store whose file the device reads (as in Vellum, an iPad shows the Apple Books file): kindle, apple, nook, kobo, google. */
+  onStore?: (store: string) => void;
 }) {
   const [look, setLook] = useState<Look>(savedLook);
   const set = (l: Look) => { setLook(l); writeJson(PREF.gullPreview, l); };
   const frame = useRef<HTMLIFrameElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [at, setAt] = useState(0);
+  const [count, setCount] = useState(1);
+  const [fit, setFit] = useState(1);
+  // The device kept from last time reads its own store's file.
+  useEffect(() => { if (onStore) onStore(DEVICE[look.screen].store); }, []);
+  const hereRef = useRef(here);
+  hereRef.current = here;
   const onBlockRef = useRef(onBlock);
   onBlockRef.current = onBlock;
-  const shown = made && page ? previewPage(made, page, look.paper, look.size) : null;
+  const onGoRef = useRef(onGo);
+  onGoRef.current = onGo;
+  // A turn back past the first screen opens the part before on its last screen.
+  const toEnd = useRef(false);
+  const atRef = useRef(0), countRef = useRef(1);
+  atRef.current = at; countRef.current = count;
+  const device = DEVICE[look.screen];
+  const shown = made && page ? previewPage(made, page, look.paper, look.size, look.screen) : null;
+
+  // The device is drawn at its own size, made smaller to fit the column.
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const b = BEZEL[look.screen];
+      const w = el.clientWidth, h = Math.max(el.clientHeight, 420);
+      // Hidden behind Text on a narrow screen: keep the size it had.
+      if (!w) return;
+      setFit(Math.max(0.2, Math.min(1, w / (device.w + b[1] + b[3]), h / (device.h + b[0] + b[2]))));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [look.screen]);
+
+  const docOf = () => (frame.current && frame.current.contentDocument) || null;
+  const width = () => { const d = docOf(); return d && d.defaultView ? d.defaultView.innerWidth : device.w; };
+  /** Count the screens and show screen n (the last for -1). */
+  const turnTo = (n: number) => {
+    const d = docOf();
+    if (!d || !d.scrollingElement) return;
+    const w = width();
+    if (!(w > 0)) return;
+    const c = Math.max(1, Math.round(d.scrollingElement.scrollWidth / w));
+    const k = n < 0 ? c - 1 : Math.max(0, Math.min(c - 1, n));
+    d.scrollingElement.scrollLeft = k * w;
+    setCount(c);
+    setAt(k);
+  };
+  const turn = (by: number) => {
+    const k = atRef.current + by;
+    if (k < 0) { if (onGoRef.current) { toEnd.current = true; onGoRef.current('prev'); } return; }
+    if (k >= countRef.current) { if (onGoRef.current) onGoRef.current('next'); return; }
+    turnTo(k);
+  };
+  const turnRef = useRef(turn);
+  turnRef.current = turn;
 
   // The frame is made once; the page's words and look are put into it as they change, so it keeps its place.
   useEffect(() => {
-    const f = frame.current;
-    const doc = f && f.contentDocument;
+    const doc = docOf();
     if (!ready || !doc || !doc.body) return;
     listen(doc);
     const style = doc.getElementById('gull-css') || (() => { const s = doc.createElement('style'); s.id = 'gull-css'; doc.head.appendChild(s); return s; })();
-    style.textContent = (shown ? shown.css : '') + HERE + 'body{min-height:100vh;}';
-    const top = doc.scrollingElement ? doc.scrollingElement.scrollTop : 0;
+    style.textContent = (shown ? shown.css : '') + HERE + PAGED;
     doc.body.innerHTML = shown ? (page === 'title' && cover ? '<div class="pg cover"><img alt="The cover" src="' + cover + '"/></div><div class="pg">' + shown.html + '</div>' : shown.html)
       : '<p style="text-indent:0;text-align:center;opacity:.6;margin-top:30%">' + empty.replace(/</g, '&lt;') + '</p>';
-    if (doc.scrollingElement) doc.scrollingElement.scrollTop = top;
-  }, [ready, shown && shown.html, shown && shown.css, empty, cover]);
+    // The block the cursor is in stays lit when the words are put in again.
+    const lit = hereRef.current >= 0 ? doc.querySelectorAll(BLOCKS)[hereRef.current] : null;
+    if (lit) lit.classList.add('gull-here');
+    turnTo(atRef.current);
+    // Pictures and fonts can arrive a moment later and add screens.
+    const later = setTimeout(() => turnTo(atRef.current), 300);
+    return () => clearTimeout(later);
+  }, [ready, shown && shown.html, shown && shown.css, empty, cover, look.screen]);
 
-  // A new page starts at its top.
+  // A new page starts at its first screen (or its last, after a turn back).
   useEffect(() => {
-    const doc = frame.current && frame.current.contentDocument;
-    if (ready && doc && doc.scrollingElement) doc.scrollingElement.scrollTop = 0;
+    if (!ready) return;
+    const end = toEnd.current;
+    toEnd.current = false;
+    turnTo(end ? -1 : 0);
+    const later = setTimeout(() => turnTo(end ? -1 : atRef.current), 300);
+    return () => clearTimeout(later);
   }, [ready, page]);
 
-  // Light the block the cursor is in.
+  // Light the block the cursor is in, and turn to its screen.
   useEffect(() => {
-    const doc = frame.current && frame.current.contentDocument;
+    const doc = docOf();
     if (!ready || !doc) return;
     doc.querySelectorAll('.gull-here').forEach((e) => e.classList.remove('gull-here'));
     if (here < 0) return;
     const el = doc.querySelectorAll(BLOCKS)[here] as HTMLElement | undefined;
-    if (!el) return;
+    if (!el || !doc.scrollingElement) return;
     el.classList.add('gull-here');
-    const view = doc.defaultView;
-    const r = el.getBoundingClientRect();
-    if (view && (r.top < 40 || r.bottom > view.innerHeight - 40)) el.scrollIntoView({ block: 'center' });
+    const w = width();
+    turnTo(Math.floor((el.getBoundingClientRect().left + doc.scrollingElement.scrollLeft) / w));
   }, [ready, here, shown && shown.html]);
 
   // WebKit loads the frame's own page after a blank one, so the press is heard on whichever page the frame holds now.
@@ -96,9 +183,23 @@ export function Preview({ made, page, empty, here, onBlock, cover }: {
       const all = Array.prototype.slice.call(doc.querySelectorAll(BLOCKS)) as Element[];
       onBlockRef.current(all.indexOf(block));
     });
+    // A swipe turns the page, as on a Kindle.
+    let x0 = -1, y0 = -1;
+    doc.addEventListener('touchstart', (e) => { const p = e.touches[0]; x0 = p ? p.clientX : -1; y0 = p ? p.clientY : -1; }, { passive: true });
+    doc.addEventListener('touchend', (e) => {
+      const p = e.changedTouches[0];
+      if (!p || x0 < 0) return;
+      const dx = p.clientX - x0, dy = p.clientY - y0;
+      x0 = -1;
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) turnRef.current(dx < 0 ? 1 : -1);
+    }, { passive: true });
+    doc.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight') turnRef.current(1);
+      if (e.key === 'ArrowLeft') turnRef.current(-1);
+    });
   };
   const onLoad = () => {
-    const doc = frame.current && frame.current.contentDocument;
+    const doc = docOf();
     if (!doc) return;
     listen(doc);
     setReady(true);
@@ -110,18 +211,44 @@ export function Preview({ made, page, empty, here, onBlock, cover }: {
     </div>
   );
   return (
-    <div class="gull-preview">
-      <div class="gull-preview-controls">
-        {pick('Screen', look.screen, (v) => ({ ...look, screen: v }), (Object.keys(SCREEN_NAME) as Screen[]).map((k) => [k, SCREEN_NAME[k]]))}
-        {pick('Paper', look.paper, (v) => ({ ...look, paper: v }), [['light', 'Light'], ['sepia', 'Sepia'], ['dark', 'Dark']])}
-        {pick('Type', look.size, (v) => ({ ...look, size: v }), [['small', 'Aa'], ['large', 'AA']])}
+    <div class="gull-preview" onKeyDown={(e) => { if (e.key === 'ArrowRight') turn(1); if (e.key === 'ArrowLeft') turn(-1); }}>
+      <div class="gull-preview-bar">
+        <select aria-label="Device" value={look.screen} onChange={(e) => { const k = (e.target as HTMLSelectElement).value as Screen; set({ ...look, screen: k }); if (onStore) onStore(DEVICE[k].store); }}>
+          {STORES.map((g) => (
+            <optgroup key={g.name} label={g.name}>
+              {g.keys.map((k) => <option key={k} value={k}>{(look.screen === k ? g.name + ': ' : '') + DEVICE[k].name}</option>)}
+            </optgroup>
+          ))}
+        </select>
+        <button type="button" class={menu ? 'on' : ''} aria-expanded={menu} aria-label="Type and paper" onClick={() => setMenu(!menu)}>Aa</button>
+        <span class="gull-preview-go">
+          <button type="button" title="The part before" aria-label="The part before" onClick={() => onGo && onGo('prev')} disabled={!onGo}>|&larr;</button>
+          <button type="button" title="Contents" aria-label="Contents" onClick={() => onGo && onGo('contents')} disabled={!onGo}>&#9776;</button>
+          <button type="button" title="The part after" aria-label="The part after" onClick={() => onGo && onGo('next')} disabled={!onGo}>&rarr;|</button>
+        </span>
       </div>
-      <div class="gull-device" data-screen={look.screen} data-paper={look.paper}>
-        <iframe ref={frame} class="gull-frame" title="The Kindle page" onLoad={onLoad}
-          srcdoc={'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data: blob:; font-src data:"><meta name="viewport" content="width=device-width"></head><body></body></html>'}
-          style={{ width: SCREEN_WIDTH[look.screen] + 'px' }} />
+      {menu && (
+        <div class="gull-preview-menu">
+          {pick('Type', look.size, (v) => ({ ...look, size: v }), [['small', 'Aa'], ['large', 'AA']])}
+          {pick('Paper', look.paper, (v) => ({ ...look, paper: v }), [['light', 'Light'], ['sepia', 'Sepia'], ['dark', 'Dark']])}
+        </div>
+      )}
+      <div class="gull-stage" ref={box}>
+        <div class="gull-device" data-screen={look.screen} data-paper={look.paper} data-ink={device.ink ? 'yes' : undefined}
+          style={{ padding: BEZEL[look.screen].slice(0, 4).map((v) => v * fit + 'px').join(' '), borderRadius: BEZEL[look.screen][4] * fit + 'px' }}>
+          <div class="gull-screen" style={{ width: device.w * fit + 'px', height: device.h * fit + 'px' }}>
+          <iframe ref={frame} class="gull-frame" title="The book's page" onLoad={onLoad}
+            srcdoc={'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data: blob:; font-src data:"><meta name="viewport" content="width=device-width"></head><body></body></html>'}
+            style={{ width: device.w + 'px', height: device.h + 'px', transform: 'scale(' + fit + ')' }} />
+          </div>
+        </div>
       </div>
-      <p class="hint">Close to a Kindle, not exact. For the real thing, send the file to your Kindle app.</p>
+      <div class="gull-turn">
+        <button type="button" aria-label="Page before" onClick={() => turn(-1)}>&lsaquo;</button>
+        <span>Page {at + 1} of {count}</span>
+        <button type="button" aria-label="Page after" onClick={() => turn(1)}>&rsaquo;</button>
+      </div>
+      <p class="hint">Close to the device, not exact. For the real thing, send the file to the device's reading app.</p>
     </div>
   );
 }

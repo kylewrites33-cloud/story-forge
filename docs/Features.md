@@ -2432,3 +2432,23 @@ What the Kindle file is, from before Gull:
   blank space). Look inside below the choices shows this book's first two chapters in the look as each choice is made;
   Save the look writes the series' `Book Look.md` (type `book-look`, one property line per choice), which both the app
   and `sf compile --epub` read (Kindle.dress and Kindle.lookCss in the shared Kindle section).
+
+Looks like Vellum (2026-12-19). Kyle, 2026-12-19, after a side-by-side of his Gull and Vellum screenshots: "contents
+format. headers and fonts. kindle fire dimensions. margins if necessary. swiping side by side for pages vs scrolling.
+specifically how the backmatter page is handled", "visualizing the actual device too, eg the kindle fire", "not
+reinventing the UI where vellum's is sufficient", then "proceed". The report is the vault's
+`Docs/Sparrow/26 Gull Look Against Vellum.md`.
+- A Vellum style, first in Look: the number over a short red line, the title in bold capitals, a drop cap, Palatino,
+  wine-coloured links, a numbered contents ("1. Frost", the number small) and every back page on one page with bold
+  capital headings and no page heading (his "Untitled" back page was on purpose: "that was the way to keep a header from
+  appearing"). Four new look choices carry it (`body_font`, `links`, `contents`, `back_pages`) and the old looks are
+  unchanged. Quest Declined's series look is set to it. Vellum's own swash picture for scene breaks is not copied.
+- The preview is a drawn device at its true screen size, made smaller to fit: Vellum's own list by store (Kindle: Fire
+  5:8, Paperwhite; Apple Books: iPad, iPhone; Nook: Simple Touch; Kobo: Clara; Google Play: Android Tablet; Kyle: "did you
+  make sure you have the other device previews in gull that vellum has, in the same way?"). Each reads its own store's
+  file, as in Vellum; the grey-ink ones show no colour. Print waits. It
+  turns pages instead of scrolling: swipe, the arrow keys or the arrows under it ("Page 2 of 5"). Turning past the last
+  screen opens the next part; |← ☰ →| go back, to the contents and forward, as in Vellum. Device, size and paper are in
+  the device menu and Aa.
+- Chapter list: book title and author at the top, one line per chapter ("5. The Farmstead"). Chapter page: "N. Title",
+  then an Insert menu, the store link and the word count on one row, then Chapter settings folded away.
