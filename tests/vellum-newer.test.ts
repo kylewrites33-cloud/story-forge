@@ -96,3 +96,9 @@ test('Kyle\'s back pages (2026-12-19): {next title}, a bold link, and the last s
   assert.match(PAGED, /\.gull-end\{[^}]*break-before:column;height:1px/);
   assert.equal(PAGED_END, '<div class="gull-end"></div>');
 });
+
+test('a chapter that opens in italics still gets its drop cap, inside the italics, as Vellum (2026-12-19)', () => {
+  const html = Kindle.dress('<h1 class="chapter"><span class="num">Chapter 2</span> <span class="ctitle">Slimes</span></h1><p class="first"><em>Ding!</em></p><p>An alert.</p>', { ...Kindle.LOOK_DEFAULT, first_paragraph: 'dropcap' } as never);
+  assert.match(html, /<p class="first"><em><span class="dropcap">D<\/span>ing!<\/em><\/p>/);
+  assert.match(Kindle.lookCss({ ...Kindle.LOOK_DEFAULT, heading_style: 'vellum' } as never), /h1\.chapter\{font-size:1em;margin:6em 0 6em;/);
+});

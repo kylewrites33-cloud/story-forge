@@ -101,6 +101,17 @@ try {
     const sel = await js("const l = [...document.querySelectorAll('.gull-scene .lit-shown')]; if (!l.length) return ''; const r = l[0].getBoundingClientRect(), t = document.querySelector('.gull-text').getBoundingClientRect(); return { text: l.map((x) => x.textContent).join('').slice(0, 60), seen: r.top >= t.top && r.bottom <= t.bottom };");
     ok(lit && sel && sel.seen && sel.text.replace(/[“”"’']/g, '').slice(0, 15) === lit.replace(/[“”"’']/g, '').slice(0, 15), at + ': pressing a paragraph in the preview lights it in the text, in view', JSON.stringify([lit, sel]));
 
+    // Pressing a chapter on the contents page opens that chapter (2026-12-19, Kyle: "clicking ona contents chapter doesnt take me to the chapter").
+    await js("location.hash = '#/book/' + encodeURIComponent(" + JSON.stringify(BOOK) + ") + '/contents'; return true;");
+    await until("const f = document.querySelector('.gull-side iframe'); return !!(f && f.contentDocument && f.contentDocument.querySelector('nav li a'))", 'the contents in the preview', 10000).catch(() => null);
+    if (!wide) { await click('Preview'); await sleep(300); }
+    await pv("const a = d.querySelector('nav li a'); if (a) a.click(); return !!a;");
+
+    const went = await until("return /ch%3ACH-001|ch:CH-001/.test(location.hash) ? location.hash : null", 'the chapter from the contents', 5000).catch(() => null);
+    ok(!!went, at + ': pressing a chapter in the contents opens it', String(went));
+    await until("return document.querySelectorAll('.gull-scene .cm-content').length > 0", 'the chapter text again', 15000);
+    if (!wide) { await click('Text'); await sleep(300); }
+
     // Typing shows in the preview and saves to the scene.
     const word = 'Zebrawords' + w;
     await js("const ed = document.querySelector('.gull-scene .cm-content'); const l = [...ed.querySelectorAll('.cm-line')].filter((x) => x.innerText.trim() && !x.innerText.startsWith('>'))[0]; const r = document.createRange(); r.selectNodeContents(l); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); ed.focus(); return true;");

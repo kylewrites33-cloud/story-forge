@@ -48,7 +48,7 @@ const STORES = (Object.keys(DEVICE) as Screen[]).reduce((all, k) => {
   return all;
 }, [] as { name: string; keys: Screen[] }[]);
 
-export function Preview({ made, page, empty, here, onBlock, cover, onGo, onStore }: {
+export function Preview({ made, page, empty, here, onBlock, cover, onGo, onPage, onStore }: {
   made: Made | null;
   /** The page of the file to show (title, front1, nav, ch007), or '' for none. */
   page: string;
@@ -61,6 +61,8 @@ export function Preview({ made, page, empty, here, onBlock, cover, onGo, onStore
   cover?: string;
   /** Go to the part before or after (a turn past the first or last screen, or Vellum's arrows), or the contents. */
   onGo?: (to: 'prev' | 'next' | 'contents') => void;
+  /** Open the part that makes this page of the file (its id, as "ch005" in ch005.xhtml). */
+  onPage?: (pageId: string) => void;
   /** The store whose file the device reads (as in Vellum, an iPad shows the Apple Books file): kindle, apple, nook, kobo, google. */
   onStore?: (store: string) => void;
 }) {
@@ -81,6 +83,8 @@ export function Preview({ made, page, empty, here, onBlock, cover, onGo, onStore
   onBlockRef.current = onBlock;
   const onGoRef = useRef(onGo);
   onGoRef.current = onGo;
+  const onPageRef = useRef(onPage);
+  onPageRef.current = onPage;
   // A turn back past the first screen opens the part before on its last screen.
   const toEnd = useRef(false);
   const atRef = useRef(0), countRef = useRef(1);
@@ -177,7 +181,13 @@ export function Preview({ made, page, empty, here, onBlock, cover, onGo, onStore
     doc.addEventListener('click', (e) => {
       const t = e.target as Element | null;
       // A link in the book (the next book's store page) stays a link in the file; the preview does not follow it.
-      if (t && t.closest && t.closest('a')) e.preventDefault();
+      const a = t && t.closest ? t.closest('a') : null;
+      if (a) e.preventDefault();
+      // A link to another page of the book (the contents' chapters, 2026-12-19, Kyle: "clicking ona contents chapter
+      // doesnt take me to the chapter") opens that part, as a Kindle turns to it.
+      // The preview's contents links to "#ch005" (the file's own to "ch005.xhtml").
+      const inBook = a ? /^(?:#([\w-]+)$|([^/:#?]+)\.xhtml(?:#|$))/.exec(a.getAttribute('href') || '') : null;
+      if (inBook && onPageRef.current) { onPageRef.current(decodeURIComponent(inBook[1] || inBook[2])); return; }
       const block = t && t.closest ? t.closest(BLOCKS) : null;
       if (!block || !onBlockRef.current) return;
       e.preventDefault();

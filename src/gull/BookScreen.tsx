@@ -22,7 +22,7 @@ import { GullMark } from './Mark.tsx';
 import { Preview, type Made } from './Preview.tsx';
 import { SceneBox, type SaveState } from './SceneBox.tsx';
 import { placeHref } from './place.ts';
-import { downloadBytes } from './download.ts';
+import { canSend, downloadBytes, sendBytes } from './download.ts';
 import { zip } from '../lib/docx.ts';
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -185,6 +185,8 @@ export function BookScreen({ source, schema, index, book, part, online, syncing,
     if (to === 'next') { const k = pages.findIndex((pg, i) => i > at && pg !== here); if (k >= 0) go(shownParts[k].id, true); }
     else { for (let i = (at >= 0 ? at : pages.length) - 1; i >= 0; i--) if (pages[i] !== here) { const first = pages.indexOf(pages[i]); go(shownParts[first].id, true); break; } }
   };
+  // A link in the preview to another page of the book (the contents): open the first part that makes that page.
+  const onPage = (pid: string) => { const p = parts.find((x) => pageIdOf(parts, x.id, shown) === pid); if (p) go(p.id, true); };
   const empty = open.kind === 'chapter' ? 'This chapter has no words yet, so it is not in the book.' : open.kind === 'matter' ? 'This page has no words, so it is left out of the book.'
     : open.kind === 'volume' && !open.inBook ? (open.volume ? open.label + ' has no written chapters yet, so it is left out of the box set.' : 'No book is called ' + open.title + ', so it is left out.') : '';
   const problems = built.check.problems.length;
@@ -224,7 +226,7 @@ export function BookScreen({ source, schema, index, book, part, online, syncing,
         </main>
         <aside class="gull-side" aria-label="Preview">
           <Preview made={built.made as Made} page={pageId} empty={empty} here={panel === 'part' && open.kind === 'chapter' ? here : -1} onBlock={open.kind === 'chapter' ? onBlock : undefined}
-            cover={pageId === 'title' ? coverSrc(built.made) : ''} onGo={panel === 'part' ? onGo : undefined} onStore={setShop} />
+            cover={pageId === 'title' ? coverSrc(built.made) : ''} onGo={panel === 'part' ? onGo : undefined} onPage={panel === 'part' ? onPage : undefined} onStore={setShop} />
         </aside>
       </div>
     </div>
@@ -912,7 +914,15 @@ function CheckPanel({ source, schema, index, book, check, shop, setShop, onClose
 }) {
   const [said, setSaid] = useState<{ error: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  // The last file made, so it can go to Google Drive (or anywhere the share sheet offers) with a second press: the
+  // share sheet opens only straight from a press, and making the file takes a moment.
+  const [made, setMade] = useState<{ bytes: Uint8Array; name: string; type: string } | null>(null);
   const store = Kindle.storeOf(shop);
+  const send = async () => {
+    if (!made) return;
+    try { if (await sendBytes(made.bytes, made.name, made.type)) setSaid({ error: false, text: 'Sent ' + made.name + '.' }); }
+    catch (e) { setSaid({ error: true, text: 'It could not be sent: ' + (e as Error).message + '. It is in your downloads: in the Files app, move it to Google Drive.' }); }
+  };
   const make = async (anyway: boolean) => {
     setBusy(true);
     setSaid({ error: false, text: 'Making the ' + store.label + ' file…' });
@@ -921,6 +931,7 @@ function CheckPanel({ source, schema, index, book, check, shop, setShop, onClose
       const k = await kindleFile(source, schema, index, book, new Date(), undefined, store.key);
       if (k.check.problems.length && !anyway) { setSaid({ error: true, text: 'Not made: ' + k.check.problems.length + (k.check.problems.length === 1 ? ' thing' : ' things') + ' to fix first (above), or press Download anyway.' }); return; }
       downloadBytes(k.bytes, k.name, 'application/epub+zip');
+      setMade({ bytes: k.bytes, name: k.name, type: 'application/epub+zip' });
       setSaid({ error: false, text: 'Made ' + k.name + ': ' + k.chapters + (k.chapters === 1 ? ' chapter, ' : ' chapters, ') + k.words.toLocaleString() + ' words. Look for it in your downloads.' });
     } catch (e) {
       setSaid({ error: true, text: 'The ' + store.label + ' file could not be made: ' + (e as Error).message });
@@ -946,7 +957,9 @@ function CheckPanel({ source, schema, index, book, check, shop, setShop, onClose
         if (!base) base = k.name.replace(/\.epub$/, '');
       }
       if (cover) files.push({ name: base.replace(/ \d{4}-\d{2}-\d{2}$/, '') + ' cover.jpg', data: await asJpeg(cover) });
-      downloadBytes(zip(files, when), base + ' all stores.zip', 'application/zip');
+      const all = zip(files, when);
+      downloadBytes(all, base + ' all stores.zip', 'application/zip');
+      setMade({ bytes: all, name: base + ' all stores.zip', type: 'application/zip' });
       setSaid({ error: fix.length > 0, text: 'Made ' + Kindle.STORES.length + ' files' + (cover ? ' and the cover as a JPEG for the stores\' listing pages' : '') + ', in one zip. Look for it in your downloads.' +
         (fix.length ? ' Check these before you upload: ' + fix.join(', ') + '.' : '') + (cover ? '' : ' There is no cover yet: add it on Book details in Sparrow.') });
     } catch (e) {
@@ -971,6 +984,9 @@ function CheckPanel({ source, schema, index, book, check, shop, setShop, onClose
         <button type="button" class="link" onClick={onClose}>Close</button>
       </p>
       {said && <p class={said.error ? 'error' : 'hint'} role="status">{said.text}</p>}
+      {made && (canSend(made.name, made.type)
+        ? <p class="buttons"><button type="button" disabled={busy} onClick={() => void send()}>Save {made.name.endsWith('.zip') ? 'the zip' : 'the file'} to Google Drive…</button><span class="hint">Opens the share list: choose Drive, or Save to Files and a Google Drive folder.</span></p>
+        : <p class="hint">To keep it in Google Drive: open the Files app, find it in Downloads, and move it to a Google Drive folder.</p>)}
       <p class="hint">{STORE_HINT[store.key] || STORE_HINT.kindle}</p>
     </div>
   );
