@@ -72,4 +72,15 @@ fs.writeFileSync(path.join(out, 'blocks.epub'), buildEpub({
 }));
 // Gull, phase 4: the Apple Books file of a styled book (Apple's own-fonts tag in the package file).
 fs.writeFileSync(path.join(out, 'styled-apple.epub'), styled({ ...quest, heading_image: 'Heading.png', logo: 'Logo.png' }, 'apple'));
-console.log('Made demo.epub, hard-cases.epub, styled.epub, styled-picture-break.epub, layout.epub, blocks.epub and styled-apple.epub in ' + out);
+// 2026-12-19: About the Author with follow-me icons (the icon font from the demo vault), store links to books in a chapter
+// and a page, as the Kindle file and the Apple Books file.
+const backMatter = (store: string) => buildEpub({
+  title: 'Back Matter', author: 'Test Author', store, shelf: { 'ember tide': store === 'apple' ? 'https://books.apple.com/us/book/id222' : 'https://www.amazon.com/dp/B0TWO' },
+  assets: [{ key: 'follow', path: 'System/Look/Fonts/GullFollow.ttf', name: 'fonts/GullFollow.ttf', type: 'font/ttf', data: font('GullFollow.ttf') }],
+  manuscript: { chapters: [{ id: 'CH-001', num: 1, heading: 'Chapter 1: Links', parts: [chapter + '\n\n[Get *Ember Tide* here](book:Ember Tide), or [this one](book:No Such Book).'] }], words: 400, scenes: 1 },
+  matter: matterPages('## Front: Copyright\nCopyright © 2026 Test Author.\n\n## Back: About the Author\nWrites.\n\n::: follow\nAmazon: https://www.amazon.com/author/test\nInstagram: testauthor\nTikTok: @testauthor\nMastodon: @test@mastodon.social\nEmail: test@example.com\n:::\n\n## Back: Next\n[Read Ember Tide](book:Ember Tide)'),
+  cover: { bytes: pngCover, type: 'image/png' }
+});
+fs.writeFileSync(path.join(out, 'back-matter.epub'), backMatter('kindle'));
+fs.writeFileSync(path.join(out, 'back-matter-apple.epub'), backMatter('apple'));
+console.log('Made back-matter.epub, back-matter-apple.epub, demo.epub, hard-cases.epub, styled.epub, styled-picture-break.epub, layout.epub, blocks.epub and styled-apple.epub in ' + out);

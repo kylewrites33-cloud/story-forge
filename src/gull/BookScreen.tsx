@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Kindle } from '../lib/kindle.js';
 import type { KindleSection } from '../lib/kindle.js';
-import { bookLayout, bookLook, chapterTexts, storeBooks, bookLookPath, coverFile, epubFiles, kindleFile, lookFolder, lookNotePath, matterPath, matterPictures, seriesFolder, seriesMatterPath, splitNote, starterMatter, starterSeriesMatter, teasersOf, type BookLook, type EpubInput } from '../lib/epub.ts';
+import { bookLayout, bookLook, chapterTexts, everyMatterPath, storeBooks, bookLookPath, coverFile, epubFiles, kindleFile, lookFolder, lookNotePath, matterPath, matterPictures, seriesFolder, seriesMatterPath, shelfFor, splitNote, starterEveryMatter, starterMatter, starterSeriesMatter, teasersOf, type BookLook, type EpubInput } from '../lib/epub.ts';
 import { coverSrc } from '../lib/lookinside.ts';
 import { isUnsaved, loadDrafts } from '../lib/drafts.ts';
 import { PREF, readPref, writePref } from '../lib/prefs.ts';
@@ -16,8 +16,8 @@ import { addTeaser, ChapterSettings, PartPage, TeaserPage } from './LayoutPanels
 import { fileBase64 } from '../lib/books.ts';
 import type { TextChange } from '../vault/text.ts';
 import type { EditorCommands } from '../write/prose.ts';
-import { INSERTS, insertion, pictureName, type InsertKind } from './insert.ts';
-import { asManuscript, blockAt, builtMatter, blockOffset, bookParts, chapterBlocks, gullChapters, pageIdOf, withNewPage, withPageMoved, withPageOut, withPageTitle, withPageWords, type GullMatter, type GullPart } from './data.ts';
+import { INSERTS, insertion, pictureName, storeLinkInsertion, type InsertKind } from './insert.ts';
+import { asManuscript, blockAt, builtMatter, blockOffset, bookParts, chapterBlocks, followRows, gullChapters, hasPageWords, matterNotePath, pageIdOf, withFollowRows, withNewPage, withPageAdded, withPageMoved, withPageOut, withPageRemoved, withPageTitle, withPageWords, type FollowRow, type GullMatter, type GullPart, type MatterScope } from './data.ts';
 import { GullMark } from './Mark.tsx';
 import { Preview, type Made } from './Preview.tsx';
 import { SceneBox, type SaveState } from './SceneBox.tsx';
@@ -124,16 +124,16 @@ export function BookScreen({ source, schema, index, book, part, online, syncing,
   const built = useMemo(() => {
     const body = (p: string) => (index.notes[p] ? index.notes[p].body : '');
     const matter = matterNow;
-    const sections: KindleSection[] = Kindle.mergeMatter(Kindle.matterSections(body(matterPath(book))), Kindle.matterSections(body(seriesMatterPath(book))));
+    const sections: KindleSection[] = Kindle.mergeMatter(Kindle.mergeMatter(Kindle.matterSections(body(matterPath(book))), Kindle.matterSections(body(seriesMatterPath(book)))), Kindle.matterSections(body(everyMatterPath)));
     const input: EpubInput = {
       title: book.title, author, manuscript: ms, matter, cover,
       series: { name: book.seriesName, number: book.number }, subtitle: Kindle.subtitleOf(book.title, data), publisher: str(data.publisher),
-      look: Kindle.lookReady(shown, assets.map((a) => a.key)), assets, layout, teasers, store: shop
+      look: Kindle.lookReady(shown, assets.map((a) => a.key)), assets, layout, teasers, store: shop, shelf: shelfFor(index, shop)
     };
     const made = epubFiles(input);
     const sb = storeBooks(index, book, shop);
     return { made, check: Kindle.check({ pages: made.pages, matter: sections, cover: cover ? cover.bytes : null, author, pictures: pics ? pics.map((p) => p.name) : undefined,
-      store: shop, dropped: made.dropped, gaps: Kindle.storeGaps(sb.books, sb.current, shop) }) };
+      store: shop, dropped: made.dropped, unlinked: made.unlinked, gaps: Kindle.storeGaps(sb.books, sb.current, shop) }) };
   }, [schema, index, book, ms, matterNow, layout, teasers, cover, shown, got, wantKey, pics, shop]);
 
   // Where each scene's writing box saves, for the line at the top.
@@ -198,7 +198,7 @@ export function BookScreen({ source, schema, index, book, part, online, syncing,
         <main class="gull-text">
           {panel === 'look' ? <LookPanel index={index} book={book} look={look} setLook={setLook} saved={savedLook} scope={lookScope} setScope={setLookScope} ownLook={ownLook} sendText={sendText} sendFiles={sendFiles} onClose={() => setPanel('part')} />
             : panel === 'check' ? <CheckPanel source={source} schema={schema} index={index} book={book} check={built.check} shop={shop} setShop={setShop} onClose={() => setPanel('part')} />
-              : <PartPanel key={open.id} source={source} index={index} book={book} part={open} author={author} sendText={sendText} sendFiles={sendFiles} onSaved={onSaved} onLive={onLive}
+              : <PartPanel key={open.id + (open.kind === 'matter' ? ':' + open.page.from + ':' + open.page.at : '')} source={source} index={index} book={book} part={open} author={author} sendText={sendText} sendFiles={sendFiles} onSaved={onSaved} onLive={onLive}
                 onCaret={onCaret} onState={onState} onCommands={onCommands} cover={cover} onSync={onSync} go={go} />}
         </main>
         <aside class="gull-side" aria-label="Preview">
@@ -236,6 +236,7 @@ function PartList({ parts, open, go, index, book, author, sendText }: { parts: G
         {p.kind === 'part' && <span class="sub">{p.part.subtitle || 'Part page'}</span>}
         {p.kind === 'teaser' && <span class="sub">{p.inBook ? 'Teaser: its first ' + (p.teaser.chapters === 1 ? 'chapter' : p.teaser.chapters + ' chapters') : 'Teaser: no chapters yet, left out'}</span>}
         {p.kind === 'matter' && p.page.from === 'series' && <span class="sub">For every {book.seriesName} book</span>}
+        {p.kind === 'matter' && p.page.from === 'every' && <span class="sub">For every book</span>}
         {p.kind === 'matter' && !p.inBook && <span class="sub">No words yet, left out</span>}
       </button>
     </li>
@@ -317,6 +318,18 @@ function ChapterPanel({ source, index, book, chapter, label, sendText, sendFiles
     setSaid(null);
     return true;
   };
+  // A store link to a book where the cursor was (2026-12-19): selected words become the link's words.
+  const putLink = (title: string) => {
+    const path = last.current && boxes.current[last.current] ? last.current : notes.length ? notes[notes.length - 1].path : '';
+    const c = path && boxes.current[path] ? boxes.current[path].current : null;
+    if (!c) { setSaid({ error: true, text: 'This chapter has no words to put it in yet.' }); return; }
+    const text = c.text();
+    const sel = c.selection() || { start: text.length, end: text.length };
+    const ins = storeLinkInsertion(text, sel.start, sel.end, title);
+    c.replaceRange(ins.start, ins.end, ins.text);
+    c.select(ins.select[0], ins.select[1]);
+    setSaid({ error: false, text: 'Store link put in. Each store\'s file links to ' + title + ' in that store.' });
+  };
   const addPicture = async (f: File | undefined) => {
     if (!f) return;
     if (!/^image\/(png|jpeg)$/.test(f.type)) { setSaid({ error: true, text: 'That picture is not a PNG or JPEG. Save it as one and choose it again.' }); return; }
@@ -348,6 +361,7 @@ function ChapterPanel({ source, index, book, chapter, label, sendText, sendFiles
           {INSERTS.map((it) => it.kind === 'picture'
             ? <label key={it.kind} class="button" title={it.hint}>{it.label}<input type="file" accept="image/png,image/jpeg" hidden onChange={(e) => { const i = e.target as HTMLInputElement; void addPicture(i.files ? i.files[0] : undefined); i.value = ''; }} /></label>
             : <button key={it.kind} type="button" class="button" title={it.hint} onMouseDown={(e) => e.preventDefault()} onClick={() => put(it.kind)}>{it.label}</button>)}
+          <StoreLinkPicker index={index} onPick={putLink} />
         </div>
         {said && <p class={said.error ? 'error' : 'hint'} role="status">{said.text}</p>}
       </header>
@@ -362,22 +376,54 @@ function ChapterPanel({ source, index, book, chapter, label, sendText, sendFiles
   );
 }
 
+/** Which note a page is written in, as Kyle chooses it: Vellum's shared elements (2026-12-19). */
+const SCOPE_LABEL = (book: BookEntry): Record<MatterScope, string> => ({ book: 'Only ' + book.title, series: 'Every ' + book.seriesName + ' book', every: 'Every book, every series' });
+
+/** What a page said as it moved to another note: the panel opens afresh on the page where it now is, and says it there. */
+let carried: { title: string; text: string; at: number } | null = null;
+
 function MatterPanel({ index, book, page, author, sendText, sendFiles }: { index: VaultIndex; book: BookEntry; page: GullMatter; author: string; sendText: SendText; sendFiles: SendFiles }) {
-  const path = page.from === 'book' ? matterPath(book) : seriesMatterPath(book);
-  const series = page.from === 'series';
+  const path = matterNotePath(book, page.from);
   const note = index.notes[path];
   const noteBody = note ? note.body.replace(/^\n+/, '') : '';
   const [words, setWords] = useState(page.body);
   const [title, setTitle] = useState(page.title);
-  const [said, setSaid] = useState<{ error: boolean; text: string } | null>(null);
+  const [said, setSaid] = useState<{ error: boolean; text: string } | null>(() => {
+    // The vault's notes change one after the other, so the panel may open afresh more than once in those seconds.
+    return carried && carried.title === page.title && Date.now() - carried.at < 8000 ? { error: false, text: carried.text } : null;
+  });
   const timer = useRef(0);
-  const start = splitNote(series ? starterSeriesMatter(author) : starterMatter(author)).head;
-  const name = series ? book.seriesName : book.title;
+  const area = useRef<HTMLTextAreaElement>(null);
+  const starter = (from: MatterScope) => splitNote(from === 'book' ? starterMatter(author) : from === 'series' ? starterSeriesMatter(author) : starterEveryMatter(author)).head;
+  const nameOf = (from: MatterScope) => (from === 'book' ? book.title : from === 'series' ? book.seriesName : 'every book');
   const send = async (body: string, done: string) => {
-    const problem = await sendText([{ path, change: { what: 'words', of: 'matter', was: noteBody, body, start, name } }]);
+    const problem = await sendText([{ path, change: { what: 'words', of: 'matter', was: noteBody, body, start: starter(page.from), name: nameOf(page.from) } }]);
     setSaid(problem ? { error: true, text: problem } : { error: false, text: done });
   };
   const saveWords = (w: string) => { clearTimeout(timer.current); timer.current = window.setTimeout(() => void send(withPageWords(noteBody, page.at, w), 'Saved.'), 1500); };
+  const change = (w: string) => { setWords(w); setSaid({ error: false, text: 'Typing…' }); saveWords(w); };
+  // Who the page is for: moving it takes it out of one note and puts it, words and all, in the other, in one save.
+  const move = async (to: MatterScope) => {
+    if (to === page.from) return;
+    clearTimeout(timer.current);
+    const toPath = matterNotePath(book, to);
+    const toNote = index.notes[toPath];
+    const toBody = toNote ? toNote.body.replace(/^\n+/, '') : '';
+    if (hasPageWords(toBody, page.place, page.title)) { setSaid({ error: true, text: SCOPE_LABEL(book)[to] + ' already has a page called ' + page.title + '. Rename this one first, or take one of them out.' }); return; }
+    // A series' page of the same name still wins in its books: say so, so the page does not seem to vanish. Said before
+    // the save, because the panel opens afresh on the page's new place as soon as the notes change.
+    const seriesNote = index.notes[matterNotePath(book, 'series')];
+    const shadow = to === 'every' && seriesNote && hasPageWords(seriesNote.body, page.place, page.title)
+      ? ' ' + book.seriesName + '\'s own ' + page.title + ' page still wins in ' + book.seriesName + ' books; take that one out to use this one there.' : '';
+    const text = 'Moved. This page is now for ' + SCOPE_LABEL(book)[to].replace(/^Only /, '').replace(/^Every/, 'every') + '.' + shadow;
+    carried = { title: page.title, text, at: Date.now() };
+    const problem = await sendText([
+      { path: toPath, change: { what: 'words', of: 'matter', was: toBody, body: withPageAdded(toBody, page.place, page.title, words), start: starter(to), name: nameOf(to) } },
+      { path, change: { what: 'words', of: 'matter', was: noteBody, body: withPageRemoved(noteBody, page.at), start: starter(page.from), name: nameOf(page.from) } }
+    ]);
+    if (problem) { carried = null; setSaid({ error: true, text: problem }); return; }
+    setSaid({ error: false, text });
+  };
   // A full-page picture (a map; phase 3): saved at once into the Pictures folder beside the note, then the page's words
   // become that picture's line.
   const pic = Kindle.picturePage(words);
@@ -386,15 +432,26 @@ function MatterPanel({ index, book, page, author, sendText, sendFiles }: { index
     if (!/^image\/(png|jpeg)$/.test(file.type)) { setSaid({ error: true, text: 'That picture is not a PNG or JPEG. Save it as one and choose it again.' }); return; }
     if (file.size > 5 * 1024 * 1024) { setSaid({ error: true, text: 'That picture is over 5 MB, which makes the book heavy to download. Choose a smaller one.' }); return; }
     const name = (page.title.replace(/[^A-Za-z0-9 _-]+/g, '').trim() || 'Picture') + (file.type === 'image/png' ? '.png' : '.jpg');
-    const folder = series ? seriesFolder(book) : book.folder;
+    // The every-book note's pictures are in the Pictures folder at the top of the vault.
+    const folder = page.from === 'book' ? book.folder + '/' : page.from === 'series' ? seriesFolder(book) + '/' : '';
     setSaid({ error: false, text: 'Saving the picture…' });
-    const problem = await sendFiles([{ path: folder + '/Pictures/' + name, taken: 'replace', base64: await fileBase64(file), message: 'pictures: ' + page.title.toLowerCase() + ' for ' + name }]);
+    const problem = await sendFiles([{ path: folder + 'Pictures/' + name, taken: 'replace', base64: await fileBase64(file), message: 'pictures: ' + page.title.toLowerCase() + ' for ' + name }]);
     if (problem) { setSaid({ error: true, text: problem }); return; }
     const w = '![' + page.title.replace(/[[\]]/g, '') + '](' + name + ')';
     setWords(w);
     await send(withPageWords(noteBody, page.at, w), 'Picture saved. It fills the page.');
   };
+  // A store link to a book at the cursor (2026-12-19).
+  const putLink = (title: string) => {
+    const a = area.current;
+    const start = a ? a.selectionStart : words.length, end = a ? a.selectionEnd : words.length;
+    const ins = storeLinkInsertion(words, start, end, title);
+    const w = words.slice(0, ins.start) + ins.text + words.slice(ins.end);
+    change(w);
+    requestAnimationFrame(() => { if (area.current) { area.current.focus(); area.current.setSelectionRange(ins.select[0], ins.select[1]); } });
+  };
   useEffect(() => () => clearTimeout(timer.current), []);
+  const scopes: MatterScope[] = ['book', 'series', 'every'];
   return (
     <div class="gull-panel gull-matter">
       <label class="gull-field">
@@ -402,15 +459,28 @@ function MatterPanel({ index, book, page, author, sendText, sendFiles }: { index
         <input value={title} onInput={(e) => setTitle((e.target as HTMLInputElement).value)}
           onBlur={() => { if (title.trim() && title.trim() !== page.title) void send(withPageTitle(noteBody, page.at, title), 'Renamed.'); }} />
       </label>
+      <div class="gull-field">
+        <span>For</span>
+        <div class="gull-seg gull-scope" role="group" aria-label="Which books this page is in">
+          {scopes.map((sc) => <button key={sc} type="button" class={sc === page.from ? 'on' : ''} aria-pressed={sc === page.from} onClick={() => void move(sc)}>{SCOPE_LABEL(book)[sc]}</button>)}
+        </div>
+      </div>
       <p class="hint">
-        {series ? 'This page is written once for every ' + book.seriesName + ' book. A change here shows in all of them. ' : 'This page is this book\'s own. '}
+        {page.from === 'series' ? 'This page is written once for every ' + book.seriesName + ' book. A change here shows in all of them. '
+          : page.from === 'every' ? 'This page is written once for every book you publish, in every series. A change here shows in all of them. A series\' or a book\'s own page of the same name wins over it. '
+            : 'This page is this book\'s own. '}
         {page.place === 'front' ? 'It comes before chapter 1.' : 'It comes after the last chapter.'}
         {page.auto ? ' It lists the series\' other books that have a store link by itself, then the words below (your other series).' : ''}
         {Kindle.QUIET.test(page.title) ? ' It shows without a heading and stays out of the contents.' : ''}
       </p>
-      <textarea class="gull-words" value={words} rows={14} spellcheck aria-label={'The words of ' + page.title}
-        onInput={(e) => { const w = (e.target as HTMLTextAreaElement).value; setWords(w); setSaid({ error: false, text: 'Typing…' }); saveWords(w); }} />
+      <textarea ref={area} class="gull-words" value={words} rows={14} spellcheck aria-label={'The words of ' + page.title}
+        onInput={(e) => change((e.target as HTMLTextAreaElement).value)} />
       <p class="hint">A blank line starts a new paragraph. A link: [the next book](https://…). *Italic* and **bold** as in Sparrow.{/^half[ -]?title$/i.test(page.title) ? ' A Half title page shows the book\'s title alone, whatever is written here.' : ''}</p>
+      <p class="buttons">
+        <StoreLinkPicker index={index} onPick={putLink} />
+        <span class="hint">Links to that book in each store's own file.</span>
+      </p>
+      <FollowEditor words={words} onChange={change} />
       <p class="buttons">
         <label class="button">
           {pic ? 'Change the picture' : 'Make this page a picture'}
@@ -425,6 +495,60 @@ function MatterPanel({ index, book, page, author, sendText, sendFiles }: { index
       </p>
       {said && <p class={said.error ? 'error' : 'hint'} role="status">{said.text}</p>}
     </div>
+  );
+}
+
+/** A store link to one of Kyle's books (2026-12-19): "Get Book 2 here" that opens Book 2 in each store's own file. */
+export function StoreLinkPicker({ index, onPick }: { index: VaultIndex; onPick: (title: string) => void }) {
+  const titles = index.books.map((b) => b.title).sort((a, b) => a.localeCompare(b));
+  return (
+    <select class="gull-storelink" aria-label="Put in a store link to a book" value="" onChange={(e) => { const t = (e.target as HTMLSelectElement).value; (e.target as HTMLSelectElement).value = ''; if (t) onPick(t); }}>
+      <option value="">Store link to a book…</option>
+      {titles.map((t) => <option key={t} value={t}>{t}</option>)}
+    </select>
+  );
+}
+
+/** Vellum's follow-me icons (2026-12-19): one row a service, a link or a user name; written into the page's words as a
+ * `::: follow` block. */
+function FollowEditor({ words, onChange }: { words: string; onChange: (w: string) => void }) {
+  // Rows being typed are kept here (a new row has no link yet, so it is not in the words until it has one).
+  const [rows, setRows] = useState<FollowRow[]>(() => followRows(words));
+  const written = JSON.stringify(followRows(words));
+  useEffect(() => { if (JSON.stringify(rows.filter((r) => r.value.trim())) !== written) setRows(followRows(words)); }, [written]);
+  const [open, setOpen] = useState(rows.length > 0);
+  const set = (next: FollowRow[]) => { setRows(next); onChange(withFollowRows(words, next)); };
+  const used = rows.map((r) => r.service);
+  const free = Kindle.FOLLOW.filter((f) => used.indexOf(f.key) < 0);
+  if (!open) return <p class="buttons"><button type="button" onClick={() => setOpen(true)}>Follow-me icons…</button><span class="hint">A row of icons readers press: Amazon, Instagram, TikTok, BookBub and more.</span></p>;
+  return (
+    <fieldset class="gull-follow">
+      <legend>Follow-me icons</legend>
+      <p class="hint">Each shows as a small icon under this page's words. Paste a link, or type a user name. The Amazon icon is left out of the other stores' files, as they ask.</p>
+      {rows.map((r, i) => {
+        const svc = Kindle.followService(r.service);
+        const url = svc ? Kindle.followUrl(svc, r.value) : '';
+        return (
+          <div class="gull-follow-row" key={i}>
+            <select aria-label="Service" value={svc ? svc.key : ''} onChange={(e) => { const next = rows.slice(); next[i] = { ...r, service: (e.target as HTMLSelectElement).value }; set(next); }}>
+              {!svc && <option value="">{r.service}</option>}
+              {Kindle.FOLLOW.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
+            </select>
+            <input value={r.value} aria-label={(svc ? svc.label : r.service) + ' link or user name'} placeholder={svc && svc.from ? 'Link or user name' : 'Link'}
+              onInput={(e) => { const next = rows.slice(); next[i] = { ...r, value: (e.target as HTMLInputElement).value }; set(next); }} />
+            <button type="button" class="link" aria-label="Move up" disabled={i === 0} onClick={() => { const next = rows.slice(); next.splice(i - 1, 0, next.splice(i, 1)[0]); set(next); }}>↑</button>
+            <button type="button" class="link" aria-label={'Take out ' + (svc ? svc.label : r.service)} onClick={() => set(rows.filter((_, k) => k !== i))}>Take out</button>
+            <small class={url ? 'hint' : 'error'}>{url ? url : svc ? (svc.from ? 'Paste the link, or type the user name alone.' : 'Paste the whole link.') : 'Not a service Gull knows.'}</small>
+          </div>
+        );
+      })}
+      {free.length > 0 && (
+        <select aria-label="Add a follow-me icon" value="" onChange={(e) => { const k = (e.target as HTMLSelectElement).value; (e.target as HTMLSelectElement).value = ''; if (k) set(rows.concat([{ service: k, value: '' }])); }}>
+          <option value="">+ Add an icon…</option>
+          {free.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
+        </select>
+      )}
+    </fieldset>
   );
 }
 

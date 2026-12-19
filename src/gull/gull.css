@@ -181,3 +181,13 @@ input:disabled { opacity: 0.7; }
 
 /* Which store's file (phase 4) */
 .gull-stores { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+/* Who a page of matter is for, store links, follow-me icons (2026-12-19). */
+.gull-scope { flex-wrap: wrap; max-width: 100%; }
+.gull-scope button { min-height: 44px; padding: 0 12px; }
+select.gull-storelink, .gull-follow select { min-height: 44px; font: inherit; padding: 0 10px; border: 1px solid var(--g-line); border-radius: 10px; background: var(--g-panel); color: var(--g-text); max-width: 100%; }
+.gull-follow { border: 1px solid var(--g-line); border-radius: 10px; padding: 8px 12px 12px; margin: 14px 0; min-width: 0; }
+.gull-follow legend { font-weight: 600; padding: 0 4px; }
+.gull-follow-row { display: grid; grid-template-columns: minmax(7em, 10em) minmax(0, 1fr) auto auto; gap: 6px 8px; align-items: center; margin: 8px 0; }
+.gull-follow-row input { min-height: 44px; font: inherit; padding: 0 10px; border: 1px solid var(--g-line); border-radius: 10px; background: var(--g-panel); color: var(--g-text); min-width: 0; }
+.gull-follow-row small { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.gull-follow-row button { min-height: 44px; }

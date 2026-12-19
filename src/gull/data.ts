@@ -8,7 +8,7 @@ import { Kindle } from '../lib/kindle.js';
 import type { KindleSection, LayoutPart, LayoutTeaser } from '../lib/kindle.js';
 import type { Manuscript } from '../lib/docx.ts';
 import type { BookEntry, NoteRecord, Schema, VaultIndex } from '../lib/types.ts';
-import { bookLayout, matterPath, seriesMatterPath, storeBooks, teasersOf } from '../lib/epub.ts';
+import { bookLayout, everyMatterPath, matterPath, seriesMatterPath, storeBooks, teasersOf } from '../lib/epub.ts';
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
@@ -65,12 +65,20 @@ export interface GullMatter {
   place: 'front' | 'back';
   title: string;
   body: string;
-  /** 'book': the book's own Book Matter note; 'series': the series' note, shared by every book in it. */
-  from: 'book' | 'series';
+  /** 'book': the book's own Book Matter note; 'series': the series' note, shared by every book in it; 'every': the
+   * note at the top of the vault, shared by every book of every series (2026-12-19). */
+  from: MatterScope;
   /** Its place among the sections of the note it is written in, counting from 0. */
   at: number;
   /** An Also by page fills itself from the series' books, so it goes in even with no words of its own. */
   auto: boolean;
+}
+
+/** Which note a page of matter is written in. */
+export type MatterScope = 'book' | 'series' | 'every';
+/** The note each scope writes to. */
+export function matterNotePath(book: BookEntry, from: MatterScope): string {
+  return from === 'book' ? matterPath(book) : from === 'series' ? seriesMatterPath(book) : everyMatterPath;
 }
 
 /** Every part of a book, in reading order, as Gull's list on the left shows it. */
@@ -92,11 +100,12 @@ const ALSO = /^also by\b/i;
 export function matterOf(index: VaultIndex, book: BookEntry): GullMatter[] {
   const own: KindleSection[] = Kindle.matterSections(body(index, matterPath(book)));
   const series: KindleSection[] = Kindle.matterSections(body(index, seriesMatterPath(book)));
-  const merged: KindleSection[] = Kindle.mergeMatter(own, series);
+  const every: KindleSection[] = Kindle.matterSections(body(index, everyMatterPath));
+  const merged: KindleSection[] = Kindle.mergeMatter(Kindle.mergeMatter(own, series), every);
   return merged.map((p) => {
-    const si = series.indexOf(p);
-    const from: 'book' | 'series' = si >= 0 ? 'series' : 'book';
-    const at = from === 'series' ? si : own.indexOf(p);
+    const si = series.indexOf(p), ei = every.indexOf(p);
+    const from: MatterScope = si >= 0 ? 'series' : ei >= 0 ? 'every' : 'book';
+    const at = from === 'series' ? si : from === 'every' ? ei : own.indexOf(p);
     return { place: p.place as 'front' | 'back', title: p.title, body: p.body, from, at, auto: ALSO.test(p.title) };
   });
 }
@@ -105,7 +114,7 @@ export function matterOf(index: VaultIndex, book: BookEntry): GullMatter[] {
  * series' other books that have a store link, and a page that ends up with no words is left out. */
 export function builtMatter(index: VaultIndex, book: BookEntry, store = 'kindle'): KindleSection[] {
   const { books, current } = storeBooks(index, book, store);
-  return Kindle.bookMatter(body(index, matterPath(book)), body(index, seriesMatterPath(book)), book.seriesName, books, current);
+  return Kindle.bookMatter(body(index, matterPath(book)), body(index, seriesMatterPath(book)), book.seriesName, books, current, body(index, everyMatterPath));
 }
 
 /** Every part of the book in reading order. A chapter with no prose yet, or a page of matter that makes no page, is
@@ -297,4 +306,56 @@ export function withPageOut(noteBody: string, at: number): string {
 export function pageWords(noteBody: string, at: number): string {
   const p = cut(noteBody).pages[at];
   return p ? p.text.trim() : '';
+}
+
+/** The note's body with page `at` taken out whole, for moving it to another note (its words go with it). */
+export function withPageRemoved(noteBody: string, at: number): string {
+  const c = cut(noteBody);
+  if (!c.pages[at]) return noteBody;
+  c.pages.splice(at, 1);
+  return join(c.lead, c.pages);
+}
+
+/** The note's body with a page added with its words, after the last page of its place. */
+export function withPageAdded(noteBody: string, place: 'front' | 'back', title: string, words: string): string {
+  const added = withNewPage(noteBody, place, title);
+  const at = cut(added).pages.findIndex((p) => p.place === place && p.title === title.trim() && !p.text.trim());
+  return at >= 0 ? withPageWords(added, at, words) : added;
+}
+
+/** Whether a note already has a page of this name and place with words (so moving a page there would hide it). */
+export function hasPageWords(noteBody: string, place: 'front' | 'back', title: string): boolean {
+  const k = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  return cut(noteBody).pages.some((p) => p.place === place && k(p.title) === k(title) && p.text.trim() !== '');
+}
+
+// ---------------------------------------------------------------------------------------------------- follow-me links
+// The follow-me icons (2026-12-19) are a `::: follow` block in a page's words, one "Service: link or user name" a line.
+// Gull shows them as rows; the block is written back where it was, or at the end of the page.
+
+export interface FollowRow { service: string; value: string }
+
+const FOLLOW_BLOCK = /(^|\n)[ \t]*:::[ \t]*follow\b[^\n]*\n([\s\S]*?)\n[ \t]*:::[ \t]*(?=\n|$)/i;
+
+/** The page's follow-me rows, in order. */
+export function followRows(words: string): FollowRow[] {
+  const m = FOLLOW_BLOCK.exec(words);
+  if (!m) return [];
+  return Kindle.followItems(m[2]).map((it) => ({ service: it.service || it.name, value: it.value }));
+}
+
+/** The page's words with its follow-me rows written in (rows with no link are kept, so nothing typed is lost; no rows
+ * takes the block out). */
+export function withFollowRows(words: string, rows: FollowRow[]): string {
+  const keep = rows.filter((r) => r.value.trim());
+  const label = (k: string) => { const f = Kindle.FOLLOW.find((x) => x.key === k); return f ? f.label : k; };
+  const block = keep.length ? '::: follow\n' + keep.map((r) => label(r.service) + ': ' + r.value.trim()).join('\n') + '\n:::' : '';
+  const m = FOLLOW_BLOCK.exec(words);
+  if (m) {
+    const start = m.index + m[1].length;
+    const out = words.slice(0, start) + block + words.slice(m.index + m[0].length);
+    return out.replace(/\n{3,}/g, '\n\n').trim();
+  }
+  if (!block) return words;
+  return (words.trim() ? words.replace(/\s+$/, '') + '\n\n' : '') + block;
 }

@@ -91,3 +91,12 @@ export function pictureName(name: string, type: string): string {
   const stem = name.replace(/\.[^.]*$/, '').replace(/[^A-Za-z0-9 _-]+/g, '').trim().replace(/\s+/g, '-') || 'Picture';
   return stem + (type === 'image/png' ? '.png' : '.jpg');
 }
+
+/** A store link to a book (2026-12-19): `[words](book:<title>)`, which each store's file makes into that book's link
+ * for that store. Selected words become the link's words; else "Get <title> here", selected to type over. */
+export function storeLinkInsertion(text: string, start: number, end: number, title: string): Insertion {
+  const chosen = text.slice(start, end).replace(/[[\]\n]/g, ' ').trim();
+  const words = chosen || 'Get ' + title + ' here';
+  const link = '[' + words + '](book:' + title.replace(/[()]/g, '') + ')';
+  return { start, end, text: link, select: [start + 1, start + 1 + words.length] };
+}

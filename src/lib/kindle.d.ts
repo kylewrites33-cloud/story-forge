@@ -48,7 +48,18 @@ export declare const Kindle: {
   matterSections(body: string): KindleSection[];
   mergeMatter(book: KindleSection[], series: KindleSection[]): KindleSection[];
   alsoBy(page: KindleSection, seriesName: string, books: KindleBook[], current: { title: string; url?: string }): KindleSection;
-  bookMatter(bookBody: string, seriesBody: string, seriesName: string, books: KindleBook[], current: { title: string; url?: string }): KindleSection[];
+  bookMatter(bookBody: string, seriesBody: string, seriesName: string, books: KindleBook[], current: { title: string; url?: string }, everyBody?: string): KindleSection[];
+  /** The note of pages for every book (2026-12-19), at the top of the vault. */
+  EVERY_MATTER: string;
+  /** The follow-me services, in the icon font's order. */
+  FOLLOW: { key: string; label: string; from: string; glyph: string }[];
+  FOLLOW_FONT: { family: string; file: string };
+  followService(name: string): { key: string; label: string; from: string; glyph: string } | null;
+  followUrl(service: { key: string; from: string }, value: string): string;
+  followItems(text: string): { name: string; service: string | null; value: string; url: string }[];
+  assetCss(assets: { key: string }[] | undefined): string;
+  withBookLinks(text: string, inline: (text: string) => string): string;
+  shelfOf(books: { title: string; data: Record<string, unknown> }[], key?: string): Record<string, string>;
   imageSize(bytes: Uint8Array | null): { width: number; height: number } | null;
   coverProblems(bytes: Uint8Array | null): string[];
   QUIET: RegExp;
@@ -65,11 +76,11 @@ export declare const Kindle: {
   pictureFiles(text: string): string[];
   blockHtml(seg: Segment, f: { inline: (text: string) => string }): string;
   pictureHtml(pic: { alt: string; file: string }): string;
-  check(input: { pages: { label: string; html: string; kind: string }[]; matter: KindleSection[]; cover: Uint8Array | null; author: string; pictures?: string[]; store?: string; dropped?: string[]; gaps?: string[] }): { problems: string[]; good: string[] };
+  check(input: { pages: { label: string; html: string; kind: string }[]; matter: KindleSection[]; cover: Uint8Array | null; author: string; pictures?: string[]; store?: string; dropped?: string[]; unlinked?: string[]; gaps?: string[] }): { problems: string[]; good: string[] };
   STORES: KindleStore[];
   storeOf(key?: string): KindleStore;
   storeLink(data: Record<string, unknown> | undefined, key?: string): string;
-  storeLinks(html: string, key?: string): { html: string; dropped: string[] };
+  storeLinks(html: string, key?: string, shelf?: Record<string, string>): { html: string; dropped: string[]; unlinked: string[] };
   storeMeta(key: string | undefined, hasFonts: boolean): { prefix: string; meta: string };
   storeGaps(books: { title: string; url?: string; kindle?: string }[], current: { title: string }, key?: string): string[];
 };

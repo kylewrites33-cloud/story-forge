@@ -416,9 +416,14 @@ export const Kindle = (() => {
     return { place: page.place, title: page.title, body };
   }
 
-  // The pages to print: series pages merged in, Also by filled from the series, empty pages left out.
-  function bookMatter(bookBody, seriesBody, seriesName, books, current) {
-    return mergeMatter(matterSections(bookBody), matterSections(seriesBody))
+  // Pages written once for every book Kyle publishes, whatever its series (Gull, 2026-12-19; Kyle, 2026-12-19: "build
+  // them all"): About the Author with its follow-me links, a newsletter page. A note at the top of the vault. A series'
+  // page of the same name wins over it, and a book's own page wins over both (Vellum's shared elements).
+  const EVERY_MATTER = 'Book Matter.md';
+
+  // The pages to print: series pages and every-book pages merged in, Also by filled from the series, empty pages left out.
+  function bookMatter(bookBody, seriesBody, seriesName, books, current, everyBody) {
+    return mergeMatter(mergeMatter(matterSections(bookBody), matterSections(seriesBody)), matterSections(everyBody))
       .map((p) => (ALSO.test(p.title) ? alsoBy(p, seriesName, books || [], current || {}) : HALF.test(p.title) ? { place: p.place, title: p.title, body: '**' + String((current && current.title) || '').replace(/\*/g, '') + '**' } : p))
       .filter((p) => p.body);
   }
@@ -481,16 +486,49 @@ export const Kindle = (() => {
   function storeOf(k) { return STORES.find((s) => s.key === k) || STORES[0]; }
   // A book's link for this store, from its Book.md properties.
   function storeLink(data, k) { return String((data || {})[storeOf(k).field] || '').trim(); }
-  // A page with its links to other stores taken out (their words stay), and the words of each link taken out.
-  function storeLinks(html, k) {
-    const me = storeOf(k), dropped = [];
-    const out = String(html).replace(/<a href="([^"]*)">([\s\S]*?)<\/a>/g, (m, href, label) => {
+  // A page with its links to other stores taken out (their words stay), and the words of each link taken out. A store
+  // link to a book (`[Get Book 2 here](book:Quest Declined 2)`, 2026-12-19) becomes that book's link for this store;
+  // shelf: { <title, lower case>: its link for this store }. One with no link for this store keeps its words and is
+  // named in `unlinked`. A follow-me icon for another store (Amazon in the Apple Books file) goes, as in Vellum.
+  function storeLinks(html, k, shelf) {
+    const me = storeOf(k), dropped = [], unlinked = [];
+    const other = (href) => {
       const host = (/^https?:\/\/([^/:?#]+)/i.exec(href) || [])[1] || '';
-      if (!host || !STORES.some((s) => s.host && s !== me && s.host.test(host))) return m;
+      return host && STORES.some((s) => s.host && s !== me && s.host.test(host));
+    };
+    const out = String(html).replace(/<a href="([^"]*)"((?: [a-z-]+="[^"]*")*)>([\s\S]*?)<\/a>/g, (m, href, attrs, label) => {
+      if (/^book:/i.test(href)) {
+        const title = decodeURIComponent(href.slice(5)).replace(/&amp;/g, '&').trim();
+        const url = (shelf || {})[title.toLowerCase()] || '';
+        if (url && !other(url)) return '<a href="' + x(url) + '"' + attrs + '>' + label + '</a>';
+        unlinked.push(title);
+        return label;
+      }
+      if (!other(href)) return m;
+      if (/class="fl"/.test(attrs)) return '';
       dropped.push(label.replace(/<[^>]+>/g, ''));
       return label;
     });
-    return { html: out, dropped };
+    return { html: out.replace(/<p class="follow">\s*<\/p>/g, ''), dropped, unlinked };
+  }
+
+  // Words with their store links to books made into links to "book:<title>", the rest by inline. inline(text) → html.
+  const BOOK_LINK = /\[([^\]]+)\]\(book:\s*([^)]+?)\s*\)/g;
+  function withBookLinks(text, inline) {
+    const parts = String(text).split(BOOK_LINK);
+    if (parts.length === 1) return inline(text);
+    let out = '';
+    for (let i = 0; i < parts.length; i += 3) {
+      if (parts[i]) out += inline(parts[i]);
+      if (i + 2 < parts.length) out += '<a href="book:' + encodeURIComponent(parts[i + 2]) + '">' + inline(parts[i + 1]) + '</a>';
+    }
+    return out;
+  }
+  // Every book's link for this store by its title, for storeLinks. books: [{ title, data (its Book.md properties) }].
+  function shelfOf(books, k) {
+    const out = {};
+    (books || []).forEach((b) => { const u = storeLink(b.data, k); if (u && b.title) out[String(b.title).toLowerCase()] = u; });
+    return out;
   }
   // What the package file needs for this store: Apple Books shows a book's own fonts only when it is told to.
   function storeMeta(k, hasFonts) {
@@ -511,7 +549,7 @@ export const Kindle = (() => {
   //   ::: page-break                                                            alone, needs no closing line
   //   ![words](Map.png)                                                         a paragraph alone: a picture from Pictures/
   // A ::: line whose kind is not one of these stays as written, and the ready check lists it.
-  const BLOCK_KINDS = ['letter', 'texts', 'quote', 'verse', 'center'];
+  const BLOCK_KINDS = ['letter', 'texts', 'quote', 'verse', 'center', 'follow'];
   const FENCE_OPEN = /^\s*:::\s*([a-z-]+)\s*(.*?)\s*$/i;
   const FENCE_CLOSE = /^\s*:::\s*$/;
   const PICTURE_PARA = /^!\[([^\]]*)\]\(([^/\\)\s]+\.(?:png|jpe?g))\)$/i;
@@ -555,9 +593,62 @@ export const Kindle = (() => {
     return segments(text).filter((s) => s.type === 'picture').map((s) => s.file);
   }
 
+  // ------------------------------------------------------------------ follow-me links (2026-12-19)
+  // Vellum's row of icons under About the Author. Written on any page as a block, one service a line:
+  //   ::: follow
+  //   Instagram: kyleheath            (a user name, made into the address below)
+  //   Amazon: https://www.amazon.com/author/kyleheath
+  //   :::
+  // Each icon is a letter of GullFollow.ttf (Simple Icons' shapes, CC0; a ring round a letter for the rest), so it takes
+  // the reader's ink colour in dark mode. When the font is not in the file, the names show instead. The Amazon icon is
+  // left out of the other stores' files by storeLinks, as Vellum does.
+  const FOLLOW = [
+    ['amazon', 'Amazon', ''], ['bluesky', 'Bluesky', 'https://bsky.app/profile/{}'], ['bookbub', 'BookBub', 'https://www.bookbub.com/authors/{}'],
+    ['facebook', 'Facebook', 'https://www.facebook.com/{}'], ['goodreads', 'Goodreads', ''], ['instagram', 'Instagram', 'https://www.instagram.com/{}'],
+    ['linkedin', 'LinkedIn', 'https://www.linkedin.com/in/{}'], ['mastodon', 'Mastodon', ''], ['patreon', 'Patreon', 'https://www.patreon.com/{}'],
+    ['pinterest', 'Pinterest', 'https://www.pinterest.com/{}'], ['ream', 'Ream', 'https://reamstories.com/{}'], ['snapchat', 'Snapchat', 'https://www.snapchat.com/add/{}'],
+    ['substack', 'Substack', 'https://{}.substack.com'], ['threads', 'Threads', 'https://www.threads.net/@{}'], ['tiktok', 'TikTok', 'https://www.tiktok.com/@{}'],
+    ['x', 'X', 'https://x.com/{}'], ['youtube', 'YouTube', 'https://www.youtube.com/@{}'], ['website', 'Website', ''], ['email', 'Email', '']
+  ].map(([key, label, from], i) => ({ key, label, from, glyph: String.fromCharCode(0xe001 + i) }));
+  const FOLLOW_FONT = { family: 'Gull Follow', file: 'GullFollow.ttf' };
+  const FOLLOW_ALIAS = { twitter: 'x', 'amazon author page': 'amazon', 'amazon author': 'amazon', web: 'website', site: 'website', 'web site': 'website', mail: 'email', 'e-mail': 'email', newsletter: 'website', youtube: 'youtube', bsky: 'bluesky' };
+  function followService(name) {
+    const k = String(name || '').toLowerCase().trim();
+    return FOLLOW.find((f) => f.key === (FOLLOW_ALIAS[k] || k) || f.label.toLowerCase() === k) || null;
+  }
+  // A link or a user name made into the address. '' when it cannot be.
+  function followUrl(service, value) {
+    const v = String(value || '').trim();
+    if (!v) return '';
+    if (/^https?:\/\/\S+\.\S+$/i.test(v)) return v;
+    if (service.key === 'email') return /^(mailto:)?[^\s@]+@[^\s@]+\.[^\s@]+$/i.test(v) ? (/^mailto:/i.test(v) ? v : 'mailto:' + v) : '';
+    if (service.key === 'mastodon') { const m = /^@?([^@\s]+)@([^@\s]+\.[^@\s]+)$/.exec(v); return m ? 'https://' + m[2] + '/@' + m[1] : ''; }
+    if (service.key === 'website') return /^[^\s/]+\.[^\s]+$/.test(v) ? 'https://' + v : '';
+    if (!service.from) return '';
+    const u = v.replace(/^@/, '');
+    return /^[\w.-]+$/.test(u) ? service.from.replace('{}', u) : '';
+  }
+  // The lines of a follow block: [{ service, value, url }] in order; a line that names no service has service null.
+  function followItems(text) {
+    return String(text || '').split('\n').map((l) => /^\s*([^:]+?)\s*:\s*(.+?)\s*$/.exec(l)).filter(Boolean).map((m) => {
+      const service = followService(m[1]);
+      return { name: m[1], service: service ? service.key : null, value: m[2], url: service ? followUrl(service, m[2]) : '' };
+    });
+  }
+  function followHtml(text) {
+    const links = followItems(text).filter((it) => it.service && it.url).map((it) => {
+      const s = FOLLOW.find((f) => f.key === it.service);
+      return '<a href="' + x(it.url) + '" class="fl" aria-label="' + x(s.label) + '"><span class="fi">' + s.glyph + '</span><span class="fn">' + x(s.label) + '</span></a>';
+    });
+    return links.length ? '<p class="follow">' + links.join(' ') + '</p>' : '';
+  }
+  // Whether any of these words holds a follow block, so the file needs the icon font.
+  const hasFollow = (t) => /^\s*:::\s*follow\b/im.test(String(t || ''));
+
   // A block as XHTML. f: { inline(text) → html }.
   function blockHtml(seg, f) {
     if (seg.type === 'page-break') return '<hr class="pagebreak"/>';
+    if (seg.kind === 'follow') return followHtml(seg.text);
     if (seg.type === 'picture') return '<div class="pic"><img src="pictures/' + x(seg.file) + '" alt="' + x(seg.alt) + '"/></div>';
     const paras = seg.text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
     const lines = seg.text.split('\n');
@@ -617,8 +708,18 @@ export const Kindle = (() => {
     'div.texts p.me span.who{display:none;}',
     'div.pic{text-align:center;margin:1em 0;}',
     'div.pic img{max-width:100%;}',
-    'hr.pagebreak{border:0;margin:0;page-break-after:always;}'
+    'hr.pagebreak{border:0;margin:0;page-break-after:always;}',
+    'p.follow{text-align:center;text-indent:0;margin:1.2em 0;}',
+    'p.follow a{text-decoration:none;margin:0 0.25em;}',
+    'p.follow span.fi{display:none;}'
   ].join('\n') + '\n';
+
+  // CSS for the files that came with the pages rather than the look: the follow-me icon font, when it is in the file.
+  function assetCss(assets) {
+    if (!(assets || []).some((a) => a.key === 'follow')) return '';
+    return '@font-face{font-family:"' + FOLLOW_FONT.family + '";src:url(fonts/' + FOLLOW_FONT.file + ');}\n' +
+      'p.follow span.fi{display:inline;font-family:"' + FOLLOW_FONT.family + '",sans-serif;font-size:1.6em;}\np.follow span.fn{display:none;}\n';
+  }
 
   // ------------------------------------------------------------------ the book's layout (Gull, phase 3)
   // A book's `Book Layout.md` (type book-layout; Gull, phase 3, 2026-12-18; Kyle, 2026-12-17: "build the app as planned")
@@ -743,13 +844,16 @@ export const Kindle = (() => {
   }
   function pictureAssets(matter, folders, texts) {
     const out = [], seen = {};
+    if ((matter || []).some((p) => hasFollow(p.body)) || (texts || []).some(hasFollow)) {
+      out.push({ key: 'follow', file: FOLLOW_FONT.file, paths: [FONT_DIR + FOLLOW_FONT.file], name: 'fonts/' + FOLLOW_FONT.file, type: 'font/ttf' });
+    }
     const files = (matter || []).map((p) => picturePage(p.body)).filter(Boolean).map((p) => p.file);
     (texts || []).forEach((t) => pictureFiles(t).forEach((f) => files.push(f)));
     files.forEach((file) => {
       const pic = { file };
       if (seen[pic.file]) return;
       seen[pic.file] = true;
-      out.push({ key: 'picture', file: pic.file, paths: (folders || []).filter(Boolean).map((f) => f + '/Pictures/' + pic.file), name: 'pictures/' + pic.file, type: /\.png$/i.test(pic.file) ? 'image/png' : 'image/jpeg' });
+      out.push({ key: 'picture', file: pic.file, paths: (folders || []).filter(Boolean).map((f) => (f === '.' ? '' : f + '/') + 'Pictures/' + pic.file), name: 'pictures/' + pic.file, type: /\.png$/i.test(pic.file) ? 'image/png' : 'image/jpeg' });
     });
     return out;
   }
@@ -785,6 +889,8 @@ export const Kindle = (() => {
     });
     const shop = storeOf(input.store);
     if (input.dropped && input.dropped.length) problems.push('The ' + shop.label + ' file leaves out ' + (input.dropped.length === 1 ? 'a link' : input.dropped.length + ' links') + ' to another store, which ' + (shop.key === 'kindle' ? 'Amazon does' : shop.key === 'any' ? 'stores may' : shop.label + ' does') + ' not allow: ' + input.dropped.slice(0, 3).map((d) => '"' + d + '"').join(', ') + (input.dropped.length > 3 ? ' and more' : '') + '. The words stay, without the link.');
+    const unlinked = (input.unlinked || []).filter((t, i, a) => a.indexOf(t) === i);
+    if (unlinked.length) problems.push('The ' + shop.label + ' file has a store link to ' + unlinked.join(', ') + ', which ' + (unlinked.length === 1 ? 'has' : 'have') + ' no ' + shop.label + ' link yet (or no such book), so the words stay without the link. Add the link on that book\'s Title page in Gull.');
     if (input.gaps && input.gaps.length && (input.matter || []).some((p) => ALSO.test(p.title))) problems.push('Also by leaves out ' + input.gaps.join(', ') + ': ' + (input.gaps.length === 1 ? 'it has' : 'they have') + ' no ' + shop.label + ' link yet. Add ' + (input.gaps.length === 1 ? 'it' : 'them') + ' on the Title page in Gull.');
     say(notes, 5, (n) => 'And ' + n + ' more { } notes.');
     say(marks, 5, (n) => 'And ' + n + ' more pages with stray marks.');
@@ -806,5 +912,5 @@ export const Kindle = (() => {
     return { problems, good };
   }
 
-  return { STORES, storeOf, storeLink, storeLinks, storeMeta, storeGaps, smart, CSS: CSS + BLOCK_CSS, LONG_SCREEN, BLOCK_KINDS, segments, pictureFiles, blockHtml, numberWord, LOOK_OPTIONS, LOOK_DEFAULT, LOOK_PICTURES, FONTS, FONT_DIR, ORNAMENT_FONT, STYLES, lookOf, lookAssets, lookReady, lookFiles, pictureName, chapterLabel, breakHtml, lookCss, dress, subtitleOf, titlePage, QUIET, CHAPTER_KINDS, layoutOf, layoutText, headingParts, arrange, navList, picturePage, pictureAssets, pictureHtml, matterSections, mergeMatter, alsoBy, bookMatter, imageSize, coverProblems, check };
+  return { EVERY_MATTER, FOLLOW, FOLLOW_FONT, followService, followUrl, followItems, assetCss, withBookLinks, shelfOf, STORES, storeOf, storeLink, storeLinks, storeMeta, storeGaps, smart, CSS: CSS + BLOCK_CSS, LONG_SCREEN, BLOCK_KINDS, segments, pictureFiles, blockHtml, numberWord, LOOK_OPTIONS, LOOK_DEFAULT, LOOK_PICTURES, FONTS, FONT_DIR, ORNAMENT_FONT, STYLES, lookOf, lookAssets, lookReady, lookFiles, pictureName, chapterLabel, breakHtml, lookCss, dress, subtitleOf, titlePage, QUIET, CHAPTER_KINDS, layoutOf, layoutText, headingParts, arrange, navList, picturePage, pictureAssets, pictureHtml, matterSections, mergeMatter, alsoBy, bookMatter, imageSize, coverProblems, check };
 })();

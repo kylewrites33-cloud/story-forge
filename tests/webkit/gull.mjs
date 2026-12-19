@@ -14,8 +14,9 @@ const SCENE = BOOK + '/Scenes/S-001 The Crack.md';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const SCREEN = '\n\n> **Quest Offered: Ring the Bell**\n> Reward: 10 XP\n>\n> *Decline at your own risk.*\n';
 import fs from 'node:fs';
-const fontsIn = (m) => ['Cinzel.ttf', 'GullOrnaments.ttf'].forEach((f) => m.set('System/Look/Fonts/' + f, 'BYTES:' + fs.readFileSync(DEMO + '/System/Look/Fonts/' + f).toString('base64')));
-const patch = (m) => { m.set(SCENE, m.get(SCENE).replace(/\n*$/, '') + SCREEN); fontsIn(m); };
+const fontsIn = (m) => ['Cinzel.ttf', 'GullOrnaments.ttf', 'GullFollow.ttf'].forEach((f) => m.set('System/Look/Fonts/' + f, 'BYTES:' + fs.readFileSync(DEMO + '/System/Look/Fonts/' + f).toString('base64')));
+const NEXT = 'Series/Willow Lane/Books/1 Cinder Gate/Book.md';
+const patch = (m) => { m.set(SCENE, m.get(SCENE).replace(/\n*$/, '') + SCREEN); fontsIn(m); m.set(NEXT, m.get(NEXT).replace(/\n---\n/, '\namazon_url: "https://www.amazon.com/dp/B0CINDER"\n---\n')); };
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
 let fake = makeFake(DEMO, patch);
@@ -117,6 +118,33 @@ try {
     const mt = fake.headTree().get(BOOK + '/Book Matter.md') || '';
     ok(mt.includes('## Front: Copyright') && mt.includes('## Front: Dedication'), at + ': the other pages are untouched');
     await until("const d = document.querySelector('.gull-side iframe').contentDocument; return d.body.textContent.includes('Gull wrote this " + w + "')", 'matter in preview', 5000).then(() => ok(true, at + ': the page shows in the preview')).catch(() => ok(false, at + ': the page shows in the preview'));
+    // Back matter that sells the next book (2026-12-19): follow-me icons, a store link to the next book, and the page
+    // moved to the note for every book.
+    await click('Follow-me icons…');
+    await until("return !!document.querySelector('.gull-follow select')", 'the follow-me rows');
+    await js("const s = document.querySelector('.gull-follow select'); s.value = 'instagram'; s.dispatchEvent(new Event('change', { bubbles: true })); return true;");
+    await until("return !!document.querySelector('.gull-follow-row input')", 'the Instagram row');
+    await js("const i = document.querySelector('.gull-follow-row input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'testauthor'); i.dispatchEvent(new Event('input', { bubbles: true })); return true;");
+    const fol = await wait(() => /::: follow\nInstagram: testauthor\n:::/.test(fake.headTree().get(BOOK + '/Book Matter.md') || ''), 'the follow save', 15000);
+    ok(fol, at + ': a follow-me icon saves into the page as a follow block');
+    if (!wide) { await click('Preview'); await sleep(300); }
+    const icon = await until("const d = document.querySelector('.gull-side iframe').contentDocument; const a = d.querySelector('p.follow a[aria-label=Instagram]'); if (!a) return null; const f = [...d.fonts].filter((x) => x.family.replace(/\"/g, '') === 'Gull Follow'); f.forEach((x) => x.load()); const g = a.querySelector('span.fi'); return f.length && f.every((x) => x.status === 'loaded') ? { href: a.getAttribute('href'), shown: getComputedStyle(g).display, font: getComputedStyle(g).fontFamily, w: Math.round(g.getBoundingClientRect().width), name: getComputedStyle(a.querySelector('span.fn')).display } : null;", 'the icon in the preview', 15000).catch(() => null);
+    ok(icon && icon.href === 'https://www.instagram.com/testauthor' && icon.shown === 'inline' && /Gull Follow/.test(icon.font) && icon.w > 8 && icon.name === 'none', at + ': the preview shows the Instagram icon in its font, linked', JSON.stringify(icon));
+    if (!wide) { await click('Text'); await sleep(300); }
+    await js("const a = document.querySelector('textarea.gull-words'); a.focus(); a.setSelectionRange(0, 0); const s = document.querySelector('select.gull-storelink'); s.value = 'Cinder Gate'; s.dispatchEvent(new Event('change', { bubbles: true })); return true;");
+    const sl = await wait(() => /\[Get Cinder Gate here\]\(book:Cinder Gate\)/.test(fake.headTree().get(BOOK + '/Book Matter.md') || ''), 'the store link save', 15000);
+    ok(sl, at + ': a store link to the next book saves into the page');
+    if (!wide) { await click('Preview'); await sleep(300); }
+    await until("const d = document.querySelector('.gull-side iframe').contentDocument; const a = [...d.querySelectorAll('a')].find((x) => x.textContent === 'Get Cinder Gate here'); return !!(a && a.getAttribute('href') === 'https://www.amazon.com/dp/B0CINDER')", 'the store link in the preview', 10000)
+      .then(() => ok(true, at + ': the Kindle preview links it to the next book on Amazon')).catch(() => ok(false, at + ': the Kindle preview links it to the next book on Amazon'));
+    if (!wide) { await click('Text'); await sleep(300); }
+    await click('Every book, every series');
+    const moved = await wait(() => /## Back: About the Author\n[\s\S]*Gull wrote this /.test(fake.headTree().get('Book Matter.md') || '') && !/## Back: About the Author/.test(fake.headTree().get(BOOK + '/Book Matter.md') || ''), 'the move', 15000);
+    ok(moved && /type: book-matter/.test(fake.headTree().get('Book Matter.md') || ''), at + ': the page moves, words and icons, to the note for every book', moved ? '' : JSON.stringify((fake.headTree().get('Book Matter.md') || '').slice(0, 200)));
+    const shadowSaid = await until("const s = [...document.querySelectorAll('.gull-matter [role=status]')].map((e) => e.textContent).join(' '); return /still wins in Ember Road books/.test(s) ? s : null", 'the move message', 5000).catch(() => null);
+    ok(!!shadowSaid, at + ': and Gull says the series\' own page still wins in its books', JSON.stringify(shadowSaid));
+    if (process.env.SHOTS) { const png = await wd('GET', '/session/' + sid + '/screenshot'); fs.writeFileSync('gull-backmatter-wk-' + w + '.png', Buffer.from(png, 'base64')); }
+    if (!wide) { await click('Preview'); await sleep(300); await click('Text'); await sleep(200); }
     // Look: the Quest style's font and ornament in the preview, a heading picture, the book's own look saved.
     if (!wide) { await click('Preview'); await sleep(300); await click('Text'); await sleep(200); }
     await click('Look');

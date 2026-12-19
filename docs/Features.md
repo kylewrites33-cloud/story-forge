@@ -2317,6 +2317,24 @@ a universal link. The Apple Books file of a book with its own fonts tells Apple 
 (0 errors; its Useless Magic Amazon link taken out and named), and `tests/webkit/gull.mjs` (an Apple Books link saved
 from the Title page; Check's store row).
 
+Back matter that sells the next book (2026-12-19; Kyle, 2026-12-19: "build them all", for the vault's
+`Docs/Sparrow/25 Gull and Vellum Compared.md`): Vellum's shared pages, follow-me icons and store links. A page of front or
+back matter has For: Only <book> | Every <series> book | Every book, every series; pressing one moves the page, words and
+all, to that note in one save (the book's `Book Matter.md`, the series', or the vault's top `Book Matter.md`, new). A
+book's own page wins over the series', and the series' over every book's, so Gull says when a series page of the same name
+still wins. Follow-me icons… under a page's words adds rows (Amazon, Bluesky, BookBub, Facebook, Goodreads, Instagram,
+LinkedIn, Mastodon, Patreon, Pinterest, Ream, Snapchat, Substack, Threads, TikTok, X, YouTube, website, email), each a
+link or a user name made into the link; they are written in the page as a `::: follow` block, one "Service: link" a line,
+and show in the ebook as a centred row of icons drawn from a small font in the file (`System/Look/Fonts/GullFollow.ttf`,
+Simple Icons' shapes), so they take the ink's colour in dark mode; the names show if a reader's device drops the font.
+The Amazon icon is left out of the other stores' files. Store link to a book… (on a page, and in a chapter's Insert row)
+puts in `[Get <book> here](book:<book>)` at the cursor, the selected words as its words: each store's file links to that
+book in its own store (its link on that book's Title page); with no link there the words stay and the ready check names
+it. The same shared builder (`Kindle.bookMatter` with the every-book note, `followItems`, `storeLinks` with the shelf of
+links, `withBookLinks`, `assetCss`) makes it in Gull, the files and `sf compile --epub`. Checked:
+`tests/gull-backmatter.test.ts` (sf and the app make the same page), EPUBCheck on a book with icons and store links
+(Kindle and Apple Books), and `tests/webkit/gull.mjs` (an icon, a store link and a move to every book, saved and shown).
+
 What the Kindle file is, from before Gull:
   The Kindle file (Kyle, 2026-11-04: "Start on step 1", the first step of the vault's `Docs/Sparrow/17 Replacing Vellum.md`)
   sits under Export to Word, on Book details and Publish's first page: Make the Kindle file downloads the book as an EPUB 3
