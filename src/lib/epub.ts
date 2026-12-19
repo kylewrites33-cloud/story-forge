@@ -31,14 +31,12 @@ export function inlineHtml(text: string): string {
   const words = text.replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2').replace(/\[\[([^\]]+)\]\]/g, '$1');
   const links: { label: string; url: string }[] = [];
   const marked = words.replace(/\[([^\]]+)\]\(((?:https?:|mailto:)[^)\s]+)\)/gi, (_, label, url) => { links.push({ label, url }); return '\u0000' + (links.length - 1) + '\u0000'; });
-  return marked.split(/\u0000(\d+)\u0000/).map((part, i) => {
-    if (i % 2) { const l = links[+part]; return '<a href="' + x(l.url) + '">' + inlineHtml(l.label) + '</a>'; }
-    return pieces(part).map((p) => {
-      let s = x(p.text);
-      if (p.i) s = '<em>' + s + '</em>';
-      if (p.b) s = '<strong>' + s + '</strong>';
-      return s;
-    }).join('');
+  // Bold and italics are found across the whole line, so **[a link](…)** is a bold link (2026-12-19, About the Author).
+  return pieces(marked).map((p) => {
+    let s = x(p.text).replace(/\u0000(\d+)\u0000/g, (_, n) => { const l = links[+n]; return '<a href="' + x(l.url) + '">' + inlineHtml(l.label) + '</a>'; });
+    if (p.i) s = '<em>' + s + '</em>';
+    if (p.b) s = '<strong>' + s + '</strong>';
+    return s;
   }).join('');
 }
 

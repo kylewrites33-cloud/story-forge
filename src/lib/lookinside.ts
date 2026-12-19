@@ -66,7 +66,12 @@ function body(xhtml: string): string {
  * (Vellum's Kindle: Fire page), so screen n starts n screen-widths to the right. */
 export const PAGED = 'html{height:100%;overflow:hidden;}body{height:100vh;box-sizing:border-box;margin:0 10vw;padding:7vh 0 6vh;' +
   '-webkit-column-width:80vw;column-width:80vw;-webkit-column-gap:20vw;column-gap:20vw;column-fill:auto;}' +
-  'img{max-height:82vh;}.pg{-webkit-column-break-before:always;break-before:column;}.pg:first-child{-webkit-column-break-before:auto;break-before:auto;}';
+  'img{max-height:82vh;}.pg{-webkit-column-break-before:always;break-before:column;}.pg:first-child{-webkit-column-break-before:auto;break-before:auto;}' +
+  // An empty screen after the last (2026-12-19): the page can only scroll as far as its last column's right edge, which
+  // left the last screen a margin short and cut its words off on the right (Kyle's iPad). Not counted as a screen.
+  '.gull-end{-webkit-column-break-before:always;break-before:column;height:1px;margin:0;padding:0;}';
+/** The empty last screen PAGED keeps after the words. */
+export const PAGED_END = '<div class="gull-end"></div>';
 
 /** The reader's own look (a Kindle's paper, ink and type) and then the file's stylesheet. `screen` sets the type a reader
  * of that screen starts with; the pages turn (PAGED) unless `scroll`. */

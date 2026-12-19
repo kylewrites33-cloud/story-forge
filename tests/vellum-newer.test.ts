@@ -86,3 +86,13 @@ test('the day by day report is a PDF with a row for each day written', () => {
   const xref = Number(/startxref\n(\d+)/.exec(pdf)![1]);
   assert.equal(pdf.slice(xref, xref + 4), 'xref');
 });
+
+test('Kyle\'s back pages (2026-12-19): {next title}, a bold link, and the last screen lines up', async () => {
+  const v = Kindle.fillValues('Quest Declined', [{ title: 'Quest Declined 2', number: 2, url: 'https://a.co/2', data: {} }], { title: 'Quest Declined', number: 1, data: {} });
+  assert.equal(v['next title'], 'Quest Declined 2');
+  const { inlineHtml } = await import('../src/lib/epub.ts');
+  assert.equal(inlineHtml('Visit **[kyleheath.com](http://kyleheath.com)** now'), 'Visit <strong><a href="http://kyleheath.com">kyleheath.com</a></strong> now');
+  const { PAGED, PAGED_END } = await import('../src/lib/lookinside.ts');
+  assert.match(PAGED, /\.gull-end\{[^}]*break-before:column;height:1px/);
+  assert.equal(PAGED_END, '<div class="gull-end"></div>');
+});

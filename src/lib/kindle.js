@@ -539,7 +539,8 @@ export const Kindle = (() => {
       const labels = []; para.replace(/\[([^\]]+)\]\(/g, (m, l) => { labels.push(key(l)); return m; });
       return labels.indexOf(key(current.title)) < 0;
     }).join('\n\n').trim();
-    const body = (list ? '*' + seriesName + '*\n\n' + list : '') + (list && own ? '\n\n' : '') + own;
+    // One linked title a line, as Vellum's Also by (Kyle, 2026-12-19: "also by is weird" about the series' name over them).
+    const body = list + (list && own ? '\n\n' : '') + own;
     return { place: page.place, title: page.title, body };
   }
 
@@ -555,7 +556,7 @@ export const Kindle = (() => {
   const FILL_INS = [
     ['title', 'the book\'s title'], ['full title', 'title and subtitle, as on Amazon'], ['series and number', '"Quest Declined, Book One"'],
     ['author', 'the author'], ['year', 'the year it came out'], ['month and year', '"November 2026", when it came out'],
-    ['publisher', 'the publisher, linked to its website'], ['next book', '"Quest Declined, Book Two"'], ['pre-order or buy', 'pre-order until the next book is out, then buy']
+    ['publisher', 'the publisher, linked to its website'], ['next book', '"Quest Declined, Book Two"'], ['next title', 'the next book\'s title, "Quest Declined 2"'], ['pre-order or buy', 'pre-order until the next book is out, then buy']
   ];
   const ymd = (v) => { const m = /^(\d{4})-(\d{2})/.exec(String(v || '')); return m ? { y: +m[1], m: +m[2] } : null; };
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -576,6 +577,7 @@ export const Kindle = (() => {
       'year': out ? String(out.y) : '', 'month and year': out ? MONTHS[out.m - 1] + ' ' + out.y : '',
       'publisher': pub && /^https?:\/\//i.test(site) ? '[' + pub + '](' + site + ')' : pub,
       'next book': next ? seriesAndNumber(seriesName, next.number) || next.title : '',
+      'next title': next ? next.title : '',
       'pre-order or buy': next ? (ymd(next.data && next.data.publishing_end) ? 'buy' : 'pre-order') : '',
       _next: next ? next.title : ''
     };

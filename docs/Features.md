@@ -2477,3 +2477,8 @@ download and `sf compile --epub` show the same.
 - Sparrow's Overview: Words over time, a bar a day of the words Kyle typed in the book (or the running total; 30 days or
   all), and Day by day report, a PDF of every writing day with words, minutes, words an hour and the total so far (Vellum
   4.2's word count history and daily progress report). From the Writing Log's per-book lists, his own typing only.
+- Fixes after Kyle's first look on the iPad (2026-12-19: "last page runoff", "read the next book, how change text to say
+  ...read quest declined 2", "also by is weird", "about the author link is weird"): the preview keeps an empty screen
+  after the last so the last screen lines up (it was a margin short and cut words off on the right); a new fill-in
+  {next title} ("Quest Declined 2"), used by Read the Next Book ("Click here to read Quest Declined 2."); Also by is one
+  linked title a line with no series name over them, as Vellum's; **[a link](…)** is a bold link in the file.
