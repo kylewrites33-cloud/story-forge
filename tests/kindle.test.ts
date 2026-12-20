@@ -70,7 +70,10 @@ test('series pages fill in what the book does not have; the book wins where it h
 });
 
 test('Also by lists the series\' other books with links, then its own words, and never the book it is in', () => {
-  const books = [{ title: 'Quest Declined 2', number: 2, url: 'https://www.amazon.com/dp/B2' }, { title: 'Quest Declined', number: 1, url: 'https://www.amazon.com/dp/B1' }, { title: 'Quest Declined 3', number: 3, url: '' }];
+  const out = { stage: 'done' };
+  const books = [{ title: 'Quest Declined 2', number: 2, url: 'https://www.amazon.com/dp/B2', data: out }, { title: 'Quest Declined', number: 1, url: 'https://www.amazon.com/dp/B1', data: { publishing_end: '2026-11-01' } }, { title: 'Quest Declined 3', number: 3, url: '' },
+    // On pre-order: a link, but not out (Kyle, 2026-12-20: "quest declimed 3 shouldnt ahow up in also by kyle heath, as its not published").
+    { title: 'Quest Declined 4', number: 4, url: 'https://www.amazon.com/dp/B4', data: { stage: 'publish' } }];
   const own = '[Useless Magic](https://www.amazon.com/dp/UM)\n\n[Quest Declined 2](https://www.amazon.com/dp/B2)';
   const p = Kindle.alsoBy({ place: 'back', title: 'Also by Kyle Heath', body: own }, 'Quest Declined', books, { title: 'Quest Declined 2', url: 'https://www.amazon.com/dp/B2' });
   assert.equal(p.body, '[Quest Declined](https://www.amazon.com/dp/B1)\n\n[Useless Magic](https://www.amazon.com/dp/UM)');

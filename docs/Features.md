@@ -2465,6 +2465,9 @@ stage has ended), then "Read ...", from the new fill-in `{read or pre-order}` in
 Kyle, 2026-12-20: "also, cant the other headers and links follow on the same chapter": `next_book: all` puts every
 back page there too (Want More, Also by, About the Author), Read the Next Book first, each with its small bold heading.
 A picture page stays a page of its own. The Vellum style and Quest Declined's look use `all`.
+Kyle, 2026-12-20: "quest declimed 3 shouldnt ahow up in also by kyle heath, as its not published. but it would show
+up as preorder at end of book 2": Also by lists only the series' books that are out (stage done, or publishing ended);
+a book on pre-order shows only as the next book's "Pre-order" link.
 - Chapter list: book title and author at the top, one line per chapter ("5. The Farmstead"). Chapter page: "N. Title",
   then an Insert menu, the store link and the word count on one row, then Chapter settings folded away.
 

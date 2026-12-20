@@ -65,10 +65,10 @@ test('each store\'s file from the demo book: its own Also by links and name, EPU
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gull-stores-'));
   try {
     fs.cpSync(DEMO, dir, { recursive: true });
-    // Book 2 of the series is on sale at Amazon and Apple; the series' Also by page names it.
+    // Book 2 of the series is out (stage done) and on sale at Amazon and Apple; the series' Also by page names it.
     const series = 'Series/Ember Road';
     fs.mkdirSync(path.join(dir, series, 'Books', '2 Ember Tide'));
-    fs.writeFileSync(path.join(dir, series, 'Books', '2 Ember Tide', 'Book.md'), '---\ntype: book\ntitle: Ember Tide\nseries: "[[Ember Road]]"\nnumber: 2\nstage: draft\nauthor: Test Author\n' +
+    fs.writeFileSync(path.join(dir, series, 'Books', '2 Ember Tide', 'Book.md'), '---\ntype: book\ntitle: Ember Tide\nseries: "[[Ember Road]]"\nnumber: 2\nstage: done\nauthor: Test Author\n' +
       'amazon_url: "https://www.amazon.com/dp/B0TWO"\napple_url: "https://books.apple.com/us/book/id222"\n---\n\nThe second book.\n');
     const sm = path.join(dir, series, 'Book Matter.md');
     const matter = fs.existsSync(sm) ? fs.readFileSync(sm, 'utf8') : '---\ntype: book-matter\ntitle: "Book matter"\n---\n';
