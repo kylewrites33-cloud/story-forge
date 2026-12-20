@@ -62,13 +62,23 @@ test('the Kindle file: mimetype first, cover marked cover-image with no cover pa
   assert.match(opf, /<item id="cover" href="cover\.jpg" media-type="image\/jpeg" properties="cover-image"\/>/);
   assert.match(opf, /belongs-to-collection" id="series">Ember Road<.*group-position">1</);
   const order = [...opf.matchAll(/<itemref idref="([^"]+)"/g)].map((x) => x[1]);
-  assert.deepEqual(order.slice(0, 3), ['title', 'front1', 'nav']);
+  // Since the Gull audit (2026-12-19), as Vellum: the contents page in the reading order, the Go To list (nav) out of it.
+  assert.deepEqual(order.slice(0, 3), ['title', 'front1', 'contents']);
+  assert.ok(!order.includes('nav'), 'the Go To list is not in the reading order');
   assert.equal(order[order.length - 1], 'back1');
   assert.equal(order.filter((o) => /^ch\d+$/.test(o)).length, m.chapters.length);
   const nav = text(files, 'OEBPS/nav.xhtml');
-  assert.doesNotMatch(nav, /Copyright/, 'the copyright page is not in the contents');
+  // The Go To list starts with the title page, the copyright page and the contents page, as Vellum's toc.xhtml.
+  assert.match(nav, /<li><a href="title\.xhtml">Title Page<\/a><\/li><li><a href="front1\.xhtml">Copyright<\/a><\/li><li><a href="contents\.xhtml">Contents<\/a><\/li>/);
   assert.match(nav, /Also by/);
   assert.match(nav, /epub:type="bodymatter" href="ch001\.xhtml"/);
+  assert.match(nav, /epub:type="copyright-page" href="front1\.xhtml"/);
+  assert.match(nav, /epub:type="toc" href="contents\.xhtml"/);
+  const page = text(files, 'OEBPS/contents.xhtml');
+  assert.match(page, /<section class="contents" epub:type="toc" id="contents">/);
+  assert.doesNotMatch(page, /Copyright/, 'the copyright page is not on the contents page');
+  assert.match(page, /Also by/);
+  assert.match(opf, /<item id="contents" href="contents\.xhtml" media-type="application\/xhtml\+xml"\/>/);
   for (const [name, data] of files) {
     if (!/\.xhtml$/.test(name)) continue;
     const t = new TextDecoder().decode(data);
@@ -97,7 +107,7 @@ test('System screens look as in Kyle\'s Vellum file of Book 1: inset both sides,
   const css = Kindle.CSS.split('\n').filter((l: string) => /div\.screen/.test(l)).join('\n');
   // Vellum: div.alignment-block.inset-block { margin-left and margin-right 1.5em }, 1.4em above and below, lines left
   // with no indent, a gap of 1.4em, the title plain bold.
-  assert.match(css, /div\.screen\{margin:1\.4em 1\.5em;\}/);
+  assert.match(css, /div\.screen\{margin:1\.4em 1\.5em;clear:both;\}/);
   assert.match(css, /div\.screen p\{text-indent:0;text-align:left;margin:0;\}/);
   assert.match(css, /div\.screen p\.t\{font-weight:bold;\}/);
   assert.match(css, /div\.screen p\.sp\{margin-top:1\.4em;\}/);

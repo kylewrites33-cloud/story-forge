@@ -75,7 +75,7 @@ test('the file holds the look\'s font, ornaments and pictures, each in the manif
   assert.match(css, /h1\.chapter[^{]*\{[^}]*Cinzel/);
   const ch = file(k.files, 'OEBPS/ch001.xhtml')!;
   assert.match(ch, /Chapter One/);
-  assert.match(ch, /class="dropcap"/);
+  assert.match(ch, /class="dropcap dc-/);
   if (/\* \* \*|class="break"/.test(ch)) assert.doesNotMatch(ch, /<span class="orn">/, 'the ornament is the picture');
   // The preview shows the same fonts with nothing to fetch.
   const doc = previewDoc(k, 'light', 'large');

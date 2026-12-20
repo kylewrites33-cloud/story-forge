@@ -209,7 +209,7 @@ export function chapterBlocks(chapter: GullChapter): { path: string; text: strin
       if (seg.type === 'picture') { out.push({ path: p.path, text: '![' + seg.alt + '](' + seg.file + ')' }); return; }
       if (seg.type !== 'prose') return;
       seg.text.split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean).forEach((b) => {
-        if (/^(#|\*\s?\*\s?\*)$/.test(b)) return;
+        if (Kindle.BREAK.test(b)) return;
         out.push({ path: p.path, text: b });
       });
     });

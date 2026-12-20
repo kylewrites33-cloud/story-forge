@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Kindle } from '../lib/kindle.js';
 import type { KindleSection } from '../lib/kindle.js';
-import { bookLayout, bookLook, boxVolumes, chapterTexts, isBoxSet, everyMatterPath, storeBooks, bookLookPath, coverFile, epubFiles, kindleFile, lookFolder, lookNotePath, matterPath, matterPictures, seriesFolder, seriesMatterPath, shelfFor, splitNote, starterEveryMatter, starterMatter, starterSeriesMatter, teasersOf, type BookLook, type EpubInput } from '../lib/epub.ts';
+import { leftOutOf, bookLayout, bookLook, boxVolumes, chapterTexts, isBoxSet, everyMatterPath, storeBooks, bookLookPath, coverFile, epubFiles, kindleFile, lookFolder, lookNotePath, matterPath, matterPictures, seriesFolder, seriesMatterPath, shelfFor, splitNote, starterEveryMatter, starterMatter, starterSeriesMatter, teasersOf, type BookLook, type EpubInput } from '../lib/epub.ts';
 import { coverSrc } from '../lib/lookinside.ts';
 import { isUnsaved, loadDrafts } from '../lib/drafts.ts';
 import { PREF, readPref, writePref } from '../lib/prefs.ts';
@@ -24,6 +24,7 @@ import { SceneBox, type SaveState } from './SceneBox.tsx';
 import { placeHref } from './place.ts';
 import { canSend, downloadBytes, sendBytes } from './download.ts';
 import { zip } from '../lib/docx.ts';
+import { useFlush } from './flush.ts';
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 export type SendText = (changes: { path: string; change: TextChange }[]) => Promise<string | null>;
@@ -139,9 +140,12 @@ export function BookScreen({ source, schema, index, book, part, online, syncing,
     };
     const made = epubFiles(input);
     const sb = storeBooks(index, book, shop);
+    // Words a writing mark leaves out of the book, and highlights still in it, from the words as typed (Gull audit, 2026-12-19).
+    const lo = leftOutOf(schema, index, book, settled);
     return { made, check: Kindle.check({ pages: made.pages, matter: sections, cover: cover ? cover.bytes : null, author, pictures: pics ? pics.map((p) => p.name) : undefined,
-      store: shop, dropped: made.dropped, unlinked: made.unlinked, gaps: Kindle.storeGaps(sb.books, sb.current, shop), box: volumes ? Kindle.boxProblems(boxTitles(index, book), volumes) : [], details: input.meta ? input.meta.problems : [] }) };
-  }, [schema, index, book, ms, volumes, matterNow, layout, teasers, cover, shown, got, wantKey, pics, shop]);
+      store: shop, dropped: made.dropped, unlinked: made.unlinked, gaps: Kindle.storeGaps(sb.books, sb.current, shop), box: volumes ? Kindle.boxProblems(boxTitles(index, book), volumes) : [], details: input.meta ? input.meta.problems : [],
+      left: lo.left, marked: lo.marked }) };
+  }, [schema, index, book, ms, volumes, matterNow, layout, teasers, cover, shown, got, wantKey, pics, shop, settled]);
 
   // Where each scene's writing box saves, for the line at the top.
   const [states, setStates] = useState<Record<string, { state: SaveState; message?: string }>>({});
@@ -569,12 +573,33 @@ function MatterPanel({ index, book, page, author, sendText, sendFiles }: { index
     const problem = await sendText([{ path, change: { what: 'words', of: 'matter', was: noteBody, body, start: starter(page.from), name: nameOf(page.from) } }]);
     setSaid(problem ? { error: true, text: problem } : { error: false, text: done });
   };
-  const saveWords = (w: string) => { clearTimeout(timer.current); timer.current = window.setTimeout(() => void send(withPageWords(noteBody, page.at, w), 'Saved.'), 1500); };
+  // The words waiting for the pause to end. They are sent at once when the panel closes or the app is put away, so the
+  // last words typed are never lost (Gull audit, 2026-12-19); the page name too, when it was changed and not yet saved.
+  const pending = useRef<string | null>(null);
+  const flushWords = () => {
+    clearTimeout(timer.current);
+    const w = pending.current;
+    pending.current = null;
+    if (w != null) void send(withPageWords(noteBody, page.at, w), 'Saved.');
+  };
+  const saveWords = (w: string) => { clearTimeout(timer.current); pending.current = w; timer.current = window.setTimeout(flushWords, 1500); };
   const change = (w: string) => { setWords(w); setSaid({ error: false, text: 'Typing…' }); saveWords(w); };
+  const renamed = useRef(false);
+  const rename = () => { if (title.trim() && title.trim() !== page.title && !renamed.current) { renamed.current = true; void send(withPageTitle(noteBody, page.at, title), 'Renamed.'); } };
+  useFlush(() => { flushWords(); rename(); });
+  // The note with the words still waiting put in, for a change that moves the page: it carries them in the same save.
+  const withWaiting = () => {
+    clearTimeout(timer.current);
+    const w = pending.current;
+    pending.current = null;
+    return w != null ? withPageWords(noteBody, page.at, w) : noteBody;
+  };
   // Who the page is for: moving it takes it out of one note and puts it, words and all, in the other, in one save.
   const move = async (to: MatterScope) => {
     if (to === page.from) return;
+    // The move carries the words itself.
     clearTimeout(timer.current);
+    pending.current = null;
     const toPath = matterNotePath(book, to);
     const toNote = index.notes[toPath];
     const toBody = toNote ? toNote.body.replace(/^\n+/, '') : '';
@@ -608,6 +633,8 @@ function MatterPanel({ index, book, page, author, sendText, sendFiles }: { index
     if (problem) { setSaid({ error: true, text: problem }); return; }
     const w = '![' + page.title.replace(/[[\]]/g, '') + '](' + name + ')';
     setWords(w);
+    clearTimeout(timer.current);
+    pending.current = null;
     await send(withPageWords(noteBody, page.at, w), 'Picture saved. It fills the page.');
   };
   // A store link to a book at the cursor (2026-12-19).
@@ -620,14 +647,12 @@ function MatterPanel({ index, book, page, author, sendText, sendFiles }: { index
     change(w);
     requestAnimationFrame(() => { if (area.current) { area.current.focus(); area.current.setSelectionRange(ins.select[0], ins.select[1]); } });
   };
-  useEffect(() => () => clearTimeout(timer.current), []);
   const scopes: MatterScope[] = ['book', 'series', 'every'];
   return (
     <div class="gull-panel gull-matter">
       <label class="gull-field">
         <span>Page name</span>
-        <input value={title} onInput={(e) => setTitle((e.target as HTMLInputElement).value)}
-          onBlur={() => { if (title.trim() && title.trim() !== page.title) void send(withPageTitle(noteBody, page.at, title), 'Renamed.'); }} />
+        <input value={title} onInput={(e) => { renamed.current = false; setTitle((e.target as HTMLInputElement).value); }} onBlur={rename} />
       </label>
       <div class="gull-field">
         <span>For</span>
@@ -660,9 +685,9 @@ function MatterPanel({ index, book, page, author, sendText, sendFiles }: { index
         <span class="hint">{pic ? 'The page is the picture ' + pic.file + ', the width of the screen.' : 'For a map or a full-page picture: PNG or JPEG.'}</span>
       </p>
       <p class="buttons">
-        <button type="button" onClick={() => void send(withPageMoved(noteBody, page.at, -1), 'Moved up.')}>Move up</button>
-        <button type="button" onClick={() => void send(withPageMoved(noteBody, page.at, 1), 'Moved down.')}>Move down</button>
-        <button type="button" class="link" onClick={() => void send(withPageOut(noteBody, page.at), 'Taken out of the book. Its words are kept in the vault.')}>Take out of the book</button>
+        <button type="button" onClick={() => void send(withPageMoved(withWaiting(), page.at, -1), 'Moved up.')}>Move up</button>
+        <button type="button" onClick={() => void send(withPageMoved(withWaiting(), page.at, 1), 'Moved down.')}>Move down</button>
+        <button type="button" class="link" onClick={() => void send(withPageOut(withWaiting(), page.at), 'Taken out of the book. Its words are kept in the vault.')}>Take out of the book</button>
       </p>
       {said && <p class={said.error ? 'error' : 'hint'} role="status">{said.text}</p>}
     </div>
@@ -758,12 +783,19 @@ function TitlePanel({ index, book, sendText, cover }: { index: VaultIndex; book:
   const [vals, setVals] = useState<Record<string, string>>(() => Object.fromEntries(DETAILS.map(([k]) => [k, str(data[k])])));
   const [said, setSaid] = useState<{ error: boolean; text: string } | null>(null);
   const changed = DETAILS.filter(([k]) => (vals[k] || '').trim() !== str(data[k]).trim());
+  // The same values are not sent twice while the vault catches up.
+  const sent = useRef('');
   const save = async () => {
     if (!changed.length) return;
     const values = Object.fromEntries(changed.map(([k]) => [k, (vals[k] || '').trim()]));
+    if (JSON.stringify(values) === sent.current) return;
+    sent.current = JSON.stringify(values);
     const problem = await sendText([{ path: book.path, change: { what: 'details', values, name: book.title } }]);
+    if (problem) sent.current = '';
     setSaid(problem ? { error: true, text: problem } : { error: false, text: 'Saved.' });
   };
+  // Saved when the panel closes too: iPad Safari can miss the moment Kyle leaves a field (Gull audit, 2026-12-19).
+  useFlush(() => void save());
   const coverSaid = cover ? Kindle.coverProblems(cover.bytes) : ['There is no full-size cover in the book\'s Cover folder yet. Add one on Book details in Sparrow.'];
   return (
     <div class="gull-panel gull-titlepage">
@@ -849,7 +881,8 @@ function FindPanel({ source, index, parts, live, sendScenes, go, onClose }: {
   const [o, setO] = useState<FindOptions>({ matchCase: false, wholeWords: false });
   const [said, setSaid] = useState<{ error: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const hits = useMemo(() => findIn(parts, index, query, o), [parts, index, query, o]);
+  // The words as typed on this device, so Find sees what was typed a moment ago (Gull audit, 2026-12-19).
+  const hits = useMemo(() => findIn(parts, index, query, o, live), [parts, index, query, o, live]);
   const waiting = (path: string) => {
     if (live[path] != null && index.notes[path] && live[path] !== index.notes[path].body) return true;
     const d = loadDrafts(source.key)[path];

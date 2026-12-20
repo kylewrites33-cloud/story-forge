@@ -47,7 +47,8 @@ test('Apple Books is told to use the book\'s own fonts; other stores and a book 
   const made = epubFiles({ title: 'T', author: 'A', store: 'apple', manuscript: { chapters: [{ heading: 'Chapter 1: X', parts: ['Words.'] }], words: 1, scenes: 1 },
     assets: [{ key: 'font', path: 'Look/F.ttf', name: 'fonts/F.ttf', type: 'font/ttf', data: new Uint8Array([0]) }] });
   const opf = text(made.files, 'OEBPS/content.opf');
-  assert.match(opf, /<package [^>]*prefix="ibooks: http:\/\/vocabulary\.itunes\.apple\.com\/rdf\/ibooks\/vocabulary-extensions-1\.0\/"/);
+  // With schema: beside it, for the accessibility lines (Gull audit, 2026-12-19).
+  assert.match(opf, /<package [^>]*prefix="ibooks: http:\/\/vocabulary\.itunes\.apple\.com\/rdf\/ibooks\/vocabulary-extensions-1\.0\/ schema: http:\/\/schema\.org\/"/);
   assert.match(opf, /<meta property="ibooks:specified-fonts">true<\/meta>/);
 });
 

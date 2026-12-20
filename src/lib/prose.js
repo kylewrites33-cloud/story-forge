@@ -24,7 +24,8 @@ export const Prose = (() => {
     text = String(text || '').replace(/`([^`\n]+)`/g, (_, c) => { codes.push(c); return '\u0000C' + (codes.length - 1) + '\u0000'; });
     let s = U.escapeHtml(text);
     s = s.replace(/!?\[\[([^\]|#]+)(#[^\]|]*)?(?:\|([^\]]+))?\]\]/g, (m, target, sub, alias) => (alias || target).trim());
-    s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, url) => (/^(https?:|mailto:)/i.test(url) ? '<a href="' + url + '">' + label + '</a>' : label));
+    // An address may hold one pair of brackets (a Wikipedia page's "(novel)"; Gull audit, 2026-12-19).
+    s = s.replace(/\[([^\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)/g, (m, label, url) => (/^(https?:|mailto:)/i.test(url) ? '<a href="' + url + '">' + label + '</a>' : label));
     s = s.replace(/\*\*\*([^*\n]+)\*\*\*/g, '<strong><em>$1</em></strong>');
     s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
     s = s.replace(/__([^_\n]+)__/g, '<strong>$1</strong>');
@@ -36,22 +37,37 @@ export const Prose = (() => {
     return s;
   }
 
+  // A callout (an author's note) is `> [!letters]` with nothing else in the brackets, so a System screen's
+  // `> [!Quest Alert]` or `> [!Warning!]` stays in the book (Gull audit, 2026-12-19).
+  const RE_CALLOUT = /^\s*>\s*\[![A-Za-z][A-Za-z-]*\]/;
+  // Which lines open or close a code fence: a fence that never closes is a plain line and drops nothing (Gull audit,
+  // 2026-12-19: one stray ~~~ line used to take the rest of the chapter out of the book).
+  function fenceLines(lines) {
+    const at = [];
+    lines.forEach((l, i) => { if (RE_FENCE.test(l)) at.push(i); });
+    if (at.length % 2) at.pop();
+    const out = {};
+    at.forEach((i) => { out[i] = true; });
+    return out;
+  }
+
   // The reading text of a body with the same number of lines as the body: comments, callouts (author notes),
   // code, headings and rules become empty lines, and Markdown markers go while the words stay.
   function proseLines(body) {
     const lines = stripComments(body).replace(/\r\n?/g, '\n').split('\n');
+    const fences = fenceLines(lines);
     let inFence = false, inCallout = false;
-    return lines.map((l) => {
-      if (RE_FENCE.test(l)) { inFence = !inFence; return ''; }
+    return lines.map((l, i) => {
+      if (fences[i]) { inFence = !inFence; return ''; }
       if (inFence) return '';
-      if (/^\s*>\s*\[!/.test(l)) { inCallout = true; return ''; }
+      if (RE_CALLOUT.test(l)) { inCallout = true; return ''; }
       if (inCallout) { if (/^\s*>/.test(l)) return ''; inCallout = false; }
       if (RE_HEAD.test(l) || RE_HR.test(l) || /^\s*:::/.test(l)) return '';
       return l
         .replace(/!\[\[[^\]]*\]\]/g, '')
         .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2')
         .replace(/\[\[([^\]]+)\]\]/g, '$1')
-        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+        .replace(/\[([^\]]+)\]\((?:[^()]|\([^()]*\))+\)/g, '$1')
         .replace(/<[^>]+>/g, '')
         .replace(/(\*\*|__|==|~~)/g, '')
         .replace(/(^|[\s(“"'‘])[*_]([^*_\n]+)[*_](?=[\s.,;:!?)”"'’—–-]|$)/g, '$1$2')
@@ -64,17 +80,50 @@ export const Prose = (() => {
   // Keep the author's words and emphasis for a book export; drop comments, callouts and headings.
   function cleanProse(body) {
     const lines = stripComments(body || '').replace(/\r\n?/g, '\n').split('\n');
+    const fences = fenceLines(lines);
     const out = [];
     let inCallout = false, inFence = false;
-    lines.forEach((l) => {
-      if (RE_FENCE.test(l)) { inFence = !inFence; return; }
+    lines.forEach((l, i) => {
+      if (fences[i]) { inFence = !inFence; return; }
       if (inFence) return;
-      if (/^\s*>\s*\[!/.test(l)) { inCallout = true; return; }
+      if (RE_CALLOUT.test(l)) { inCallout = true; return; }
       if (inCallout) { if (/^\s*>/.test(l)) return; inCallout = false; }
       if (/^#{1,6}\s/.test(l)) return;
       out.push(l);
     });
     return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  // What cleanProse leaves out of a body, so the ready check can name it (Gull audit, 2026-12-19): each run of lines left
+  // out for one reason, as { why: 'fence' | 'callout' | 'heading' | 'comment', mark (the line that did it), words (how
+  // many words go), text (the first words) }. A run with no words in it is not listed.
+  function dropped(body) {
+    const raw = String(body || '').replace(/\r\n?/g, '\n');
+    const out = [];
+    const add = (why, mark, text) => {
+      const words = U.wordCount(text);
+      if (!words) return;
+      const t = text.replace(/\s+/g, ' ').trim();
+      out.push({ why, mark: mark.trim().slice(0, 30), words, text: t.length > 60 ? t.slice(0, 60).replace(/\s+\S*$/, '') + '…' : t });
+    };
+    raw.replace(/%%([\s\S]*?)%%|<!--([\s\S]*?)-->/g, (m, a, b) => { add('comment', m.slice(0, 2) === '%%' ? '%%' : '<!--', a != null ? a : b); return m; });
+    const lines = stripComments(raw).split('\n');
+    const fences = fenceLines(lines);
+    let inFence = false, inCallout = false, run = null;
+    const end = () => { if (run) add(run.why, run.mark, run.lines.join('\n')); run = null; };
+    lines.forEach((l, i) => {
+      if (fences[i]) {
+        if (!inFence) { end(); run = { why: 'fence', mark: l, lines: [] }; } else end();
+        inFence = !inFence;
+        return;
+      }
+      if (inFence) { run.lines.push(l); return; }
+      if (RE_CALLOUT.test(l)) { end(); inCallout = true; run = { why: 'callout', mark: l, lines: [l.replace(/^\s*>\s*\[![^\]]*\][-+]?/, '')] }; return; }
+      if (inCallout) { if (/^\s*>/.test(l)) { run.lines.push(l.replace(/^\s*>\s?/, '')); return; } inCallout = false; end(); }
+      if (/^#{1,6}\s/.test(l)) { end(); add('heading', l.replace(/\s.*$/, ''), l.replace(/^#{1,6}\s+/, '')); }
+    });
+    end();
+    return out;
   }
 
   const ABBR = /^(mr|mrs|ms|dr|st|mt|jr|sr|vs|etc|prof|capt|lt|col|gen|sgt|rev|fr|no|ave|blvd|dept|e\.g|i\.e|a\.m|p\.m|u\.s|u\.k)$/i;
@@ -143,7 +192,7 @@ export const Prose = (() => {
     }).filter(Boolean).join('\n');
   }
 
-  return { stripComments, inline, proseLines, proseText, cleanProse, sentences, paragraphs, paraHtml };
+  return { stripComments, inline, proseLines, proseText, cleanProse, dropped, sentences, paragraphs, paraHtml };
 })();
 
 export const wordCount = U.wordCount;
