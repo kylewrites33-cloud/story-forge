@@ -641,7 +641,9 @@ export const Kindle = (() => {
   // An "Also by" page: the series' other books with a store link, in order, then the page's own words (other series),
   // leaving out any line that names or links this book. books: [{ title, number, url }]; current: { title, url }.
   function alsoBy(page, seriesName, books, current) {
-    const others = books.filter((b) => b.url && key(b.title) !== key(current.title)).sort((a, b) => (a.number || 0) - (b.number || 0));
+    // Only books that are out (Kyle, 2026-12-20: "quest declimed 3 shouldnt ahow up in also by kyle heath, as its not
+    // published"): their stage done, or their publishing stage ended. One on pre-order is the next book's link instead.
+    const others = books.filter((b) => b.url && isOut(b) && key(b.title) !== key(current.title)).sort((a, b) => (a.number || 0) - (b.number || 0));
     const list = others.map((b) => '[' + b.title + '](' + b.url + ')').join('\n\n');
     const own = String(page.body || '').split(/\n\s*\n/).filter((para) => {
       if (current.url && para.indexOf(current.url) >= 0) return false;
