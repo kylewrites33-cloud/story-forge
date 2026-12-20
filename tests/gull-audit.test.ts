@@ -156,13 +156,13 @@ test('the vellum drop cap: Vellum\'s size and place on every reader, smaller on 
   assert.match(css, /span\.dropcap\.dc-j\{margin-left:0\.15em;\}/);
 });
 
-test('the Kindle preview turns on the file\'s Kindle-only rules; the other stores\' previews do not (C2)', () => {
+test('the preview leaves the file\'s Kindle-only rules off on every screen, as Vellum\'s preview does (2026-12-20)', () => {
   const made = epubFiles({ ...book([['Words here.']]), look: vellum() });
-  const fire = previewPage(made, 'ch001', 'light', 'small', 'kindle')!.css;
-  const ipad = previewPage(made, 'ch001', 'light', 'small', 'ipad')!.css;
-  assert.match(fire, /@media all\{span\.dropcap\{font-size:300%/);
-  assert.doesNotMatch(ipad, /@media all\{span\.dropcap/);
-  assert.match(ipad, /@media amzn-kf8\{/);
+  for (const screen of ['kindle', 'ipad'] as const) {
+    const css = previewPage(made, 'ch001', 'light', 'small', screen)!.css;
+    assert.doesNotMatch(css, /@media all\{span\.dropcap/);
+    assert.match(css, /@media amzn-kf8\{/);
+  }
   assert.ok(previewPage(made, 'nav', 'light', 'small'), 'the contents page shows');
 });
 

@@ -77,10 +77,11 @@ export const PAGED_END = '<div class="gull-end"></div>';
  * of that screen starts with; the pages turn (PAGED) unless `scroll`. */
 function readerCss(made: Made, paper: Paper, size: TypeSize, screen: Screen = 'kindle'): string {
   const file = made.files.find((f) => f.name === 'OEBPS/style.css');
-  // A Kindle reads the file's `@media amzn-kf8` rules (the drop cap's size and place, Gull audit 2026-12-19); a browser
-  // does not know that media type, so they are turned on here for a Kindle screen and left off for the other stores.
-  const kindle = !DEVICE[screen] || DEVICE[screen].store === 'kindle';
-  const css = file ? { data: kindle ? text(file.data).replace(/@media amzn-kf8\s*\{/g, '@media all{') : text(file.data) } : null;
+  // The file's `@media amzn-kf8` rules stay off here, as in Vellum's own preview: they are nudges for the Kindle's own
+  // renderer (a smaller drop cap pulled up into the line), and a browser drawing them shows a small cap with a gap after
+  // it and the next paragraph tucked beside it (Kyle, 2026-12-20, on chapter 2's "Ding!": "check this is how vellum
+  // handles the ding"). Book 1's Vellum file drawn the same way looks the same as Gull's.
+  const css = file ? { data: text(file.data) } : null;
   const [bg, fg] = PAPER[paper];
   const px = DEVICE[screen] ? DEVICE[screen].type[size === 'large' ? 1 : 0] : SIZE[size];
   return 'html{background:' + bg + ';}body{margin:0;padding:24px 10%;background:' + bg + ';color:' + fg + ';font-family:Georgia,"Bookerly","Times New Roman",serif;' +

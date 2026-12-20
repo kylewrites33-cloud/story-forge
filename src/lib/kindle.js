@@ -437,7 +437,8 @@ export const Kindle = (() => {
         'h1.chapter.after-pic{min-height:0;padding-top:1em;margin-top:0;}',
         '@media amzn-kf8{h1.chapter{padding-top:3.002em;}h1.chapter.after-pic{padding-top:0.667em;}}',
         'h1.chapter .num{display:inline-block;min-width:4em;padding-bottom:0.4em;border-bottom:1px solid rgb(111,46,46);font-size:1em;letter-spacing:0;text-transform:none;font-weight:bold;}',
-        'h1.chapter .ctitle{display:block;margin-top:0.675em;font-size:1.1em;font-weight:bold;text-transform:uppercase;}',
+        'h1.chapter span.nb{display:block;min-height:2em;}',
+        'h1.chapter .ctitle{display:block;margin-top:0.3em;line-height:1.2;font-size:1.1em;font-weight:bold;text-transform:uppercase;}',
         'h1.chapter .csub{font-weight:normal;}',
         '@media (prefers-color-scheme: dark){h1.chapter .num{border-bottom-color:rgb(221,221,221);}}');
       // The rest of Kyle's Vellum file (Gull audit, 2026-12-19), read from Book 1's style.css and media.css: justified
@@ -577,6 +578,9 @@ export const Kindle = (() => {
     // share a page, so the count starts again at each chapter heading (Gull audit, 2026-12-19).
     let k = 0;
     const vellum = l.heading_style === 'vellum';
+    // Vellum's number sits in a block of its own, 2em tall, so the title is 2em under it whatever the reader's line
+    // spacing (Kyle, 2026-12-20: "match vellum exactly").
+    if (vellum) out = out.replace(/(<h1 class="chapter[^"]*">)(<span class="num">[^<]*<\/span>) ?/g, '$1<span class="nb">$2 </span>');
     out = out.replace(/<h1 class="chapter|<p class="first">(?:<(?:em|strong|i|b)>)*[^<]*/g, (p) => {
       if (p === '<h1 class="chapter') { k = 0; return p; }
       return opening(p, k++ === 0 ? l.first_paragraph : l.after_break, vellum);
