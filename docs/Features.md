@@ -2515,3 +2515,8 @@ preview, the download and `sf compile --epub` show the same.
 - Chapter heading spacing matches Vellum exactly (Kyle, 2026-12-20: "match vellum exactly"): the Vellum look's heading
   block is 12.5em tall with the number 4.5em down (3.002em on a Kindle, as Vellum's amzn-kf8 rule), the title 2em under
   the number and the text 2em under the block. Book 1's 36 chapter openings measure within a pixel of Vellum's file.
+- The preview leaves the file's Kindle-only rules (`@media amzn-kf8`) off, as Vellum's own preview does (Kyle,
+  2026-12-20, on chapter 2's "Ding!": "check this is how vellum handles the ding, spacing after lsrge cap"). Drawn in
+  a browser, those Kindle nudges showed a small drop cap with a gap after it and the next paragraph tucked beside it;
+  a Kindle draws them as Vellum meant. The Vellum heading's number now sits in a 2em block of its own and the title
+  is set at 1.2 line spacing, so they match Vellum's at any reader line spacing.

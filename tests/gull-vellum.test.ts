@@ -68,7 +68,7 @@ test('the back pages together: one page, a small heading each, none over the pag
   assert.match(nav, /<a href="ch001\.xhtml">1\. Retired<\/a>/);
   assert.match(text(made.files, 'OEBPS/contents.xhtml'), /<span class="tn">1\. <\/span><a href="ch001\.xhtml">Retired<\/a>/);
   assert.match(text(made.files, 'OEBPS/toc.ncx'), /<text>1\. Retired<\/text>/, 'the NCX says the same as the Go To list');
-  assert.match(text(made.files, 'OEBPS/ch001.xhtml'), /<span class="num">1<\/span> <span class="ctitle">Retired<\/span>/);
+  assert.match(text(made.files, 'OEBPS/ch001.xhtml'), /<span class="nb"><span class="num">1<\/span> <\/span><span class="ctitle">Retired<\/span>/);
   assert.match(text(made.files, 'OEBPS/ch001.xhtml'), /<span class="dropcap dc-t">T<\/span>he sun/);
   // Without the look the pages stay apart and in the contents, as before.
   const apart = epubFiles({ title: 'B', author: 'A', manuscript: m, matter: matterPages(back) });
