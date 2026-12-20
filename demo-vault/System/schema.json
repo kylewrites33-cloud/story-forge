@@ -3209,6 +3209,22 @@
           "default": "apart",
           "description": "The back pages each on a page of its own, or together on one page with a small heading each and none over the page, left out of the contents (as Kyle's Vellum file of Book 1, 2026-12-19)."
         },
+        "the_end": {
+          "enum": [
+            "none",
+            "italic"
+          ],
+          "default": "none",
+          "description": "Under the story's last line: nothing, or The End in large italics, centred (Kyle, 2026-12-20: \"lets format our books like a1\")."
+        },
+        "next_book": {
+          "enum": [
+            "back",
+            "end"
+          ],
+          "default": "back",
+          "description": "Where the Read the Next Book page goes: with the back pages, or on the last chapter's own page right under the story (and The End), so a Kindle reader sees it before the Before You Go screen (Kyle, 2026-12-20)."
+        },
         "heading_space": {
           "enum": [
             "normal",

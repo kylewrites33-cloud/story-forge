@@ -117,6 +117,9 @@ export declare const Kindle: {
   leftOut(chapters: { label: string; bodies: string[] }[], dropped: (body: string) => { why: string; mark: string; words: number; text: string }[]): { left: LeftOut[]; marked: string[] };
   leftOutProblems(left: LeftOut[] | undefined): string[];
   backGroups(pages: { title: string; body: string }[], look?: Record<string, string> | null): number[][];
+  endNext(pages: { title: string; body: string }[], look?: Record<string, string> | null): number;
+  endOfBook(look: Record<string, string> | null | undefined, lang: string, nextHtml: string): string;
+  lastChapter(pages: { kind: string }[]): number;
   picturePage(body: string): { alt: string; file: string } | null;
   pictureAssets(matter: KindleSection[], folders: string[], texts?: string[]): PictureAsset[];
   BLOCK_KINDS: string[];

@@ -185,9 +185,16 @@ export function pageIdOf(parts: GullPart[], id: string, look?: Record<string, st
   if (part.kind === 'teaser') return 'teaser' + (part.n + 1);
   const same = parts.filter((p) => p.kind === 'matter' && p.page.place === part.page.place && p.inBook) as Extract<GullPart, { kind: 'matter' }>[];
   if (part.page.place === 'back') {
+    // Read the Next Book may sit under the last chapter (the look's next_book: end, 2026-12-20).
+    const ni = Kindle.endNext(same.map((p) => ({ title: p.page.title, body: p.page.body })), look);
+    if (ni >= 0 && same[ni] === part && !parts.some((p) => p.kind === 'volume')) {
+      const n = parts.filter((p) => p.kind === 'chapter' && p.chapter.parts.length).length;
+      return n ? 'ch' + String(n).padStart(3, '0') : '';
+    }
+    const rest = ni >= 0 ? same.filter((_p, i) => i !== ni) : same;
     // The back pages may share one page (the look's back_pages: together, as Vellum made Book 1's).
-    const at = same.indexOf(part);
-    const groups = Kindle.backGroups(same.map((p) => ({ title: p.page.title, body: p.page.body })), look);
+    const at = rest.indexOf(part);
+    const groups = Kindle.backGroups(rest.map((p) => ({ title: p.page.title, body: p.page.body })), look);
     return 'back' + (groups.findIndex((g) => g.indexOf(at) >= 0) + 1);
   }
   return part.page.place + (same.indexOf(part) + 1);
