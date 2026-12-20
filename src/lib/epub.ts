@@ -215,12 +215,18 @@ export function epubFiles(input: EpubInput, when: Date = new Date()): { files: {
   // A box set (2026-12-19): each of its books a volume, in place of chapters of its own.
   const body = input.volumes ? Kindle.arrangeSet(input.volumes, { prose: proseHtml, inline: inlineHtml }, input.boxContents)
     : Kindle.arrange(m.chapters, input.layout, input.teasers, { prose: proseHtml, inline: inlineHtml });
-  body.forEach((pg) => {
+  // The book's last page (Kyle, 2026-12-20: "lets format our books like a1"): The End and the Read the Next Book page
+  // under the last chapter, as the look's the_end and next_book say.
+  const allBack = matter.filter((p) => p.place === 'back');
+  const under = input.volumes ? [] : Kindle.endPages(allBack, input.look);
+  const ending = input.volumes ? '' : Kindle.endOfBook(input.look, lang, under.map((k) => matterHtml(allBack[k])));
+  const last = Kindle.lastChapter(body);
+  body.forEach((pg, i) => {
     if (!firstChapter && pg.type === 'bodymatter') firstChapter = pg.id + '.xhtml';
-    add(pg.id, pg.label, pg.kind === 'part' || pg.kind === 'volume' ? pg.html : Kindle.dress(pg.html, input.look, lang), pg.level >= 0, pg.type, pg.kind, pg.level);
+    add(pg.id, pg.label, (pg.kind === 'part' || pg.kind === 'volume' ? pg.html : Kindle.dress(pg.html, input.look, lang)) + (i === last ? ending : ''), pg.level >= 0, pg.type, pg.kind, pg.level);
   });
   // The back pages each on a page, or together on one as Vellum made Book 1's (the look's back_pages, 2026-12-19).
-  const back = matter.filter((p) => p.place === 'back');
+  const back = allBack.filter((_p, i) => under.indexOf(i) < 0);
   Kindle.backGroups(back, input.look).forEach((g, i) => {
     const together = Boolean(input.look && input.look.back_pages === 'together' && !Kindle.picturePage(back[g[0]].body));
     add('back' + (i + 1), back[g[0]].title, together ? Kindle.together(g.map((k) => matterHtml(back[k]))) : matterHtml(back[g[0]]), !together, '', 'matter');

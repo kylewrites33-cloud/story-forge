@@ -43,6 +43,15 @@ test('Read the Next Book goes to the next numbered book with a link, skipping bo
   assert.match(out.find((p) => p.title === 'Read the Next Book')!.body, /to buy Quest Declined, Book Two/);
 });
 
+test('the next-book link says Pre-order until the next book is out (its stage done, or its publishing ended), then Read (Kyle, 2026-12-20)', () => {
+  const page = '## Back: Read the Next Book\n[{Read or pre-order} {next title} on Amazon](book:next).';
+  const body = (next: { title: string; number: number; url: string; data: Record<string, unknown> }) => Kindle.bookMatter('', '', 'Quest Declined', [qd1, next], qd1, page).find((p) => p.title === 'Read the Next Book')!.body;
+  assert.equal(body({ ...qd2, data: { ...qd2.data, stage: 'publish' } }), '[Pre-order Quest Declined 2 on Amazon](book:Quest Declined 2).');
+  assert.equal(body({ ...qd2, data: { ...qd2.data, stage: 'done' } }), '[Read Quest Declined 2 on Amazon](book:Quest Declined 2).');
+  assert.equal(body({ ...qd2, data: { ...qd2.data, publishing_end: '2027-01-01' } }), '[Read Quest Declined 2 on Amazon](book:Quest Declined 2).');
+  assert.match(Kindle.bookMatter('', '', 'Quest Declined', [qd1, { ...qd2, data: { ...qd2.data, stage: 'done' } }], qd1, every).find((p) => p.title === 'Read the Next Book')!.body, /to buy/);
+});
+
 test('a book with no next book on sale has no Read the Next Book page, and a line with nothing to fill is left out', () => {
   const pages = Kindle.bookMatter('', '', 'Quest Declined', books, qd2, every, new Date('2027-03-02T12:00:00Z'));
   assert.ok(!pages.some((p) => p.title === 'Read the Next Book'));

@@ -158,13 +158,13 @@ export const Kindle = (() => {
   // everything missing", for Vellum 4.0's Dutch and Portuguese). Numbers in words are English only: other languages
   // get the numeral. A language not listed here keeps the English words.
   const LANG = {
-    en: { chapter: 'Chapter', contents: 'Contents', book: 'Book', prologue: 'Prologue', epilogue: 'Epilogue', interlude: 'Interlude', start: 'Read the start of', titlePage: 'Title Page', copyright: 'Copyright' },
-    nl: { chapter: 'Hoofdstuk', contents: 'Inhoud', book: 'Boek', prologue: 'Proloog', epilogue: 'Epiloog', interlude: 'Intermezzo', start: 'Lees het begin van', titlePage: 'Titelpagina', copyright: 'Copyright' },
-    pt: { chapter: 'Capítulo', contents: 'Sumário', book: 'Livro', prologue: 'Prólogo', epilogue: 'Epílogo', interlude: 'Interlúdio', start: 'Leia o início de', titlePage: 'Folha de rosto', copyright: 'Direitos autorais' },
-    de: { chapter: 'Kapitel', contents: 'Inhalt', book: 'Band', prologue: 'Prolog', epilogue: 'Epilog', interlude: 'Zwischenspiel', start: 'Lies den Anfang von', titlePage: 'Titelseite', copyright: 'Impressum' },
-    fr: { chapter: 'Chapitre', contents: 'Table des matières', book: 'Tome', prologue: 'Prologue', epilogue: 'Épilogue', interlude: 'Interlude', start: 'Lisez le début de', titlePage: 'Page de titre', copyright: 'Droits d\'auteur' },
-    es: { chapter: 'Capítulo', contents: 'Índice', book: 'Libro', prologue: 'Prólogo', epilogue: 'Epílogo', interlude: 'Interludio', start: 'Lee el comienzo de', titlePage: 'Portada', copyright: 'Derechos de autor' },
-    it: { chapter: 'Capitolo', contents: 'Indice', book: 'Libro', prologue: 'Prologo', epilogue: 'Epilogo', interlude: 'Interludio', start: 'Leggi l\'inizio di', titlePage: 'Frontespizio', copyright: 'Copyright' }
+    en: { chapter: 'Chapter', contents: 'Contents', book: 'Book', prologue: 'Prologue', epilogue: 'Epilogue', interlude: 'Interlude', start: 'Read the start of', titlePage: 'Title Page', copyright: 'Copyright', theEnd: 'The End' },
+    nl: { chapter: 'Hoofdstuk', contents: 'Inhoud', book: 'Boek', prologue: 'Proloog', epilogue: 'Epiloog', interlude: 'Intermezzo', start: 'Lees het begin van', titlePage: 'Titelpagina', copyright: 'Copyright', theEnd: 'Einde' },
+    pt: { chapter: 'Capítulo', contents: 'Sumário', book: 'Livro', prologue: 'Prólogo', epilogue: 'Epílogo', interlude: 'Interlúdio', start: 'Leia o início de', titlePage: 'Folha de rosto', copyright: 'Direitos autorais', theEnd: 'Fim' },
+    de: { chapter: 'Kapitel', contents: 'Inhalt', book: 'Band', prologue: 'Prolog', epilogue: 'Epilog', interlude: 'Zwischenspiel', start: 'Lies den Anfang von', titlePage: 'Titelseite', copyright: 'Impressum', theEnd: 'Ende' },
+    fr: { chapter: 'Chapitre', contents: 'Table des matières', book: 'Tome', prologue: 'Prologue', epilogue: 'Épilogue', interlude: 'Interlude', start: 'Lisez le début de', titlePage: 'Page de titre', copyright: 'Droits d\'auteur', theEnd: 'Fin' },
+    es: { chapter: 'Capítulo', contents: 'Índice', book: 'Libro', prologue: 'Prólogo', epilogue: 'Epílogo', interlude: 'Interludio', start: 'Lee el comienzo de', titlePage: 'Portada', copyright: 'Derechos de autor', theEnd: 'Fin' },
+    it: { chapter: 'Capitolo', contents: 'Indice', book: 'Libro', prologue: 'Prologo', epilogue: 'Epilogo', interlude: 'Interludio', start: 'Leggi l\'inizio di', titlePage: 'Frontespizio', copyright: 'Copyright', theEnd: 'Fine' }
   };
   // The words for a language code (en, pt-BR, nl); `en` is true when they are English.
   function langWords(lang) {
@@ -232,6 +232,12 @@ export const Kindle = (() => {
     links: [['plain', 'The reader\'s own colour'], ['wine', 'Dark red']],
     contents: [['chapter', 'Chapter 1: Retired'], ['numbered', '1. Retired']],
     back_pages: [['apart', 'Each on its own page'], ['together', 'Together on one page']],
+    // The book's last page (Kyle, 2026-12-20: "lets format our books like a1", after mockups of the next-book link right
+    // under the story): The End in large italics, and the Read the Next Book page on the last chapter's own page, with no
+    // page break, so a Kindle reader sees it before Amazon's Before You Go screen covers the back pages.
+    the_end: [['none', 'No The End line'], ['italic', 'The End in large italics']],
+    // Kyle, 2026-12-20: "also, cant the other headers and links follow on the same chapter": all puts every back page there.
+    next_book: [['back', 'With the back pages'], ['end', 'Right under the story'], ['all', 'Every back page under the story']],
     // Vellum 4.0 and 4.1's newer settings (Kyle, 2026-12-19: "Build everything missing", for Docs/Sparrow/27 Vellum's
     // New Features Against Gull.md): the room round a chapter heading, the heading picture's size and place, subheads
     // (a title inside a chapter, four levels) and how many levels the contents lists.
@@ -244,7 +250,7 @@ export const Kindle = (() => {
   };
   const LOOK_DEFAULT = { chapter_number: 'numeral', heading_align: 'center', heading_style: 'classic', heading_size: 'medium', heading_font: 'body',
     first_paragraph: 'plain', after_break: 'plain', scene_break: 'stars', ornament: 'fleuron', paragraphs: 'indented', hyphenation: 'reader', blocks: 'split',
-    body_font: 'reader', links: 'plain', contents: 'chapter', back_pages: 'apart',
+    body_font: 'reader', links: 'plain', contents: 'chapter', back_pages: 'apart', the_end: 'none', next_book: 'back',
     heading_space: 'normal', heading_image_size: 'medium', heading_image_place: 'above', subhead_align: 'center', subhead_case: 'as', subhead_contents: 'none' };
   // Pictures the look can carry, each a file in the `Look/` folder beside the look's note (a name, not a path).
   const LOOK_PICTURES = ['heading_image', 'logo', 'break_image'];
@@ -287,7 +293,7 @@ export const Kindle = (() => {
     // capitals a little larger than the text, a drop cap, Palatino, a numbered contents, the back pages on one page.
     // Since the Gull audit (2026-12-19): small caps after a scene break, justified text with hyphens, as the file does.
     ['vellum', 'Vellum', 'As your Vellum books: a number over a short red line, the title in bold capitals, a drop cap.',
-      { chapter_number: 'bare', heading_style: 'vellum', first_paragraph: 'dropcap', after_break: 'smallcaps', hyphenation: 'auto', body_font: 'palatino', links: 'wine', contents: 'numbered', back_pages: 'together' }],
+      { chapter_number: 'bare', heading_style: 'vellum', first_paragraph: 'dropcap', after_break: 'smallcaps', hyphenation: 'auto', body_font: 'palatino', links: 'wine', contents: 'numbered', back_pages: 'together', the_end: 'italic', next_book: 'all' }],
     ['classic', 'Classic', 'Quiet and bookish: a small number over the title.', {}],
     ['quest', 'Quest', 'Carved capitals, a drop cap and a fleuron. For fantasy.',
       { heading_font: 'cinzel', heading_style: 'caps', heading_size: 'large', chapter_number: 'word', first_paragraph: 'dropcap', after_break: 'smallcaps', scene_break: 'ornament', ornament: 'fleuron' }],
@@ -477,6 +483,10 @@ export const Kindle = (() => {
     // The back pages on one page, as Vellum made Book 1's: each page's name a small bold heading in capitals on the left.
     if (l.back_pages === 'together') out.push('div.together section.matter h2{text-align:left;font-weight:bold;text-transform:uppercase;font-size:0.9em;margin:2em 0 0.6em;page-break-after:avoid;}',
       'div.together section.top h2{margin-top:1em;}', 'div.together section.matter p{text-align:left;}');
+    // The book's last page (2026-12-20): The End and the next book under the story, the next book's name a small bold heading.
+    if (l.the_end === 'italic') out.push('p.theend{text-align:center;text-indent:0;font-style:italic;font-size:1.5em;margin:1.3em 0 0;page-break-before:avoid;}');
+    if (l.next_book === 'end' || l.next_book === 'all') out.push('div.endnext section.matter h2{text-align:left;font-weight:bold;text-transform:uppercase;font-size:0.9em;margin:2em 0 0.6em;page-break-before:avoid;page-break-after:avoid;}',
+      'div.endnext section.matter p{text-align:left;text-indent:0;}');
     if (l.heading_image) out.push('div.hpic{text-align:center;margin:1.5em 0 0;page-break-before:always;}', 'div.hpic img{width:50%;height:auto;}', 'h1.chapter.after-pic{page-break-before:avoid;margin-top:0.8em;}');
     // The heading picture's size and place (Vellum 4.1), for the look's picture and a chapter's own: a width each.
     const HPIC = { small: 'width:30%;height:auto;', large: 'width:75%;height:auto;', full: 'width:100%;height:auto;' };
@@ -655,11 +665,15 @@ export const Kindle = (() => {
   const FILL_INS = [
     ['title', 'the book\'s title'], ['full title', 'title and subtitle, as on Amazon'], ['series and number', '"Quest Declined, Book One"'],
     ['author', 'the author'], ['year', 'the year it came out'], ['month and year', '"November 2026", when it came out'],
-    ['publisher', 'the publisher, linked to its website'], ['next book', '"Quest Declined, Book Two"'], ['next title', 'the next book\'s title, "Quest Declined 2"'], ['pre-order or buy', 'pre-order until the next book is out, then buy']
+    ['publisher', 'the publisher, linked to its website'], ['next book', '"Quest Declined, Book Two"'], ['next title', 'the next book\'s title, "Quest Declined 2"'], ['pre-order or buy', 'pre-order until the next book is out, then buy'],
+    ['read or pre-order', 'Pre-order until the next book is out, then Read (Kyle, 2026-12-20: "qd3 is on preorder, should say that")']
   ];
   const ymd = (v) => { const m = /^(\d{4})-(\d{2})/.exec(String(v || '')); return m ? { y: +m[1], m: +m[2] } : null; };
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const seriesAndNumber = (seriesName, number) => (seriesName && number != null && number !== '' ? seriesName + ', Book ' + numberWord(Number(number)) : '');
+  // A book is out once Sparrow has it past publishing: its publishing stage ended, or its stage is done (Kyle,
+  // 2026-12-20: "maybe if the book in sparrow is in the published stage?").
+  const isOut = (b) => Boolean(b && b.data && (ymd(b.data.publishing_end) || String(b.data.stage || '').trim() === 'done'));
   // What each fill-in is for one book. current: { title, data, number }; books: the series' books ({ title, number, url, data }).
   function fillValues(seriesName, books, current, when) {
     const d = (current && current.data) || {};
@@ -677,7 +691,8 @@ export const Kindle = (() => {
       'publisher': pub && /^https?:\/\//i.test(site) ? '[' + pub + '](' + site + ')' : pub,
       'next book': next ? seriesAndNumber(seriesName, next.number) || next.title : '',
       'next title': next ? next.title : '',
-      'pre-order or buy': next ? (ymd(next.data && next.data.publishing_end) ? 'buy' : 'pre-order') : '',
+      'pre-order or buy': next ? (isOut(next) ? 'buy' : 'pre-order') : '',
+      'read or pre-order': next ? (isOut(next) ? 'Read' : 'Pre-order') : '',
       _next: next ? next.title : ''
     };
   }
@@ -1289,6 +1304,33 @@ export const Kindle = (() => {
     return out;
   }
 
+  // The book's last page (Kyle, 2026-12-20: "lets format our books like a1"). With the look's next_book: end, the back
+  // page named Read the Next Book goes under the last chapter instead of with the back pages: its index in pages
+  // ([{ title, body }]), or -1. A picture page stays a page of its own.
+  // With next_book: all, every back page goes there too (a picture page stays a page of its own), Read the Next Book
+  // first. Answers the indexes in pages ([{ title, body }]) that go under the story, in the order they show.
+  const NEXT_PAGE = /^read the next book$/i;
+  function endPages(pages, look) {
+    const mode = look && look.next_book;
+    if (mode !== 'end' && mode !== 'all') return [];
+    const list = (pages || []).map((p, i) => ({ p, i })).filter((e) => !picturePage(e.p.body));
+    const next = list.filter((e) => NEXT_PAGE.test(String(e.p.title || '').trim())).map((e) => e.i).slice(0, 1);
+    return mode === 'end' ? next : next.concat(list.map((e) => e.i).filter((i) => next.indexOf(i) < 0));
+  }
+  // What follows the story's last line on its page: The End (the look's the_end) and the pages that go there (their
+  // html, in order). Empty when there is neither.
+  function endOfBook(look, lang, htmls) {
+    let h = '';
+    if (look && look.the_end === 'italic') h += '<p class="theend">' + x(langWords(lang).theEnd) + '</p>';
+    if (htmls && htmls.length) h += '<div class="endnext">' + htmls.join('\n') + '</div>';
+    return h;
+  }
+  // The last chapter among arrange's pages (teasers and parts are not chapters), or -1.
+  function lastChapter(pages) {
+    for (let i = (pages || []).length - 1; i >= 0; i--) if (pages[i].kind === 'chapter') return i;
+    return -1;
+  }
+
   // ------------------------------------------------------------------ box sets (2026-12-19)
   // A box set (Kyle, 2026-12-19: "build them all") is a book of its own whose Book.md names its books in reading order:
   //   box_set: Quest Declined | Quest Declined 2 | Quest Declined 3
@@ -1461,5 +1503,5 @@ export const Kindle = (() => {
     return { problems, good };
   }
 
-  return { BREAK, contents, together, fullTitle, fileAs, creatorXml, a11yXml, packagePrefix, navLabel, leftOut, leftOutProblems, PICTURE_SIZES, PICTURE_WRAPS, pictureBlock, layoutPictureTexts, bookMeta, metaXml, isbnOk, boxOf, arrangeSet, boxProblems, EVERY_MATTER, FOLLOW, FOLLOW_FONT, followService, followUrl, followItems, assetCss, withBookLinks, shelfOf, STORES, storeOf, storeLink, storeLinks, storeMeta, storeGaps, smart, CSS: CSS + BLOCK_CSS, LONG_SCREEN, BLOCK_KINDS, segments, pictureFiles, blockHtml, numberWord, LOOK_OPTIONS, LOOK_DEFAULT, LOOK_PICTURES, FONTS, BODY_FONTS, FONT_DIR, ORNAMENT_FONT, ORNAMENT_DIR, STYLES, LANG, langWords, tocLabel, subheadLevel, subheads, lookOf, lookAssets, lookReady, lookFiles, pictureName, chapterLabel, breakHtml, lookCss, dress, subtitleOf, titlePage, QUIET, CHAPTER_KINDS, layoutOf, layoutText, headingParts, arrange, navList, backGroups, picturePage, pictureAssets, pictureHtml, matterSections, mergeMatter, alsoBy, FILL_INS, fillValues, fillPage, bookMatter, imageSize, coverProblems, check };
+  return { BREAK, contents, together, fullTitle, fileAs, creatorXml, a11yXml, packagePrefix, navLabel, leftOut, leftOutProblems, PICTURE_SIZES, PICTURE_WRAPS, pictureBlock, layoutPictureTexts, bookMeta, metaXml, isbnOk, boxOf, arrangeSet, boxProblems, EVERY_MATTER, FOLLOW, FOLLOW_FONT, followService, followUrl, followItems, assetCss, withBookLinks, shelfOf, STORES, storeOf, storeLink, storeLinks, storeMeta, storeGaps, smart, CSS: CSS + BLOCK_CSS, LONG_SCREEN, BLOCK_KINDS, segments, pictureFiles, blockHtml, numberWord, LOOK_OPTIONS, LOOK_DEFAULT, LOOK_PICTURES, FONTS, BODY_FONTS, FONT_DIR, ORNAMENT_FONT, ORNAMENT_DIR, STYLES, LANG, langWords, tocLabel, subheadLevel, subheads, lookOf, lookAssets, lookReady, lookFiles, pictureName, chapterLabel, breakHtml, lookCss, dress, subtitleOf, titlePage, QUIET, CHAPTER_KINDS, layoutOf, layoutText, headingParts, arrange, navList, backGroups, endPages, endOfBook, lastChapter, picturePage, pictureAssets, pictureHtml, matterSections, mergeMatter, alsoBy, FILL_INS, fillValues, fillPage, bookMatter, imageSize, coverProblems, check };
 })();

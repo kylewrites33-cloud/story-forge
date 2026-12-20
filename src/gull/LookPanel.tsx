@@ -48,7 +48,7 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
   { title: 'First paragraphs', rows: [['first_paragraph', 'A chapter\'s first'], ['after_break', 'After a scene break']] },
   { title: 'Scene breaks', rows: [['scene_break', 'Break'], ['ornament', 'Ornament']] },
   { title: 'Paragraphs', rows: [['body_font', 'Text font'], ['paragraphs', 'Paragraphs'], ['hyphenation', 'Split words at line ends'], ['blocks', 'Screens, letters and pictures'], ['links', 'Links']] },
-  { title: 'Contents and back pages', rows: [['contents', 'Contents'], ['back_pages', 'Back pages']] }
+  { title: 'Contents and back pages', rows: [['contents', 'Contents'], ['back_pages', 'Back pages'], ['the_end', 'The End'], ['next_book', 'Read the Next Book']] }
 ];
 
 const PICTURE_NAME: Record<string, { label: string; file: string; hint: string }> = {

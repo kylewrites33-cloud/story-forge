@@ -2450,6 +2450,21 @@ reinventing the UI where vellum's is sufficient", then "proceed". The report is 
   turns pages instead of scrolling: swipe, the arrow keys or the arrows under it ("Page 2 of 5"). Turning past the last
   screen opens the next part; |← ☰ →| go back, to the contents and forward, as in Vellum. Device, size and paper are in
   the device menu and Aa.
+
+The End and the next book under the story (2026-12-20). Kyle: "some authors put their click here stuff not on a back
+matter page at all, but just following the end", then, after mockups of three ways in the Vellum look, "ok, lets
+format our books like a1". Two look choices (Look, Contents and back pages): `the_end` puts The End under the last
+chapter in large italics, centred (in the book's language); `next_book: end` moves the Read the Next Book page onto the
+last chapter's own page, right under The End, with its small bold heading, so there is no page break before it and a
+Kindle reader sees it before Amazon's Before You Go screen covers the back pages. The rest of the back pages stay where
+they were. Both are on in the Vellum style and Quest Declined's look; other looks are unchanged. A box set has neither.
+The Read the Next Book row in Gull's list shows the last chapter's page.
+Kyle, 2026-12-20: "qd3 is on preorder, should say that" and "maybe if the book in sparrow is in the published stage?":
+the link reads "Pre-order Quest Declined 3 on Amazon" until the next book is out (its stage is done, or its publishing
+stage has ended), then "Read ...", from the new fill-in `{read or pre-order}` in the vault's `Book Matter.md`.
+Kyle, 2026-12-20: "also, cant the other headers and links follow on the same chapter": `next_book: all` puts every
+back page there too (Want More, Also by, About the Author), Read the Next Book first, each with its small bold heading.
+A picture page stays a page of its own. The Vellum style and Quest Declined's look use `all`.
 - Chapter list: book title and author at the top, one line per chapter ("5. The Farmstead"). Chapter page: "N. Title",
   then an Insert menu, the store link and the word count on one row, then Chapter settings folded away.
 
