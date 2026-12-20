@@ -2462,6 +2462,9 @@ The Read the Next Book row in Gull's list shows the last chapter's page.
 Kyle, 2026-12-20: "qd3 is on preorder, should say that" and "maybe if the book in sparrow is in the published stage?":
 the link reads "Pre-order Quest Declined 3 on Amazon" until the next book is out (its stage is done, or its publishing
 stage has ended), then "Read ...", from the new fill-in `{read or pre-order}` in the vault's `Book Matter.md`.
+Kyle, 2026-12-20: "also, cant the other headers and links follow on the same chapter": `next_book: all` puts every
+back page there too (Want More, Also by, About the Author), Read the Next Book first, each with its small bold heading.
+A picture page stays a page of its own. The Vellum style and Quest Declined's look use `all`.
 - Chapter list: book title and author at the top, one line per chapter ("5. The Farmstead"). Chapter page: "N. Title",
   then an Insert menu, the store link and the word count on one row, then Chapter settings folded away.
 

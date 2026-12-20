@@ -236,7 +236,8 @@ export const Kindle = (() => {
     // under the story): The End in large italics, and the Read the Next Book page on the last chapter's own page, with no
     // page break, so a Kindle reader sees it before Amazon's Before You Go screen covers the back pages.
     the_end: [['none', 'No The End line'], ['italic', 'The End in large italics']],
-    next_book: [['back', 'With the back pages'], ['end', 'Right under the story']],
+    // Kyle, 2026-12-20: "also, cant the other headers and links follow on the same chapter": all puts every back page there.
+    next_book: [['back', 'With the back pages'], ['end', 'Right under the story'], ['all', 'Every back page under the story']],
     // Vellum 4.0 and 4.1's newer settings (Kyle, 2026-12-19: "Build everything missing", for Docs/Sparrow/27 Vellum's
     // New Features Against Gull.md): the room round a chapter heading, the heading picture's size and place, subheads
     // (a title inside a chapter, four levels) and how many levels the contents lists.
@@ -292,7 +293,7 @@ export const Kindle = (() => {
     // capitals a little larger than the text, a drop cap, Palatino, a numbered contents, the back pages on one page.
     // Since the Gull audit (2026-12-19): small caps after a scene break, justified text with hyphens, as the file does.
     ['vellum', 'Vellum', 'As your Vellum books: a number over a short red line, the title in bold capitals, a drop cap.',
-      { chapter_number: 'bare', heading_style: 'vellum', first_paragraph: 'dropcap', after_break: 'smallcaps', hyphenation: 'auto', body_font: 'palatino', links: 'wine', contents: 'numbered', back_pages: 'together', the_end: 'italic', next_book: 'end' }],
+      { chapter_number: 'bare', heading_style: 'vellum', first_paragraph: 'dropcap', after_break: 'smallcaps', hyphenation: 'auto', body_font: 'palatino', links: 'wine', contents: 'numbered', back_pages: 'together', the_end: 'italic', next_book: 'all' }],
     ['classic', 'Classic', 'Quiet and bookish: a small number over the title.', {}],
     ['quest', 'Quest', 'Carved capitals, a drop cap and a fleuron. For fantasy.',
       { heading_font: 'cinzel', heading_style: 'caps', heading_size: 'large', chapter_number: 'word', first_paragraph: 'dropcap', after_break: 'smallcaps', scene_break: 'ornament', ornament: 'fleuron' }],
@@ -484,7 +485,7 @@ export const Kindle = (() => {
       'div.together section.top h2{margin-top:1em;}', 'div.together section.matter p{text-align:left;}');
     // The book's last page (2026-12-20): The End and the next book under the story, the next book's name a small bold heading.
     if (l.the_end === 'italic') out.push('p.theend{text-align:center;text-indent:0;font-style:italic;font-size:1.5em;margin:1.3em 0 0;page-break-before:avoid;}');
-    if (l.next_book === 'end') out.push('div.endnext section.matter h2{text-align:left;font-weight:bold;text-transform:uppercase;font-size:0.9em;margin:2em 0 0.6em;page-break-before:avoid;page-break-after:avoid;}',
+    if (l.next_book === 'end' || l.next_book === 'all') out.push('div.endnext section.matter h2{text-align:left;font-weight:bold;text-transform:uppercase;font-size:0.9em;margin:2em 0 0.6em;page-break-before:avoid;page-break-after:avoid;}',
       'div.endnext section.matter p{text-align:left;text-indent:0;}');
     if (l.heading_image) out.push('div.hpic{text-align:center;margin:1.5em 0 0;page-break-before:always;}', 'div.hpic img{width:50%;height:auto;}', 'h1.chapter.after-pic{page-break-before:avoid;margin-top:0.8em;}');
     // The heading picture's size and place (Vellum 4.1), for the look's picture and a chapter's own: a width each.
@@ -1306,17 +1307,22 @@ export const Kindle = (() => {
   // The book's last page (Kyle, 2026-12-20: "lets format our books like a1"). With the look's next_book: end, the back
   // page named Read the Next Book goes under the last chapter instead of with the back pages: its index in pages
   // ([{ title, body }]), or -1. A picture page stays a page of its own.
+  // With next_book: all, every back page goes there too (a picture page stays a page of its own), Read the Next Book
+  // first. Answers the indexes in pages ([{ title, body }]) that go under the story, in the order they show.
   const NEXT_PAGE = /^read the next book$/i;
-  function endNext(pages, look) {
-    if (!look || look.next_book !== 'end') return -1;
-    return (pages || []).findIndex((p) => NEXT_PAGE.test(String(p.title || '').trim()) && !picturePage(p.body));
+  function endPages(pages, look) {
+    const mode = look && look.next_book;
+    if (mode !== 'end' && mode !== 'all') return [];
+    const list = (pages || []).map((p, i) => ({ p, i })).filter((e) => !picturePage(e.p.body));
+    const next = list.filter((e) => NEXT_PAGE.test(String(e.p.title || '').trim())).map((e) => e.i).slice(0, 1);
+    return mode === 'end' ? next : next.concat(list.map((e) => e.i).filter((i) => next.indexOf(i) < 0));
   }
-  // What follows the story's last line on its page: The End (the look's the_end) and the next book's page (its html,
-  // or ''). Empty when there is neither.
-  function endOfBook(look, lang, nextHtml) {
+  // What follows the story's last line on its page: The End (the look's the_end) and the pages that go there (their
+  // html, in order). Empty when there is neither.
+  function endOfBook(look, lang, htmls) {
     let h = '';
     if (look && look.the_end === 'italic') h += '<p class="theend">' + x(langWords(lang).theEnd) + '</p>';
-    if (nextHtml) h += '<div class="endnext">' + nextHtml + '</div>';
+    if (htmls && htmls.length) h += '<div class="endnext">' + htmls.join('\n') + '</div>';
     return h;
   }
   // The last chapter among arrange's pages (teasers and parts are not chapters), or -1.
@@ -1497,5 +1503,5 @@ export const Kindle = (() => {
     return { problems, good };
   }
 
-  return { BREAK, contents, together, fullTitle, fileAs, creatorXml, a11yXml, packagePrefix, navLabel, leftOut, leftOutProblems, PICTURE_SIZES, PICTURE_WRAPS, pictureBlock, layoutPictureTexts, bookMeta, metaXml, isbnOk, boxOf, arrangeSet, boxProblems, EVERY_MATTER, FOLLOW, FOLLOW_FONT, followService, followUrl, followItems, assetCss, withBookLinks, shelfOf, STORES, storeOf, storeLink, storeLinks, storeMeta, storeGaps, smart, CSS: CSS + BLOCK_CSS, LONG_SCREEN, BLOCK_KINDS, segments, pictureFiles, blockHtml, numberWord, LOOK_OPTIONS, LOOK_DEFAULT, LOOK_PICTURES, FONTS, BODY_FONTS, FONT_DIR, ORNAMENT_FONT, ORNAMENT_DIR, STYLES, LANG, langWords, tocLabel, subheadLevel, subheads, lookOf, lookAssets, lookReady, lookFiles, pictureName, chapterLabel, breakHtml, lookCss, dress, subtitleOf, titlePage, QUIET, CHAPTER_KINDS, layoutOf, layoutText, headingParts, arrange, navList, backGroups, endNext, endOfBook, lastChapter, picturePage, pictureAssets, pictureHtml, matterSections, mergeMatter, alsoBy, FILL_INS, fillValues, fillPage, bookMatter, imageSize, coverProblems, check };
+  return { BREAK, contents, together, fullTitle, fileAs, creatorXml, a11yXml, packagePrefix, navLabel, leftOut, leftOutProblems, PICTURE_SIZES, PICTURE_WRAPS, pictureBlock, layoutPictureTexts, bookMeta, metaXml, isbnOk, boxOf, arrangeSet, boxProblems, EVERY_MATTER, FOLLOW, FOLLOW_FONT, followService, followUrl, followItems, assetCss, withBookLinks, shelfOf, STORES, storeOf, storeLink, storeLinks, storeMeta, storeGaps, smart, CSS: CSS + BLOCK_CSS, LONG_SCREEN, BLOCK_KINDS, segments, pictureFiles, blockHtml, numberWord, LOOK_OPTIONS, LOOK_DEFAULT, LOOK_PICTURES, FONTS, BODY_FONTS, FONT_DIR, ORNAMENT_FONT, ORNAMENT_DIR, STYLES, LANG, langWords, tocLabel, subheadLevel, subheads, lookOf, lookAssets, lookReady, lookFiles, pictureName, chapterLabel, breakHtml, lookCss, dress, subtitleOf, titlePage, QUIET, CHAPTER_KINDS, layoutOf, layoutText, headingParts, arrange, navList, backGroups, endPages, endOfBook, lastChapter, picturePage, pictureAssets, pictureHtml, matterSections, mergeMatter, alsoBy, FILL_INS, fillValues, fillPage, bookMatter, imageSize, coverProblems, check };
 })();

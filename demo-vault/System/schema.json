@@ -3220,10 +3220,11 @@
         "next_book": {
           "enum": [
             "back",
-            "end"
+            "end",
+            "all"
           ],
           "default": "back",
-          "description": "Where the Read the Next Book page goes: with the back pages, or on the last chapter's own page right under the story (and The End), so a Kindle reader sees it before the Before You Go screen (Kyle, 2026-12-20)."
+          "description": "Where the back pages go: with the back pages; Read the Next Book alone on the last chapter's own page right under the story (and The End), so a Kindle reader sees it before the Before You Go screen (Kyle, 2026-12-20); or all, every back page there, Read the Next Book first (Kyle, 2026-12-20: \"also, cant the other headers and links follow on the same chapter\")."
         },
         "heading_space": {
           "enum": [
