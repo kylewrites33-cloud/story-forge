@@ -2512,3 +2512,6 @@ preview, the download and `sf compile --epub` show the same.
   after_break smallcaps, hyphenation auto, logo kw-publishing-logo.jpg).
 - Not built, Kyle's words or choice: "Click here" and the http:// address on the back page (Amazon's advice, per Gemini,
   is to name the link and use https), and store links that send readers outside the US to their own Amazon.
+- Chapter heading spacing matches Vellum exactly (Kyle, 2026-12-20: "match vellum exactly"): the Vellum look's heading
+  block is 12.5em tall with the number 4.5em down (3.002em on a Kindle, as Vellum's amzn-kf8 rule), the title 2em under
+  the number and the text 2em under the block. Book 1's 36 chapter openings measure within a pixel of Vellum's file.

@@ -430,11 +430,14 @@ export const Kindle = (() => {
     // Vellum's heading (Book 1's file: .element-number with a 1px rgb(111,46,46) line, min-width 4em, padding 0.4em;
     // .element-title in capitals at 110%, bold; the heading block 12.5em tall). Light grey line in a dark reader.
     if (l.heading_style === 'vellum') {
-      // Measured against Book 1's Vellum file on the same screen (2026-12-19, Kyle: "this starting word seems low"): the
-      // heading at the text's own size, so the number, title and first line sit where Vellum puts them.
-      out.push('h1.chapter{font-size:1em;margin:6em 0 6em;font-weight:bold;}',
+      // Vellum's own numbers (Kyle, 2026-12-20: "match vellum exactly"): the heading block 12.5em tall with the number
+      // 4.5em down (3.002em on a Kindle, Vellum's amzn-kf8 rule), the title 2em under the number, the text 2em under the
+      // block; 1em down under a heading picture (0.667em on a Kindle). Measured against Book 1's Vellum file.
+      out.push('h1.chapter{font-size:1em;box-sizing:border-box;min-height:12.5em;padding-top:4.5em;margin:0 0 2em;font-weight:bold;}',
+        'h1.chapter.after-pic{min-height:0;padding-top:1em;margin-top:0;}',
+        '@media amzn-kf8{h1.chapter{padding-top:3.002em;}h1.chapter.after-pic{padding-top:0.667em;}}',
         'h1.chapter .num{display:inline-block;min-width:4em;padding-bottom:0.4em;border-bottom:1px solid rgb(111,46,46);font-size:1em;letter-spacing:0;text-transform:none;font-weight:bold;}',
-        'h1.chapter .ctitle{display:block;margin-top:0.3em;font-size:1.1em;font-weight:bold;text-transform:uppercase;}',
+        'h1.chapter .ctitle{display:block;margin-top:0.675em;font-size:1.1em;font-weight:bold;text-transform:uppercase;}',
         'h1.chapter .csub{font-weight:normal;}',
         '@media (prefers-color-scheme: dark){h1.chapter .num{border-bottom-color:rgb(221,221,221);}}');
       // The rest of Kyle's Vellum file (Gull audit, 2026-12-19), read from Book 1's style.css and media.css: justified
