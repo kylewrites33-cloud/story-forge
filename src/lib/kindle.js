@@ -664,11 +664,15 @@ export const Kindle = (() => {
   const FILL_INS = [
     ['title', 'the book\'s title'], ['full title', 'title and subtitle, as on Amazon'], ['series and number', '"Quest Declined, Book One"'],
     ['author', 'the author'], ['year', 'the year it came out'], ['month and year', '"November 2026", when it came out'],
-    ['publisher', 'the publisher, linked to its website'], ['next book', '"Quest Declined, Book Two"'], ['next title', 'the next book\'s title, "Quest Declined 2"'], ['pre-order or buy', 'pre-order until the next book is out, then buy']
+    ['publisher', 'the publisher, linked to its website'], ['next book', '"Quest Declined, Book Two"'], ['next title', 'the next book\'s title, "Quest Declined 2"'], ['pre-order or buy', 'pre-order until the next book is out, then buy'],
+    ['read or pre-order', 'Pre-order until the next book is out, then Read (Kyle, 2026-12-20: "qd3 is on preorder, should say that")']
   ];
   const ymd = (v) => { const m = /^(\d{4})-(\d{2})/.exec(String(v || '')); return m ? { y: +m[1], m: +m[2] } : null; };
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const seriesAndNumber = (seriesName, number) => (seriesName && number != null && number !== '' ? seriesName + ', Book ' + numberWord(Number(number)) : '');
+  // A book is out once Sparrow has it past publishing: its publishing stage ended, or its stage is done (Kyle,
+  // 2026-12-20: "maybe if the book in sparrow is in the published stage?").
+  const isOut = (b) => Boolean(b && b.data && (ymd(b.data.publishing_end) || String(b.data.stage || '').trim() === 'done'));
   // What each fill-in is for one book. current: { title, data, number }; books: the series' books ({ title, number, url, data }).
   function fillValues(seriesName, books, current, when) {
     const d = (current && current.data) || {};
@@ -686,7 +690,8 @@ export const Kindle = (() => {
       'publisher': pub && /^https?:\/\//i.test(site) ? '[' + pub + '](' + site + ')' : pub,
       'next book': next ? seriesAndNumber(seriesName, next.number) || next.title : '',
       'next title': next ? next.title : '',
-      'pre-order or buy': next ? (ymd(next.data && next.data.publishing_end) ? 'buy' : 'pre-order') : '',
+      'pre-order or buy': next ? (isOut(next) ? 'buy' : 'pre-order') : '',
+      'read or pre-order': next ? (isOut(next) ? 'Read' : 'Pre-order') : '',
       _next: next ? next.title : ''
     };
   }
