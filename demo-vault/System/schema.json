@@ -3126,6 +3126,7 @@
         },
         "ornament": {
           "enum": [
+            "swirl",
             "fleuron",
             "leaf",
             "diamonds",
