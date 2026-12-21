@@ -2442,7 +2442,8 @@ reinventing the UI where vellum's is sufficient", then "proceed". The report is 
   wine-coloured links, a numbered contents ("1. Frost", the number small) and every back page on one page with bold
   capital headings and no page heading (his "Untitled" back page was on purpose: "that was the way to keep a header from
   appearing"). Four new look choices carry it (`body_font`, `links`, `contents`, `back_pages`) and the old looks are
-  unchanged. Quest Declined's series look is set to it. Vellum's own swash picture for scene breaks is not copied.
+  unchanged. Quest Declined's series look is set to it. Vellum's own swash picture for scene breaks was not copied then
+  (it is since 2026-12-21, below).
 - The preview is a drawn device at its true screen size, made smaller to fit: Vellum's own list by store (Kindle: Fire
   5:8, Paperwhite; Apple Books: iPad, iPhone; Nook: Simple Touch; Kobo: Clara; Google Play: Android Tablet; Kyle: "did you
   make sure you have the other device previews in gull that vellum has, in the same way?"). Each reads its own store's
@@ -2474,6 +2475,18 @@ up as preorder at end of book 2": Also by lists only the series' books that are 
 a book on pre-order shows only as the next book's "Pre-order" link.
 - Chapter list: book title and author at the top, one line per chapter ("5. The Farmstead"). Chapter page: "N. Title",
   then an Insert menu, the store link and the word count on one row, then Chapter settings folded away.
+
+- **Kindle preview videos (2026-12-21).** Kyle filmed Book 1 (Vellum) and Book 2 (Gull) in Amazon's online Kindle preview
+  and asked: "please fix the scene breaks, the space under chapter titles, the title page, and the contents list type size
+  and back page headings size. do this in gull generally", the ornament "the same ornament as vellum", "the image quality
+  is the same, and its done in code or whatever the same way vellum would do it ... how amazon will expect that kind of
+  thing to be handled". Now: a `swirl` ornament, the PNG from Book 1's Vellum file byte for byte
+  (vault `System/Look/Ornaments/swirl.png`), written in Vellum's three boxes (div.ornamental-break, 11.2em block, 18.8%
+  size box, the picture 100%); the Vellum style uses it and Quest Declined's look is set to it. The Vellum heading keeps
+  its 12.5em height on the h1 and puts the room above the number on a block inside (span.hc), as Vellum nests them:
+  Amazon's preview ignored box-sizing and set the text about three lines low. The title page leaves off a bracketed genre
+  tag at the subtitle's end, and places its title block in pixels with Vellum's short-screen steps. Contents entries at
+  90% (line 1.2); back-page headings as Vellum's subheads (90%, line 1.4, 1.4em + 0.7em above, 0.7em below).
 
 ## Vellum's newer features (2026-12-19)
 

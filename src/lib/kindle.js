@@ -188,6 +188,9 @@ export const Kindle = (() => {
     const line = (cls, t) => (t ? '<p class="' + cls + '">' + x(t) + '</p>' : '');
     const w = langWords(info.lang);
     const vellum = Boolean(info.look && info.look.heading_style === 'vellum');
+    // The title page leaves off a bracketed genre tag at the subtitle's end, "(An OP MC Cozy Slice of Life LitRPG)":
+    // that is for Amazon's search, and Kyle's Vellum title page has only "A Level 99 Healer Retires to Farm" (2026-12-21).
+    info = Object.assign({}, info, { subtitle: String(info.subtitle || '').replace(/\s*[([][^()[\]]*[)\]]\s*$/, '').trim() });
     const series = info.series ? info.series + (info.number != null ? ', ' + w.book + ' ' + (w.en ? numberWord(info.number) : String(info.number)) : '') : '';
     // The publisher links to its website when Book.md has one (Kyle, 2026-12-19: "doesnt kyle writes get a url link").
     const site = /^https?:\/\//i.test(String(info.publisherUrl || '')) ? String(info.publisherUrl) : '';
@@ -222,7 +225,7 @@ export const Kindle = (() => {
     first_paragraph: [['plain', 'Plain'], ['dropcap', 'Drop cap'], ['smallcaps', 'First words in small caps']],
     after_break: [['plain', 'Plain'], ['dropcap', 'Drop cap'], ['smallcaps', 'First words in small caps']],
     scene_break: [['stars', '* * *'], ['dots', '\u00b7 \u00b7 \u00b7'], ['line', 'A short line'], ['space', 'A blank space'], ['ornament', 'An ornament']],
-    ornament: [['fleuron', '\u2766'], ['leaf', '\u2767'], ['diamonds', '\u25c6 \u25c6 \u25c6'], ['star', '\u2726'], ['flower', '\u2741'], ['lozenge', '\u2756'], ['picture', 'My own picture']],
+    ornament: [['swirl', 'Vellum\'s swirl'], ['fleuron', '\u2766'], ['leaf', '\u2767'], ['diamonds', '\u25c6 \u25c6 \u25c6'], ['star', '\u2726'], ['flower', '\u2741'], ['lozenge', '\u2756'], ['picture', 'My own picture']],
     paragraphs: [['indented', 'Indented'], ['spaced', 'Spaced, no indent']],
     hyphenation: [['reader', 'As the reader\'s device does'], ['auto', 'On'], ['off', 'Off']],
     blocks: [['split', 'Split across pages'], ['keep', 'Kept on one page']],
@@ -280,7 +283,7 @@ export const Kindle = (() => {
   // The ornaments are letters of a font (Noto Sans Symbols 2, cut to these few), so they take the reader's text colour
   // in dark mode, where a black picture would vanish.
   const ORNAMENT_FONT = { family: 'Gull Ornaments', file: 'GullOrnaments.ttf' };
-  const ORNAMENT_TEXT = { fleuron: '\u2766', leaf: '\u2767', diamonds: '\u25c6 \u25c6 \u25c6', star: '\u2726', flower: '\u2741', lozenge: '\u2756' };
+  const ORNAMENT_TEXT = { swirl: '\u2053', fleuron: '\u2766', leaf: '\u2767', diamonds: '\u25c6 \u25c6 \u25c6', star: '\u2726', flower: '\u2741', lozenge: '\u2756' };
   // Since 2026-12-19 the ornaments go into the file as pictures, as Vellum 4.1.7 does after Amazon changed its Kindle
   // conversion and font ornaments went missing or wrong (read from Kyle's Book 1 Vellum file: a PNG of black ink with a
   // soft white edge, so it shows on a white page and a dark one). Drawn from the font by story-forge
@@ -293,7 +296,7 @@ export const Kindle = (() => {
     // capitals a little larger than the text, a drop cap, Palatino, a numbered contents, the back pages on one page.
     // Since the Gull audit (2026-12-19): small caps after a scene break, justified text with hyphens, as the file does.
     ['vellum', 'Vellum', 'As your Vellum books: a number over a short red line, the title in bold capitals, a drop cap.',
-      { chapter_number: 'bare', heading_style: 'vellum', first_paragraph: 'dropcap', after_break: 'smallcaps', hyphenation: 'auto', body_font: 'palatino', links: 'wine', contents: 'numbered', back_pages: 'together', the_end: 'italic', next_book: 'all' }],
+      { chapter_number: 'bare', heading_style: 'vellum', first_paragraph: 'dropcap', after_break: 'smallcaps', scene_break: 'ornament', ornament: 'swirl', hyphenation: 'auto', body_font: 'palatino', links: 'wine', contents: 'numbered', back_pages: 'together', the_end: 'italic', next_book: 'all' }],
     ['classic', 'Classic', 'Quiet and bookish: a small number over the title.', {}],
     ['quest', 'Quest', 'Carved capitals, a drop cap and a fleuron. For fantasy.',
       { heading_font: 'cinzel', heading_style: 'caps', heading_size: 'large', chapter_number: 'word', first_paragraph: 'dropcap', after_break: 'smallcaps', scene_break: 'ornament', ornament: 'fleuron' }],
@@ -405,6 +408,10 @@ export const Kindle = (() => {
     if (b === 'space') return '<p class="break space">\u00a0</p>';
     if (b === 'ornament') {
       if (l.ornament === 'picture' && l.break_image) return '<p class="break"><img class="orn" src="' + pictureName('break_image', l.break_image) + '" alt=""/></p>';
+      // Vellum's swirl goes in as Vellum writes it (Kyle, 2026-12-21: "make sure its the same ornament as vellum ... done
+      // in code or whatever the same way vellum would do it"): the PNG from Book 1's Vellum file, byte for byte, in
+      // Vellum's three boxes, 18.8% of an 11.2em block, so Amazon gets the same picture at the same size.
+      if (l.ornamentImage && l.ornament === 'swirl') return '<div class="ornamental-break"><div class="ornamental-break-block"><div class="ornamental-break-size-container"><img class="ornamental-break-image" src="look-ornament.png" alt="" role="presentation"/></div></div></div>';
       if (l.ornamentImage) return '<p class="break"><img class="orn builtin o-' + (ORNAMENT_TEXT[l.ornament] ? l.ornament : 'fleuron') + '" src="look-ornament.png" alt=""/></p>';
       return '<p class="break"><span class="orn">' + (ORNAMENT_TEXT[l.ornament] || ORNAMENT_TEXT.fleuron) + '</span></p>';
     }
@@ -439,9 +446,13 @@ export const Kindle = (() => {
       // Vellum's own numbers (Kyle, 2026-12-20: "match vellum exactly"): the heading block 12.5em tall with the number
       // 4.5em down (3.002em on a Kindle, Vellum's amzn-kf8 rule), the title 2em under the number, the text 2em under the
       // block; 1em down under a heading picture (0.667em on a Kindle). Measured against Book 1's Vellum file.
-      out.push('h1.chapter{font-size:1em;box-sizing:border-box;min-height:12.5em;padding-top:4.5em;margin:0 0 2em;font-weight:bold;}',
-        'h1.chapter.after-pic{min-height:0;padding-top:1em;margin-top:0;}',
-        '@media amzn-kf8{h1.chapter{padding-top:3.002em;}h1.chapter.after-pic{padding-top:0.667em;}}',
+      // The room above the number is padding on a block inside the heading, and the 12.5em is the heading's own height,
+      // as Vellum nests them (.heading > .heading-contents): Amazon's previewer ignored box-sizing and added the padding
+      // to the 12.5em, so the text sat about three lines lower than Vellum's (Kyle's videos, 2026-12-21).
+      out.push('h1.chapter{font-size:1em;min-height:12.5em;padding:0;margin:0 0 2em;font-weight:bold;}',
+        'h1.chapter span.hc{display:block;padding-top:4.5em;}',
+        'h1.chapter.after-pic{min-height:0;margin-top:0;}', 'h1.chapter.after-pic span.hc{padding-top:1em;}',
+        '@media amzn-kf8{h1.chapter span.hc{padding-top:3.002em;}h1.chapter.after-pic span.hc{padding-top:0.667em;}}',
         'h1.chapter .num{display:inline-block;min-width:4em;padding-bottom:0.4em;border-bottom:1px solid rgb(111,46,46);font-size:1em;letter-spacing:0;text-transform:none;font-weight:bold;}',
         'h1.chapter span.nb{display:block;min-height:2em;}',
         'h1.chapter .ctitle{display:block;margin-top:0.3em;line-height:1.2;font-size:1.1em;font-weight:bold;text-transform:uppercase;}',
@@ -453,13 +464,20 @@ export const Kindle = (() => {
       out.push('p{text-align:justify;-webkit-hyphenate-limit-lines:2;-webkit-hyphenate-limit-after:4;-webkit-hyphenate-limit-before:4;}',
         'h1,h2,h3,h4,h5{-webkit-hyphens:none;hyphens:none;adobe-hyphenate:none;}',
         'section.titlepage{margin:0 2%;}',
-        'section.titlepage div.tblock{margin:8.75em 6% 2em;min-height:8.75em;}',
+        // Vellum sets the title block's place in pixels, with smaller steps for short screens (Book 1's style.css and
+        // media.css); in ems it sat lower on Amazon's tablet preview (2026-12-21).
+        'section.titlepage div.tblock{margin:140px 6% 2em;min-height:140px;}',
+        '@media screen and (max-height: 640px){section.titlepage div.tblock{min-height:100px;margin-top:80px;}}',
+        '@media screen and (max-height: 580px){section.titlepage div.tblock{min-height:80px;margin-top:80px;}}',
+        '@media screen and (max-height: 420px){section.titlepage div.tblock{min-height:2em;margin-top:2em;}}',
         'section.titlepage h1{display:inline-block;font-family:Palatino,"Palatino Linotype","Book Antiqua",serif;font-weight:bold;font-size:150%;line-height:1.2;margin:0 0 0.5em;padding-bottom:0.4em;border-bottom:1px solid rgb(111,46,46);}',
         'section.titlepage p{line-height:1.2;}',
         'section.titlepage p.subtitle{font-style:normal;font-size:100%;margin:0.5em 0 1.5em;}',
         'section.titlepage p.series{font-size:100%;letter-spacing:0;text-transform:none;margin:0.35em 0 0;}',
         'section.titlepage p.position{font-size:90%;margin:0.25em 0 0;}',
-        'section.titlepage p.author{font-size:120%;letter-spacing:0.03em;min-height:4.1667em;margin:0 0 2.5em;}',
+        'section.titlepage p.author{font-size:120%;letter-spacing:0.03em;min-height:80px;margin:0 0 1.5em;}',
+        '@media screen and (min-height: 720px){section.titlepage p.author{margin-bottom:3em;}}',
+        '@media screen and (max-height: 580px){section.titlepage p.author{min-height:3em;}}',
         'section.titlepage p.publisher{font-size:80%;margin-top:0;}',
         'section.titlepage p.logo{margin:0;}',
         'section.titlepage span.lw{display:inline-block;width:18.25%;}',
@@ -478,14 +496,14 @@ export const Kindle = (() => {
     if (l.links === 'wine') out.push('a{color:rgb(93,31,52);}', '@media (prefers-color-scheme: dark){a{color:inherit;}}');
     // The number outside the link, as in Vellum's contents page.
     if (l.contents === 'numbered') out.push('section.contents h2{text-align:center;font-weight:bold;text-transform:uppercase;font-size:1em;margin:2em 0 1.5em;}',
-      'section.contents ol{list-style-type:none;padding-left:0;margin-left:0;}', 'section.contents li{margin:0.1em 0 0.1em 1.5em;text-indent:-1.5em;}',
+      'section.contents ol{list-style-type:none;padding-left:0;margin-left:0;}', 'section.contents li{margin:0.1em 0 0.1em 1.5em;text-indent:-1.5em;font-size:90%;line-height:1.2;}', 'section.contents ol{padding-left:5%;padding-right:5%;}',
       'section.contents a{text-decoration:underline;}', 'section.contents span.tn{font-size:80%;}');
     // The back pages on one page, as Vellum made Book 1's: each page's name a small bold heading in capitals on the left.
-    if (l.back_pages === 'together') out.push('div.together section.matter h2{text-align:left;font-weight:bold;text-transform:uppercase;font-size:0.9em;margin:2em 0 0.6em;page-break-after:avoid;}',
+    if (l.back_pages === 'together') out.push('div.together section.matter h2{text-align:left;font-weight:bold;text-transform:uppercase;font-size:90%;line-height:1.4;margin:1.4em 1em 0 0;padding:0.7em 0;page-break-after:avoid;}',
       'div.together section.top h2{margin-top:1em;}', 'div.together section.matter p{text-align:left;}');
     // The book's last page (2026-12-20): The End and the next book under the story, the next book's name a small bold heading.
     if (l.the_end === 'italic') out.push('p.theend{text-align:center;text-indent:0;font-style:italic;font-size:1.5em;margin:1.3em 0 0;page-break-before:avoid;}');
-    if (l.next_book === 'end' || l.next_book === 'all') out.push('div.endnext section.matter h2{text-align:left;font-weight:bold;text-transform:uppercase;font-size:0.9em;margin:2em 0 0.6em;page-break-before:avoid;page-break-after:avoid;}',
+    if (l.next_book === 'end' || l.next_book === 'all') out.push('div.endnext section.matter h2{text-align:left;font-weight:bold;text-transform:uppercase;font-size:90%;line-height:1.4;margin:1.4em 1em 0 0;padding:0.7em 0;page-break-before:avoid;page-break-after:avoid;}',
       'div.endnext section.matter p{text-align:left;text-indent:0;}');
     if (l.heading_image) out.push('div.hpic{text-align:center;margin:1.5em 0 0;page-break-before:always;}', 'div.hpic img{width:50%;height:auto;}', 'h1.chapter.after-pic{page-break-before:avoid;margin-top:0.8em;}');
     // The heading picture's size and place (Vellum 4.1), for the look's picture and a chapter's own: a width each.
@@ -519,6 +537,10 @@ export const Kindle = (() => {
     if (l.scene_break === 'ornament') {
       out.push('p.break span.orn{font-size:1.4em;}', 'p.break img.orn.builtin{width:2.2em;height:auto;}', 'p.break img.orn.o-diamonds{width:6.5em;}');
       out.push('p.break img.orn{width:11.2em;height:auto;}');
+      // Vellum's own rules for its swirl (Book 1's style.css and media.css).
+      out.push('div.ornamental-break{text-align:center;margin:1.4em 0;page-break-inside:avoid;clear:both;}',
+        'div.ornamental-break-block,div.ornamental-break-size-container{display:inline-block;}', 'div.ornamental-break-block{width:11.2em;}',
+        'div.ornamental-break-size-container{width:18.8%;}', 'img.ornamental-break-image{width:100%;height:auto;vertical-align:top;}');
     }
     if (l.paragraphs === 'spaced') out.push('p{text-indent:0;margin-bottom:0.8em;}', 'div.screen p{margin-bottom:0;}');
     if (l.hyphenation === 'auto') out.push('p{-webkit-hyphens:auto;hyphens:auto;adobe-hyphenate:auto;}');
@@ -591,6 +613,7 @@ export const Kindle = (() => {
     // Vellum's number sits in a block of its own, 2em tall, so the title is 2em under it whatever the reader's line
     // spacing (Kyle, 2026-12-20: "match vellum exactly").
     if (vellum) out = out.replace(/(<h1 class="chapter[^"]*">)(<span class="num">[^<]*<\/span>) ?/g, '$1<span class="nb">$2 </span>');
+    if (vellum) out = out.replace(/(<h1 class="chapter[^"]*">)([\s\S]*?)(<\/h1>)/g, '$1<span class="hc">$2</span>$3');
     out = out.replace(/<h1 class="chapter|<p class="first">(?:<(?:em|strong|i|b)>)*[^<]*/g, (p) => {
       if (p === '<h1 class="chapter') { k = 0; return p; }
       return opening(p, k++ === 0 ? l.first_paragraph : l.after_break, vellum);
