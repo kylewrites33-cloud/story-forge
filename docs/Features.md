@@ -2459,6 +2459,10 @@ last chapter's own page, right under The End, with its small bold heading, so th
 Kindle reader sees it before Amazon's Before You Go screen covers the back pages. The rest of the back pages stay where
 they were. Both are on in the Vellum style and Quest Declined's look; other looks are unchanged. A box set has neither.
 The Read the Next Book row in Gull's list shows the last chapter's page.
+Kyle, 2026-12-21: "when I tap here, it does not take me to the section": a back page's row in Gull's list (Read the Next
+Book, Want More, About the Author) now turns the preview to that page's own screen under the last chapter, not the
+chapter's first screen; a back page that shares one page with the others (`back_pages: together`) does the same, and the
+chapter's own row still opens on its first screen (`spotOf` in `src/gull/data.ts`; WebKit check `tests/webkit/backspot.mjs`).
 Kyle, 2026-12-20: "qd3 is on preorder, should say that" and "maybe if the book in sparrow is in the published stage?":
 the link reads "Pre-order Quest Declined 3 on Amazon" until the next book is out (its stage is done, or its publishing
 stage has ended), then "Read ...", from the new fill-in `{read or pre-order}` in the vault's `Book Matter.md`.

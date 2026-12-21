@@ -17,7 +17,7 @@ import { fileBase64 } from '../lib/books.ts';
 import type { TextChange } from '../vault/text.ts';
 import type { EditorCommands } from '../write/prose.ts';
 import { INSERTS, insertion, pictureName, pictureText, picturesIn, storeLinkInsertion, type InsertKind, type PictureSpot } from './insert.ts';
-import { asManuscript, blockAt, boxCandidates, findIn, replaceIn, type FindHit, type FindOptions, boxLine, boxTitles, withVolumeMoved, builtMatter, blockOffset, bookParts, chapterBlocks, followRows, gullChapters, hasPageWords, matterNotePath, pageIdOf, withFollowRows, withNewPage, withPageAdded, withPageMoved, withPageOut, withPageRemoved, withPageTitle, withPageWords, type FollowRow, type GullMatter, type GullPart, type MatterScope } from './data.ts';
+import { asManuscript, blockAt, boxCandidates, findIn, replaceIn, type FindHit, type FindOptions, boxLine, boxTitles, withVolumeMoved, builtMatter, blockOffset, bookParts, chapterBlocks, followRows, gullChapters, hasPageWords, matterNotePath, pageIdOf, spotOf, withFollowRows, withNewPage, withPageAdded, withPageMoved, withPageOut, withPageRemoved, withPageTitle, withPageWords, type FollowRow, type GullMatter, type GullPart, type MatterScope } from './data.ts';
 import { GullMark } from './Mark.tsx';
 import { Preview, type Made } from './Preview.tsx';
 import { SceneBox, type SaveState } from './SceneBox.tsx';
@@ -229,7 +229,7 @@ export function BookScreen({ source, schema, index, book, part, online, syncing,
                 onCaret={onCaret} onState={onState} onCommands={onCommands} cover={cover} onSync={onSync} go={go} />}
         </main>
         <aside class="gull-side" aria-label="Preview">
-          <Preview made={built.made as Made} page={pageId} empty={empty} here={panel === 'part' && open.kind === 'chapter' ? here : -1} onBlock={open.kind === 'chapter' ? onBlock : undefined}
+          <Preview made={built.made as Made} page={pageId} spot={panel === 'part' ? spotOf(parts, open.id, shown) : ''} empty={empty} here={panel === 'part' && open.kind === 'chapter' ? here : -1} onBlock={open.kind === 'chapter' ? onBlock : undefined}
             cover={pageId === 'title' ? coverSrc(built.made) : ''} onGo={panel === 'part' ? onGo : undefined} onPage={panel === 'part' ? onPage : undefined} onStore={setShop} />
         </aside>
       </div>

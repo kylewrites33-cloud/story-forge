@@ -48,10 +48,12 @@ const STORES = (Object.keys(DEVICE) as Screen[]).reduce((all, k) => {
   return all;
 }, [] as { name: string; keys: Screen[] }[]);
 
-export function Preview({ made, page, empty, here, onBlock, cover, onGo, onPage, onStore }: {
+export function Preview({ made, page, spot, empty, here, onBlock, cover, onGo, onPage, onStore }: {
   made: Made | null;
   /** The page of the file to show (title, front1, nav, ch007), or '' for none. */
   page: string;
+  /** A back page's own block on a page it shares (a selector, from spotOf): the preview turns to its screen. */
+  spot?: string;
   /** What to say when there is no page to show. */
   empty: string;
   /** The block of the page the cursor is in, lit and brought into view; -1 for none. */
@@ -151,15 +153,25 @@ export function Preview({ made, page, empty, here, onBlock, cover, onGo, onPage,
     return () => clearTimeout(later);
   }, [ready, shown && shown.html, shown && shown.css, empty, cover, look.screen]);
 
-  // A new page starts at its first screen (or its last, after a turn back).
+  // A new page starts at its first screen (or its last, after a turn back). A back page that shares its page (under the
+  // last chapter, or with the other back pages) starts at its own screen (Kyle, 2026-12-21: "when I tap here, it does
+  // not take me to the section").
+  const screenOf = (sel: string) => {
+    const d = docOf();
+    const el = d && sel ? d.querySelector(sel) : null;
+    if (!d || !el || !d.scrollingElement) return -1;
+    const w = width();
+    return w > 0 ? Math.floor((el.getBoundingClientRect().left + d.scrollingElement.scrollLeft + 1) / w) : -1;
+  };
   useEffect(() => {
     if (!ready) return;
     const end = toEnd.current;
     toEnd.current = false;
-    turnTo(end ? -1 : 0);
-    const later = setTimeout(() => turnTo(end ? -1 : atRef.current), 300);
+    const first = () => { const k = spot && !end ? screenOf(spot) : -1; return k >= 0 ? k : end ? -1 : 0; };
+    turnTo(first());
+    const later = setTimeout(() => turnTo(spot && !end ? first() : end ? -1 : atRef.current), 300);
     return () => clearTimeout(later);
-  }, [ready, page]);
+  }, [ready, page, spot]);
 
   // Light the block the cursor is in, and turn to its screen.
   useEffect(() => {
