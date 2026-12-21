@@ -169,6 +169,25 @@ export function bookParts(schema: Schema, index: VaultIndex, book: BookEntry, bo
 
 /** Which page of the built file a part is (title, front2, nav, ch007, back1), or '' when it makes none. The file's page
  * names come from the builder (epub.ts): pages with no words are left out, so the count skips them. */
+/** Where a back page sits on a page it shares (under the last chapter, or with the other back pages): a selector for
+ *  its own block on that page, so the preview turns to it (Kyle, 2026-12-21: "when I tap here, it does not take me to
+ *  the section"). '' when the page is its own. */
+export function spotOf(parts: GullPart[], id: string, look?: Record<string, string> | null): string {
+  const part = parts.find((p) => p.id === id);
+  if (!part || part.kind !== 'matter' || part.page.place !== 'back' || !part.inBook) return '';
+  const same = parts.filter((p) => p.kind === 'matter' && p.page.place === 'back' && p.inBook) as Extract<GullPart, { kind: 'matter' }>[];
+  const boxed = parts.some((p) => p.kind === 'volume');
+  const under = boxed ? [] : Kindle.endPages(same.map((p) => ({ title: p.page.title, body: p.page.body })), look);
+  const k = under.indexOf(same.indexOf(part));
+  if (k >= 0) return '.endnext > section:nth-of-type(' + (k + 1) + ')';
+  const rest = same.filter((_p, i) => under.indexOf(i) < 0);
+  const at = rest.indexOf(part);
+  const groups = Kindle.backGroups(rest.map((p) => ({ title: p.page.title, body: p.page.body })), look);
+  const g = groups.find((x) => x.indexOf(at) >= 0);
+  if (!g || g.length < 2) return '';
+  return '.together > section:nth-of-type(' + (g.indexOf(at) + 1) + ')';
+}
+
 export function pageIdOf(parts: GullPart[], id: string, look?: Record<string, string> | null): string {
   const part = parts.find((p) => p.id === id);
   if (!part) return '';

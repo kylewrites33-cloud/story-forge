@@ -11,7 +11,7 @@ import { Kindle } from '../src/lib/kindle.js';
 import { epubFiles, kindleFile, matterPages } from '../src/lib/epub.ts';
 import { buildIndex } from '../src/lib/vault-index.ts';
 import { parseSchema } from '../src/lib/schema.ts';
-import { bookParts, pageIdOf } from '../src/gull/data.ts';
+import { bookParts, pageIdOf, spotOf } from '../src/gull/data.ts';
 import { PAGED, DEVICE } from '../src/lib/lookinside.ts';
 import { DEMO, FsSource, hasVault, VAULT } from './helpers.ts';
 
@@ -137,6 +137,17 @@ test('Gull shows each back page on the page it shares, and sf makes the same fil
     const kin = await kindleFile(src, schema, index, book, new Date(2026, 11, 19));
     assert.ok(!kin.files.some((f) => f.name === 'OEBPS/back1.xhtml'), 'no back page left');
     assert.match(text(kin.files, 'OEBPS/' + lastCh + '.xhtml'), /<p class="theend">The End<\/p><div class="endnext">[\s\S]*Read the Next Book[\s\S]*About the Author[\s\S]*News/);
+    // The preview turns to each back page's own section on that page (Kyle, 2026-12-21: "when I tap here, it does not
+    // take me to the section").
+    const under = text(kin.files, 'OEBPS/' + lastCh + '.xhtml').split('<div class="endnext">')[1].split('<section').slice(1);
+    for (const p of backs) {
+      const m = /^\.endnext > section:nth-of-type\((\d+)\)$/.exec(spotOf(parts, p.id, look));
+      assert.ok(m, p.label + ' has a spot');
+      assert.match(under[+m![1] - 1], new RegExp('<h2>' + p.label + '</h2>'));
+    }
+    const shared = { ...look, next_book: 'none', back_pages: 'together' };
+    backs.forEach((p, i) => assert.equal(spotOf(parts, p.id, shared), '.together > section:nth-of-type(' + (i + 1) + ')'));
+    assert.equal(spotOf(parts, backs[0].id, { ...look, next_book: 'none', back_pages: 'apart' }), '', 'a page of its own needs no spot');
     if (!hasVault) return;
     execFileSync('node', [path.join(VAULT, 'System', 'Tools', 'sf.js'), 'compile', BOOK, '--epub', '--any-status'], { cwd: dir });
     const file = path.join(dir, BOOK, 'Exports/Ash Bell.epub');
