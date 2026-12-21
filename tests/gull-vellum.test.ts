@@ -162,7 +162,7 @@ test('the preview\'s Kindle Fire: a 5 by 8 page, its pages a screen wide side by
   assert.equal(DEVICE.kindle.w / DEVICE.kindle.h, 0.625);
   assert.equal(DEVICE.kindle.storeName + ': ' + DEVICE.kindle.name, 'Kindle: Fire');
   // Vellum's whole device list, each reading its own store's file (Kyle, 2026-12-19).
-  assert.deepEqual(Object.values(DEVICE).map((d) => d.storeName + ': ' + d.name), ['Kindle: Fire', 'Kindle: Paperwhite', 'Apple Books: iPad', 'Apple Books: iPhone', 'Nook: Simple Touch', 'Kobo: Clara', 'Google Play: Android Tablet']);
+  assert.deepEqual(Object.values(DEVICE).map((d) => d.storeName + ': ' + d.name), ['Kindle: Fire', 'Kindle: Amazon previewer', 'Kindle: Paperwhite', 'Apple Books: iPad', 'Apple Books: iPhone', 'Nook: Simple Touch', 'Kobo: Clara', 'Google Play: Android Tablet']);
   assert.deepEqual([...new Set(Object.values(DEVICE).map((d) => d.store))], ['kindle', 'apple', 'nook', 'kobo', 'google']);
   assert.match(PAGED, /column-width:80vw;/);
   assert.match(PAGED, /margin:0 10vw;/);

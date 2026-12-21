@@ -2487,6 +2487,12 @@ a book on pre-order shows only as the next book's "Pre-order" link.
   Amazon's preview ignored box-sizing and set the text about three lines low. The title page leaves off a bracketed genre
   tag at the subtitle's end, and places its title block in pixels with Vellum's short-screen steps. Contents entries at
   90% (line 1.2); back-page headings as Vellum's subheads (90%, line 1.4, 1.4em + 0.7em above, 0.7em below).
+- **Amazon previewer view (2026-12-21).** Kyle: "if you can improve on vellum and actually show how it looks in amazons
+  previewer that would be interesting", then "Sure". The preview's device menu has Kindle: Amazon previewer, a 600 by 964
+  page drawn as Amazon's online previewer (Tablet, size 3) drew Kyle's recordings: side margins 3.4% of the width, type
+  28.5px, lines at 1.28, every word in Bookerly (Georgia where a device lacks it), headings and drop cap too, and box-sizing
+  ignored (`AMAZON` and `PAGED_AMAZON` in `src/lib/lookinside.ts`). Close, not exact: Amazon's own fonts set the heading a
+  line or so differently. A quirk seen in a new recording is one more rule in `AMAZON`.
 
 ## Vellum's newer features (2026-12-19)
 

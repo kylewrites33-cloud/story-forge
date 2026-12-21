@@ -5,7 +5,7 @@
 // exact check is the Kindle app and Amazon's own previewer.
 import type { KindlePage } from './kindle.js';
 
-export type Screen = 'kindle' | 'paperwhite' | 'ipad' | 'phone' | 'nook' | 'kobo' | 'android';
+export type Screen = 'kindle' | 'amazon' | 'paperwhite' | 'ipad' | 'phone' | 'nook' | 'kobo' | 'android';
 export type Paper = 'light' | 'sepia' | 'dark';
 export type TypeSize = 'small' | 'large';
 
@@ -15,8 +15,13 @@ export type TypeSize = 'small' | 'large';
  * Android Tablet), each with its page in CSS pixels, the type a reader starts with, and whether it is grey ink. Fire is
  * 5 wide to 8 tall (Fire HD 8, 800 by 1280); Paperwhite and the Nook Simple Touch 600 by 800; Kobo Clara 1072 by 1448
  * at 300 to the inch; an iPad mini 744 by 1133; an iPhone 390 by 844; an Android tablet 800 by 1280. Print waits (Kyle). */
-export const DEVICE: Record<Screen, { name: string; store: string; storeName: string; w: number; h: number; type: [number, number]; ink?: boolean }> = {
+export const DEVICE: Record<Screen, { name: string; store: string; storeName: string; w: number; h: number; type: [number, number]; ink?: boolean; amazon?: boolean }> = {
   kindle: { name: 'Fire', store: 'kindle', storeName: 'Kindle', w: 600, h: 960, type: [22, 28] },
+  // Amazon's own online previewer (KDP, Tablet, type size 3), measured from Kyle's recordings of Book 1 and Book 2 in it
+  // (2026-12-21, Kyle: "if you can improve on vellum and actually show how it looks in amazons previewer"): its screen
+  // is 737 by 1184 in the recording, so 600 by 964 here; the text runs to 3.4% of the width from each side, a line is
+  // 36.5 pixels apart at that width, and the type is Amazon's Bookerly at about 28.5 pixels.
+  amazon: { name: 'Amazon previewer', store: 'kindle', storeName: 'Kindle', w: 600, h: 964, type: [28.5, 34], amazon: true },
   paperwhite: { name: 'Paperwhite', store: 'kindle', storeName: 'Kindle', w: 600, h: 800, type: [20, 26], ink: true },
   ipad: { name: 'iPad', store: 'apple', storeName: 'Apple Books', w: 744, h: 1133, type: [21, 27] },
   phone: { name: 'iPhone', store: 'apple', storeName: 'Apple Books', w: 390, h: 844, type: [18, 22] },
@@ -70,6 +75,11 @@ export const PAGED = 'html{height:100%;overflow:hidden;}body{height:100vh;box-si
   // An empty screen after the last (2026-12-19): the page can only scroll as far as its last column's right edge, which
   // left the last screen a margin short and cut its words off on the right (Kyle's iPad). Not counted as a screen.
   '.gull-end{-webkit-column-break-before:always;break-before:column;height:1px;margin:0;padding:0;}';
+/** Amazon's previewer's pages: narrow side margins (3.4% of the width) and a small band above and below. */
+export const PAGED_AMAZON = PAGED.replace('margin:0 10vw;padding:7vh 0 6vh;', 'margin:0 3.4vw;padding:8px 0 10px;')
+  .replace('-webkit-column-width:80vw;column-width:80vw;-webkit-column-gap:20vw;column-gap:20vw;', '-webkit-column-width:93.2vw;column-width:93.2vw;-webkit-column-gap:6.8vw;column-gap:6.8vw;');
+/** The pages for a screen: Amazon's previewer's own, or the usual. */
+export const pagedFor = (screen: Screen) => (DEVICE[screen] && DEVICE[screen].amazon ? PAGED_AMAZON : PAGED);
 /** The empty last screen PAGED keeps after the words. */
 export const PAGED_END = '<div class="gull-end"></div>';
 
@@ -89,8 +99,16 @@ function readerCss(made: Made, paper: Paper, size: TypeSize, screen: Screen = 'k
     '.pg{border-top:1px dashed ' + fg + '33;padding-top:1.5em;margin-top:2.5em;}.pg:first-child{border:0;margin:0;padding:0;}' +
     '.cover{text-align:center;}.cover img{max-width:100%;max-height:90vh;}' + (css ? inlined(made, text(css.data)) : '') +
     // A Kindle in dark mode shows links and lines in its own light ink.
-    (paper === 'dark' ? 'a,a *{color:inherit;}h1.chapter .num{border-bottom-color:rgb(221,221,221);}' : '');
+    (paper === 'dark' ? 'a,a *{color:inherit;}h1.chapter .num{border-bottom-color:rgb(221,221,221);}' : '') +
+    (DEVICE[screen] && DEVICE[screen].amazon ? AMAZON : '');
 }
+
+/** What Amazon's previewer does that a browser does not, as Kyle's recordings show it (2026-12-21): every word in its own
+ * Bookerly (headings and the drop cap too), lines closer together, and box-sizing ignored, so a block's padding is added
+ * to its height (what set Book 2's chapter text three lines low before the fix that day). Bookerly is Amazon's and cannot
+ * be sent with the page; a device that lacks it shows Georgia. A quirk seen in a new recording is added here. */
+const AMAZON = 'body *{box-sizing:content-box !important;}body{line-height:1.28;}' +
+  'body,p,h1,h2,h3,li,a,span.dropcap,span.ctitle,span.num,span.lead{font-family:Bookerly,Georgia,serif !important;}';
 
 type Made = { files: { name: string; data: string | Uint8Array }[]; pages: KindlePage[] };
 
