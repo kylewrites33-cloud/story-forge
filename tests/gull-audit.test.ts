@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { Kindle } from '../src/lib/kindle.js';
 import { Prose } from '../src/lib/prose.js';
 import { epubFiles, inlineHtml, kindleFile, leftOutOf, matterPages } from '../src/lib/epub.ts';
-import { previewPage } from '../src/lib/lookinside.ts';
+import { pagedFor, previewPage } from '../src/lib/lookinside.ts';
 import { buildIndex } from '../src/lib/vault-index.ts';
 import { parseSchema } from '../src/lib/schema.ts';
 import { DEMO, FsSource, demoSchemaText } from './helpers.ts';
@@ -215,4 +215,15 @@ test('the vellum look justifies and hyphenates as the file does, with none in he
   assert.match(css, /a\{color:rgb\(93,31,52\);\}/);
   // The plain look does not justify.
   assert.doesNotMatch(Kindle.lookCss(Kindle.LOOK_DEFAULT as never), /justify/);
+});
+
+test('Amazon previewer view: its own pages, Bookerly everywhere, box-sizing ignored, only on that screen (2026-12-21)', () => {
+  const made = epubFiles({ ...book([['Words here.']]), look: vellum() });
+  const amazon = previewPage(made, 'ch001', 'light', 'small', 'amazon')!.css;
+  assert.match(amazon, /body \*\{box-sizing:content-box !important;\}/);
+  assert.match(amazon, /span\.dropcap[^{]*\{font-family:Bookerly/);
+  assert.match(amazon, /font-size:28\.5px/);
+  assert.doesNotMatch(previewPage(made, 'ch001', 'light', 'small', 'kindle')!.css, /content-box !important/);
+  assert.notEqual(pagedFor('amazon'), pagedFor('kindle'));
+  assert.match(pagedFor('amazon'), /margin:0 3\.4vw;/);
 });

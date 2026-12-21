@@ -6,7 +6,7 @@
 // outside); Gull reaches into it only to show where the cursor is and to hear which paragraph was pressed (the jump
 // between text and preview). Not a sandboxed frame: Safari does not pass a press inside one to Gull's listener.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { DEVICE, PAGED, PAGED_END, previewPage, type Paper, type Screen, type TypeSize } from '../lib/lookinside.ts';
+import { DEVICE, PAGED_END, pagedFor, previewPage, type Paper, type Screen, type TypeSize } from '../lib/lookinside.ts';
 import type { KindlePage } from '../lib/kindle.js';
 import { PREF, readJson, writeJson } from '../lib/prefs.ts';
 
@@ -34,6 +34,8 @@ const HERE = '.gull-here{background:rgba(242,182,50,0.28);box-shadow:-6px 0 0 rg
  * Fire's is Vellum's picture of one: a black body with a deep band above and below the page. */
 const BEZEL: Record<Screen, [number, number, number, number, number]> = {
   kindle: [84, 40, 84, 40, 44],
+  // Amazon's previewer draws a black tablet with an even band all round (measured from Kyle's recording, 2026-12-21).
+  amazon: [95, 92, 95, 92, 50],
   paperwhite: [56, 36, 96, 36, 30],
   ipad: [34, 30, 34, 30, 40],
   phone: [16, 14, 16, 14, 56],
@@ -140,7 +142,7 @@ export function Preview({ made, page, spot, empty, here, onBlock, cover, onGo, o
     if (!ready || !doc || !doc.body) return;
     listen(doc);
     const style = doc.getElementById('gull-css') || (() => { const s = doc.createElement('style'); s.id = 'gull-css'; doc.head.appendChild(s); return s; })();
-    style.textContent = (shown ? shown.css : '') + HERE + PAGED;
+    style.textContent = (shown ? shown.css : '') + HERE + pagedFor(look.screen);
     doc.body.innerHTML = shown ? (page === 'title' && cover ? '<div class="pg cover"><img alt="The cover" src="' + cover + '"/></div><div class="pg">' + shown.html + '</div>' : shown.html)
       : '<p style="text-indent:0;text-align:center;opacity:.6;margin-top:30%">' + empty.replace(/</g, '&lt;') + '</p>';
     doc.body.insertAdjacentHTML('beforeend', PAGED_END);
@@ -271,7 +273,9 @@ export function Preview({ made, page, spot, empty, here, onBlock, cover, onGo, o
         <span>Page {at + 1} of {count}</span>
         <button type="button" aria-label="Page after" onClick={() => turn(1)}>&rsaquo;</button>
       </div>
-      <p class="hint">Close to the device, not exact. For the real thing, send the file to the device's reading app.</p>
+      <p class="hint">{device.amazon
+        ? 'As Amazon\'s own previewer shows the book (its tablet, type size 3), measured from its pages. Close, not exact: the last word is Amazon\'s previewer itself.'
+        : 'Close to the device, not exact. For the real thing, send the file to the device\'s reading app.'}</p>
     </div>
   );
 }
