@@ -104,6 +104,7 @@ src/ui/SeeingParts.tsx   their shared head, scene header rows by chapter and war
 src/ui/Promises.tsx, PlotGrid.tsx, Timeline.tsx, Themes.tsx, CastWeb.tsx   the five pages
 src/ui/Stickies.tsx      the Sticky notes page (Plan room): Chart and Wall, the sticky, column and subplot boxes
 src/ui/StickyBeats.tsx   one chapter's beats as stickies, opened from the Chart
+src/ui/StickyChapters.tsx making chapters on the Chart: the line at its foot (or between two rows), and a chapter's own box
 src/ui/stickyDrag.ts     dragging a sticky by finger or mouse, and scrolling near an edge
 src/ui/stickyDraft.ts    saving a sticky page a moment after each change
 src/lib/lint.js          the vault tool's linter, copied as is (do not edit; see CLAUDE.md)

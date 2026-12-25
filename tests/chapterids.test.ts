@@ -150,3 +150,9 @@ test('the demo vault has its chapter IDs, by the vault\'s own tool', { skip: !ha
   const out = execFileSync(process.execPath, [path.join(VAULT, 'System', 'Tools', 'chapter-ids.mjs'), path.join(dir, BOOK), '--check'], { encoding: 'utf8' });
   assert.match(out, /every note has its chapter ID/);
 });
+
+test("a new book's first chapters get their IDs at once", () => {
+  const s = (path: string, chapter: number) => ({ path, type: 'scene', chapter, id: '', touched: true });
+  assert.deepEqual([...planChapterIds([s('a', 1), s('b', 2)], [], [], true)], [['a', 'CH-001'], ['b', 'CH-002']]);
+  assert.equal(planChapterIds([s('a', 1), s('b', 2)], []).size, 0);
+});

@@ -317,39 +317,64 @@ export function App() {
     }
   }, [runFlush, create, scenesShown]);
 
-  /** Add a chapter of one scene after chapter `after` (null: after the book's last chapter) and open it for writing.
-   * In the middle of the book, the later chapters move up one (Kyle, 2026-10-22). A new last chapter shows at once and
-   * works offline; one in the middle needs the connection and is one save with the renumbering (2026-11-11). */
-  const onAddChapter = useCallback(async (book: BookEntry, after: number | null, chapterTitle: string): Promise<string | null> => {
-    const cur = snapRef.current;
-    if (!cur) return 'Press Sync first.';
-    const scenes = scenesShown(book);
-    const nums = scenes.map((n) => toNumber(n.data.chapter)).filter((n): n is number => n != null);
-    const last = nums.length ? Math.max(...nums) : 0;
-    const at = after == null || after >= last ? last + 1 : after + 1;
-    if (!navigator.onLine && at <= last) return 'Connect to the internet to add a chapter in the middle of the book: the chapters after it get new numbers.';
-    const inCh = scenes.filter((n) => toNumber(n.data.chapter) === at - 1);
-    const prev = inCh.length ? inCh[inCh.length - 1] : scenes[scenes.length - 1] || null;
-    const next = prev ? scenes[scenes.indexOf(prev) + 1] || null : scenes[0] || null;
-    const title = chapterTitle.trim();
-    const s = { bookFolder: book.folder, title: title || 'Chapter ' + at, chapter: at, chapterTitle: title, order: orderBetween(prev, next), status: 'drafted', body: '' };
-    try {
-      if (at > last) {
-        const made = create('scene', { s, at: new Date().toISOString() });
+  /** New chapters of one scene each after chapter `after` (null: after the book's last chapter; 0: before the first).
+   * In the middle of the book, the later chapters move up (Kyle, 2026-10-22). New last chapters show at once and work
+   * offline, all in one save; one in the middle needs the connection and is one save with the renumbering (2026-11-11).
+   * Answers the first new scene's file. */
+  const putChapters = useCallback(async (book: BookEntry, after: number | null, names: string[], status: string): Promise<string> => {
+    if (!snapRef.current) throw new Error('Press Sync first.');
+    let first = '';
+    const at = new Date().toISOString();
+    for (let i = 0; i < names.length; i++) {
+      const scenes = scenesShown(book);
+      const nums = scenes.map((n) => toNumber(n.data.chapter)).filter((n): n is number => n != null);
+      const last = nums.length ? Math.max(...nums) : 0;
+      const start = after == null || after >= last ? last + 1 : after + 1 + i;
+      const one = (chapter: number, name: string, prev: NoteRecord | null, next: NoteRecord | null) =>
+        ({ bookFolder: book.folder, title: name.trim() || 'Chapter ' + chapter, chapter, chapterTitle: name.trim(), order: orderBetween(prev, next), status, body: '' });
+      if (start > last) {
+        let prev: NoteRecord | null = scenes[scenes.length - 1] || null;
+        const made = create('scene', names.slice(i).map((name, k) => {
+          const s = one(start + k, name, prev, null);
+          prev = { path: '', sha: '', type: 'scene', data: { order: s.order }, body: '', error: null };
+          return { s, at };
+        }));
         runFlush();
-        location.hash = href.write(made.ops[0].path);
-        return null;
+        return first || made.ops[0].path;
       }
+      if (!navigator.onLine) throw new Error('Connect to the internet to add a chapter in the middle of the book: the chapters after it get new numbers.');
+      const before = scenes.filter((n) => { const c = toNumber(n.data.chapter); return c != null && c < start; });
+      const prev = before[before.length - 1] || null;
+      const next = prev ? scenes[scenes.indexOf(prev) + 1] || null : scenes[0] || null;
       // What waits for this book is addressed by file names that are about to change, so it goes up first.
       await beforeRenames(book.folder);
-      const scene = planned('scene', { s, at: new Date().toISOString() }).ops[0];
-      const res = await sendNow(chaptersAction(book.folder, { type: 'room', after: at - 1 }, 'A new chapter ' + at + ' was added in the Sparrow app.', [scene]));
-      location.hash = href.write(res.renames[scene.path] || scene.path);
+      const scene = planned('scene', { s: one(start, names[i], prev, next), at }).ops[0];
+      const res = await sendNow(chaptersAction(book.folder, { type: 'room', after: start - 1 }, 'A new chapter ' + start + ' was added in the Sparrow app.', [scene]));
+      first = first || res.renames[scene.path] || scene.path;
+    }
+    return first;
+  }, [runFlush, beforeRenames, create, planned, sendNow, scenesShown]);
+
+  /** Add a chapter from the writing screen's list and open it for writing. */
+  const onAddChapter = useCallback(async (book: BookEntry, after: number | null, chapterTitle: string): Promise<string | null> => {
+    try {
+      location.hash = href.write(await putChapters(book, after, [chapterTitle], 'drafted'));
       return null;
     } catch (e) {
       return (e as Error).message;
     }
-  }, [runFlush, beforeRenames, create, planned, sendNow, scenesShown]);
+  }, [putChapters]);
+
+  /** Add planned chapters from the sticky-notes Chart, staying on it (Kyle, 2026-12-25: "it should be extremely easy to
+   * make chapters in that section"). */
+  const onPlanChapters = useCallback(async (book: BookEntry, after: number | null, names: string[]): Promise<string | null> => {
+    try {
+      await putChapters(book, after, names, 'planned');
+      return null;
+    } catch (e) {
+      return (e as Error).message;
+    }
+  }, [putChapters]);
 
   /** A card dragged to a new place on the Chapter Grid: give it an order between its new neighbours (and the chapter it went into). */
   const onMove = useCallback((book: BookEntry, path: string, chapter: number | null, chapterTitle: string, before: string | null) => {
@@ -710,7 +735,7 @@ export function App() {
     if (!navigator.onLine) return 'Connect to the internet to move a chapter.';
     const cur = snapRef.current;
     if (!cur) return 'Press Sync first.';
-    const scenes = book.scenes.map((p) => cur.index.notes[p]).filter(Boolean);
+    const scenes = scenesShown(book);
     const nums = scenes.map((n) => toNumber(n.data.chapter)).filter((n): n is number => n != null);
     const last = nums.length ? Math.max(...nums) : 0;
     if (!Number.isInteger(to) || to < 1 || to > last) return 'Choose a chapter number from 1 to ' + last + '.';
@@ -724,7 +749,7 @@ export function App() {
     } catch (e) {
       return (e as Error).message;
     }
-  }, [beforeRenames, sendNow]);
+  }, [beforeRenames, sendNow, scenesShown]);
 
   /** Delete scenes from the chapter list (Kyle, 2026-10-27: "I definitely need an option to hard press it and delete it").
    * Each scene goes to the book's Archive (Restore brings it back). A chapter left with no scenes takes its beats, plan,
@@ -839,7 +864,7 @@ export function App() {
 
   // What the pages are handed: the vault as shown, and the things a page can ask the app to do (`src/app/screens.tsx`).
   const acts: Actions = {
-    onDecide, onMarks, onReply, onJob, onChat, onAddScene, onAddMany, onAddChapter, onMove, onMoveChapter, onDeleteScenes, onRename, onRenameChapter, onRestore,
+    onDecide, onMarks, onReply, onJob, onChat, onAddScene, onAddMany, onAddChapter, onPlanChapters, onMove, onMoveChapter, onDeleteScenes, onRename, onRenameChapter, onRestore,
     onImport, onAddRocket, onCover, onFiles, onWords, onTitles, onRewrite, onRewriteThrough, onTake, onAddTask, onAddTodo, onAddNote, onAddRecipe, onSaveRecipe,
     onWorkflowNote, onResults, onCreateSeries, onCreateBook, onLog, saveDraft, runSync, onSave, onForget,
     foldNotes: (saved) => foldNotes(saved),

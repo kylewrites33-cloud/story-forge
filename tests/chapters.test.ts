@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chapterMove, chapterNotes, chapterShifts, chapterTitleEdits, shiftedText } from '../src/lib/chapters.ts';
+import { chapterMove, chapterNames, chapterNotes, chapterShifts, chapterTitleEdits, shiftedText } from '../src/lib/chapters.ts';
 import { rewriteDone } from '../src/lib/rewrite.ts';
 import { parseTitles, renumberTitles } from '../src/lib/titles.ts';
 import { archivedWhy } from '../src/lib/scenes.ts';
 import { makeNote } from '../src/lib/vault-index.ts';
-import { chaptersAction, deleteAction } from '../src/vault/ops.ts';
+import { chaptersAction, createAction, deleteAction } from '../src/vault/ops.ts';
 import { pushAction } from '../src/vault/push.ts';
 import { MemSource } from './helpers.ts';
 
@@ -176,4 +176,26 @@ test('a deleted chapter leaves the lists, and its title options go to the Archiv
   assert.ok((src.files.get(BOOK + '/Book.md') as string).includes('rewrite_done: [1]\n'));
   assert.deepEqual(parseTitles(src.files.get(BOOK + '/Chapter Titles.md') as string).map((c) => [c.chapter, c.was]), [[1, 'Frost'], [2, '']]);
   assert.deepEqual(renumberTitles(TITLES, (ch) => ch), { text: TITLES, gone: '' });
+});
+
+test('chapter names typed or pasted on the Chart lose their numbers and bullets, not their words', () => {
+  assert.deepEqual(chapterNames('Chapter 1: Frost\n2. Thaw\n\n- Ledger\n# Chapter 4\nChapter 5 The Rope\n1984\nChapterhouse'), ['Frost', 'Thaw', 'Ledger', '', 'The Rope', '1984', 'Chapterhouse']);
+  assert.deepEqual(chapterNames('  '), []);
+});
+
+test("a new book: its first chapters get IDs, and one put in the middle leaves every sticky with its chapter", async () => {
+  const B = 'Series/New/Books/1 New';
+  const board = '---\ntype: sticky-board\ntitle: Sticky Notes\n---\n\n## Chapter 1: One \u00b7 chapter: 1\n- first\n\n## Chapter 2: Two \u00b7 chapter: 2\n- second\n\n## Act 1\n';
+  const src = new MemSource();
+  src.files.set(B + '/Book.md', '---\ntype: book\ntitle: New\n---\n').set(B + '/Sticky Notes.md', board);
+  const s = (title: string, chapter: number, order: number) => ({ s: { bookFolder: B, title, chapter, chapterTitle: title, order, status: 'planned', body: '' }, at: '2026-12-25T00:00:00Z' });
+  await pushAction(src, createAction('scene', [s('One', 1, 1), s('Two', 2, 2)], (await src.tree()).files));
+  const at = (t: string) => [...src.files].find(([p]) => p.endsWith(' ' + t + '.md'))![1];
+  assert.match(at('One'), /chapter_id: CH-001/);
+  assert.match(at('Two'), /chapter_id: CH-002/);
+  const scene = createAction('scene', s('Between', 2, 1.5), (await src.tree()).files).ops[0];
+  await pushAction(src, chaptersAction(B, { type: 'room', after: 1 }, 'x', [scene]));
+  assert.match(at('Two'), /chapter: 3\nchapter_id: CH-002/);
+  assert.match(at('Between'), /chapter: 2\nchapter_id: CH-003/);
+  assert.match(src.files.get(B + '/Sticky Notes.md')!, /## Chapter 1: One \u00b7 chapter: 1\n- first\n\n## Chapter 3: Two \u00b7 chapter: 3\n- second/);
 });

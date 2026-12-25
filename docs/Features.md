@@ -2590,6 +2590,21 @@ colored by te wider context?)", and "go" to the plan for it. Two levels:
   one's (the board's subplot order; "Put it first" on a subplot changes it), and the dot on a beat gives it another. Only
   a beat given its own subplot has a `Subplot:` line in the beats note; renaming a subplot renames it there too. The dots
   on a chapter's name on the Chart are its beats' colours.
+- **Making chapters here** (Kyle, 2026-12-25, on the Chart of a book with none: "where are the chapters", then "it should
+  be extremely easy to make chapters in that section. think good ui/ux"): the Chart is always about chapters. Its foot is
+  a line that is always open, "Chapter 4" and a box: a name, return, and it is ready for the next, the keyboard staying up.
+  Add with no name makes a chapter with none. A pasted list (one name a line; "Chapter 3:", numbers and bullets come off)
+  is shown first, then added in one press. "+ Chapter" at the top goes to that line in a long book. The dots beside a
+  chapter's name open its box: its name, its place in the book, Add a chapter above or below (a line right there), and
+  Delete (as in the Write list: to the Archive, its stickies to No chapter yet). These are the book's real chapters, made
+  by the Write list's own actions (`putChapters` in `src/ui/App.tsx`), as `planned` ones, and the page stays on the Chart.
+  New last chapters work offline; the rest need the connection. A book with no chapters opens on that line; columns made
+  before (three acts) are on the Wall, their stickies in the tray.
+- Each book's board is a page of its own (`key` in `src/app/screens.tsx`): before 2026-12-25 going straight from one book's
+  Sticky notes to another's kept the first book's board on screen.
+- **A new book's chapters have their IDs from the first save** (before, a book started in the app had none until the
+  vault's own check gave them), so a sticky stays with its chapter when another is put in before it. A board still kept by
+  number (`chapter: 2`) follows a renumbering in the same save (`renumberBoard`), and takes the ID once there is one.
 - **The Wall**: the loose pile, columns of ideas with no chapter. The view is kept per device (`PREF.stickyView`).
 - Wall columns are renamed, moved, added after and taken off (only when empty) from their name. Subplots ("lanes" in the
   file) have a name and one of seven colours; a sticky with none is the classic yellow, so a new subplot takes pink, blue,

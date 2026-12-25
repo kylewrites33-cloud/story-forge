@@ -173,6 +173,21 @@ export function withChapters(b: Board, chapters: BoardChapter[]): Board {
   return { lanes: out.lanes, columns: rows.concat(out.columns.filter((c) => !taken.has(c))) };
 }
 
+/** A board's text after the book's chapters get new numbers, for headings still kept by number (a book with no chapter
+ * IDs yet). A chapter that is gone leaves its stickies in a loose column. Null when nothing changes. */
+export function renumberBoard(body: string, map: (ch: number) => number | null): string | null {
+  const b = parseBoard(body);
+  let changed = false;
+  b.columns.forEach((c) => {
+    if (!c.chapter || !/^\d+$/.test(c.chapter)) return;
+    const was = Number(c.chapter), to = map(was);
+    if (to === was) return;
+    changed = true;
+    if (to == null) { delete c.chapter; c.name = 'From ' + c.name; } else { c.chapter = String(to); c.name = c.name.replace(/^Chapter \d+/, 'Chapter ' + to); }
+  });
+  return changed ? boardText(b) : null;
+}
+
 /** The subplots a column's stickies have, in the board's order. */
 export function lanesIn(b: Board, col: Column | undefined): string[] {
   return b.lanes.map((l) => l.name).filter((n) => Boolean(col && col.notes.some((s) => s.lane === n)));
