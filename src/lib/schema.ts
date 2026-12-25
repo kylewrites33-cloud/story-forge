@@ -88,6 +88,8 @@ EXTRA_TYPES.push('book-look');
 EXTRA_TYPES.push('book-layout');
 // Kyle's choices from his phone, put in when the book is opened (Sparrow Pocket, 2026-11-21; src/vault/phone.ts).
 EXTRA_TYPES.push('phone-choices');
+// The book's sticky-notes board (2026-12-25; src/lib/stickies.ts).
+EXTRA_TYPES.push('sticky-board');
 
 /** Everything the app indexes: the boards' types and the writing screen's extra ones. */
 export function appTypes(schema: Schema, phase: number): string[] {

@@ -90,6 +90,7 @@ export const PAGES = [
   { id: 'steps', of: 'book', title: 'Steps', icon: 'outline', room: 'plan', to: (folder: string) => href.flow(folder), where: 'Workflow mode',
     tells: (t: Telling) => ({ lines: t.route.name === 'flow' ? ['In Workflow mode' + (t.route.step ? ', on step ' + t.route.step : t.route.stage ? ', on stage ' + t.route.stage : ', on its home') + ' of the workflow (System/Workflow.md). Results are idea notes with `step`; Kyle keeps, puts off or drops them.'] : [] }) },
   { id: 'chapter-grid', of: 'book', title: 'Chapter Grid', icon: 'grid', room: 'plan', to: (folder: string) => href.book(folder), tool: 1, tells: scenesOf },
+  { id: 'stickies', of: 'book', title: 'Sticky notes', icon: 'note', room: 'plan', to: board('stickies'), tool: 20 },
   { id: 'ideas', of: 'book', title: 'Ideas', icon: 'idea', room: 'plan', to: (folder: string) => href.ideas(folder), tool: 2,
     tells: (t: Telling) => { const pl = piles(notesOf(t.index, t.book ? t.book.ideas : [])); return { notes: PILES.flatMap((x) => pl[x.key] || []) }; } },
   { id: 'story-juice', of: 'book', title: 'Story Juice', icon: 'juice', room: 'plan', to: board('story-juice'), when: 'schema', tool: 3, tells: boardOf('story-juice') },

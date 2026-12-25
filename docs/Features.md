@@ -2561,3 +2561,26 @@ preview, the download and `sf compile --epub` show the same.
   a browser, those Kindle nudges showed a small drop cap with a gap after it and the next paragraph tucked beside it;
   a Kindle draws them as Vellum meant. The Vellum heading's number now sits in a 2em block of its own and the title
   is set at 1.2 line spacing, so they match Vellum's at any reader line spacing.
+
+## Sticky notes (2026-12-25)
+
+Kyle, 2026-12-25: "im wanting sparrow to have some kind of sticky notes section for planning. similar to how movie script
+writers use sticky notes, or perhaps similar to how jk rowling plots ... that you can work in and build in". Plan room,
+Sticky notes (`#/board/stickies/<book>`, `src/ui/Stickies.tsx`, `src/lib/stickies.ts`). One note per book,
+`<book>/Sticky Notes.md` (type `sticky-board`), holds every sticky, so the Wall and the Grid are two views of the same
+stickies and nothing is ever copied twice.
+- Wall: columns of stickies, like a screenwriter's corkboard. Grid: the same columns as rows down the side and a column
+  for each subplot, like Rowling's plot chart, with a "No subplot" column for stickies without one. The view is kept per
+  device (`PREF.stickyView`).
+- A new board starts with a column for each chapter, three acts, or one column. Columns (rows on the Grid) are renamed,
+  moved, added after and taken off (only when empty) from their name. Subplots ("lanes" in the file) have a name and one
+  of seven colours; a sticky with none is the classic yellow, so a new subplot takes pink, blue, green and so on first.
+  Taking a subplot off keeps its stickies.
+- Press a sticky to change its words, subplot or column, move it earlier or later, or delete it (asks once in the box).
+  Drag it by its handle to another column or square (a finger, from the handle only, so swiping still scrolls the page;
+  a mouse, from anywhere on it); the board scrolls when the sticky nears an edge. On the Grid a drop changes the
+  subplot too.
+- Saved a moment and a half after each change, through the same saving as the chapter plan (merged line by line with
+  what changed elsewhere), and kept on the device until it is in the vault.
+- The team may add a sticky only when Kyle asks, at the end of a column with `by: <roster name>`; the sticky shows the
+  name, and Kyle's own change to its words makes it his (the name comes off). Vault skill `sticky-notes` has the format.

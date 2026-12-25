@@ -55,6 +55,7 @@ import { ChapterGrid, NoteView } from '../ui/screens.tsx';
 import { SeeingBoard } from '../ui/Seeing.tsx';
 import { SessionsScreen, SessionView } from '../ui/Sessions.tsx';
 import { SettingsScreen } from '../ui/SettingsScreen.tsx';
+import { StickyBoard } from '../ui/Stickies.tsx';
 import { StoryBoardScreen } from '../ui/StoryBoards.tsx';
 import { TastePage } from '../ui/Taste.tsx';
 import { HistoryScreen, MemberPage, SkillsScreen, TeamScreen } from '../ui/Team.tsx';
@@ -188,6 +189,7 @@ export const BOOK_SCREENS: Record<IdOf<'book'>, (app: AppCtx, book: BookEntry, r
       source={source} onJob={source.commit ? act.onJob : undefined}
       onRename={source.commit ? act.onRename : undefined} onImport={source.commit ? act.onImport : undefined} />
   ),
+  stickies: ({ source, schema, index }, book) => <StickyBoard source={source} schema={schema} index={index} book={book} canSave={Boolean(source.commit)} />,
   ideas: ({ source, schema, index, waiting, act }, book) => <IdeasBoard schema={schema} index={index} book={book} waiting={waiting} onDecide={act.onDecide} onJob={source.commit ? act.onJob : undefined} />,
   'story-juice': story('story-juice'),
   'beat-sheet': story('beat-sheet'),

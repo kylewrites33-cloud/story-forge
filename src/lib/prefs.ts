@@ -96,6 +96,7 @@ export const PREF = {
   tensionTab: 'story-forge.tension-tab',
   matrixShow: 'story-forge.matrix-show',
   plotGridMode: 'story-forge.plot-grid-mode',
+  stickyView: 'story-forge.sticky-view', // Sticky notes: wall or grid
   promisesSettled: 'story-forge.promises-settled',
   castWebFocus: 'sf-castweb-focus:', // per book
   todoView: 'story-forge.todo-view',

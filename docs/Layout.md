@@ -95,12 +95,14 @@ src/ui/Taste.tsx         the Taste page: Taste Profile, Style Fingerprint and th
 src/lib/seeing.ts        what the seeing-the-book pages share: story scenes in order, a book's or series' notes of a type
 src/lib/promises.ts      Promises board: lanes of planted, reinforced and paid scenes; promiseWarnings
 src/lib/plotgrid.ts      Plot Grid: threads or cast by scene, gaps, the threads toggle; plotGapWarnings
+src/lib/stickies.ts      Sticky notes: the board's format (columns, lanes, stickies) and every change to it
 src/lib/timeline.ts      Timeline: scenes by story day, flashbacks, time jumps, scenes with no day
 src/lib/themes.ts        Themes heatmap: keyword counts per chapter, cards that link a theme, the matching lines
 src/lib/castweb.ts       Cast web: presence, relationships and how tense they are, one character's ties in two columns
 src/ui/Seeing.tsx        which of the five seeing pages to show (their names and addresses are in src/app/pages.ts)
 src/ui/SeeingParts.tsx   their shared head, scene header rows by chapter and warning list
 src/ui/Promises.tsx, PlotGrid.tsx, Timeline.tsx, Themes.tsx, CastWeb.tsx   the five pages
+src/ui/Stickies.tsx      the Sticky notes page (Plan room): Wall and Grid, the sticky, column and subplot boxes, dragging
 src/lib/lint.js          the vault tool's linter, copied as is (do not edit; see CLAUDE.md)
 src/lib/lintcheck.ts     Check (AI phrases): the linter on the page's Markdown, flags mapped onto the page, grades, chapter score
 src/lib/options.ts       Options for a passage: the passage, the options job, its answers, the swap
