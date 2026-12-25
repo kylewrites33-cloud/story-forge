@@ -2567,18 +2567,32 @@ preview, the download and `sf compile --epub` show the same.
 Kyle, 2026-12-25: "im wanting sparrow to have some kind of sticky notes section for planning. similar to how movie script
 writers use sticky notes, or perhaps similar to how jk rowling plots ... that you can work in and build in". Plan room,
 Sticky notes (`#/board/stickies/<book>`, `src/ui/Stickies.tsx`, `src/lib/stickies.ts`). One note per book,
-`<book>/Sticky Notes.md` (type `sticky-board`), holds every sticky, so the Wall and the Grid are two views of the same
+`<book>/Sticky Notes.md` (type `sticky-board`), holds every sticky, so the Chart and the Wall are two views of the same
 stickies and nothing is ever copied twice.
-- Wall: columns of stickies, like a screenwriter's corkboard. Grid: the same columns as rows down the side and a column
-  for each subplot, like Rowling's plot chart, with a "No subplot" column for stickies without one. The view is kept per
-  device (`PREF.stickyView`).
-- A new board starts with a column for each chapter, three acts, or one column. Columns (rows on the Grid) are renamed,
-  moved, added after and taken off (only when empty) from their name. Subplots ("lanes" in the file) have a name and one
-  of seven colours; a sticky with none is the classic yellow, so a new subplot takes pink, blue, green and so on first.
-  Taking a subplot off keeps its stickies.
+
+Later the same day Kyle chose the shape: "your original prob makes the most sense, except it needs rowlings chapter
+thing. or rowlings subplots stuff? and then we need a way to do each chapters beat sheet in stickies (prob also auto
+colored by te wider context?)", and "go" to the plan for it. Two levels:
+- **The Chart** (the page opens on it): a row for every chapter of the book, a column for each subplot, and "No subplot"
+  when a chapter has a sticky without one. The rows come from the book itself, so they follow when a chapter is added, moved or
+  renamed; a row is tied to its chapter by `chapter_id` in the file's heading, and an empty row is not written down. A
+  chapter taken out of the book keeps its stickies, with the loose ones. Ideas with no chapter sit in the "No chapter
+  yet" tray, which stays on screen while the chart scrolls; dropping one on a square sets its chapter and subplot, on a
+  chapter's name only its chapter.
+- **A chapter's beats** (press its name on the Chart; `src/ui/StickyBeats.tsx`): the beats of Beats mode and Pocket, as
+  stickies in order, never a copy. Drag to reorder, press to change the name or what happens, add, delete (a copy goes to
+  the book's Archive first). Kyle's planning notes stay in Beats mode, one press away.
+- **Colour**: a beat takes its chapter's subplot colour. With two or more subplots in the row, beats start in the first
+  one's (the board's subplot order; "Put it first" on a subplot changes it), and the dot on a beat gives it another. Only
+  a beat given its own subplot has a `Subplot:` line in the beats note; renaming a subplot renames it there too. The dots
+  on a chapter's name on the Chart are its beats' colours.
+- **The Wall**: the loose pile, columns of ideas with no chapter. The view is kept per device (`PREF.stickyView`).
+- Wall columns are renamed, moved, added after and taken off (only when empty) from their name. Subplots ("lanes" in the
+  file) have a name and one of seven colours; a sticky with none is the classic yellow, so a new subplot takes pink, blue,
+  green and so on first. Taking a subplot off keeps its stickies.
 - Press a sticky to change its words, subplot or column, move it earlier or later, or delete it (asks once in the box).
   Drag it by its handle to another column or square (a finger, from the handle only, so swiping still scrolls the page;
-  a mouse, from anywhere on it); the board scrolls when the sticky nears an edge. On the Grid a drop changes the
+  a mouse, from anywhere on it); the board scrolls when the sticky nears an edge. On the Chart a drop changes the
   subplot too.
 - Saved a moment and a half after each change, through the same saving as the chapter plan (merged line by line with
   what changed elsewhere), and kept on the device until it is in the vault.

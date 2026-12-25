@@ -12,6 +12,11 @@
 //   - Basil turns the quest down · lane: Main plot
 //   - Rue's first visit · lane: Romance · by: Story Specialist
 //
+// Since the same day a column can be one of the book's chapters: `## Chapter 7: Ding · chapter: CH-007` (Kyle: "it needs
+// rowlings chapter thing"). The chart's rows are the book's real chapters, so the heading's words are only a label, the
+// ID says which chapter it is, and a chapter with no stickies has no heading at all. The other columns are the Wall,
+// the loose pile. A beat's colour is worked out here too (`beatLane`): its own subplot, else its chapter's.
+//
 // A sticky is one line. Kyle's have no `by:`; one the team adds names its agent, so he can tell them apart.
 import { Frontmatter } from './frontmatter.js';
 import type { NoteRecord } from './types.ts';
@@ -31,7 +36,16 @@ export type StickyColour = typeof STICKY_COLOURS[number];
 
 export interface Lane { name: string; colour: StickyColour }
 export interface Sticky { text: string; lane: string; by: string }
-export interface Column { name: string; notes: Sticky[] }
+export interface Column {
+  name: string;
+  notes: Sticky[];
+  /** The chapter this column is (its CH-007, or its number in a book with no IDs yet); left out for a loose column. */
+  chapter?: string;
+  /** Set by `withChapters` when the book has that chapter now: its number. Never saved. */
+  live?: number;
+}
+/** A chapter of the book, as the chart needs it. */
+export interface BoardChapter { key: string; num: number; label: string }
 export interface Board { lanes: Lane[]; columns: Column[] }
 /** Where a sticky is: its column and its place in it. */
 export interface Spot { col: number; i: number }
@@ -73,7 +87,12 @@ export function parseBoard(body: string): Board {
       continue;
     }
     const hm = /^##\s+(.*)$/.exec(line);
-    if (hm) { col = { name: hm[1].trim(), notes: [] }; columns.push(col); continue; }
+    if (hm) {
+      const cm = /^(.*?)\s+·\s+chapter:\s*(\S+)$/i.exec(hm[1].trim());
+      col = cm ? { name: cm[1].trim(), notes: [], chapter: cm[2] } : { name: hm[1].trim(), notes: [] };
+      columns.push(col);
+      continue;
+    }
     const nm = /^[-*]\s+(.*)$/.exec(line);
     if (!nm) continue;
     if (!col) { col = { name: 'Notes', notes: [] }; columns.push(col); }
@@ -98,14 +117,63 @@ export function boardText(b: Board): string {
   const out: string[] = [];
   if (b.lanes.length) out.push('Lanes: ' + b.lanes.map((l) => l.name + ' = ' + l.colour).join(SEP), '');
   b.columns.forEach((c) => {
-    out.push('## ' + (oneLine(c.name) || 'Untitled'));
+    if (c.chapter && !c.notes.length) return;
+    out.push('## ' + (oneLine(c.name) || 'Untitled') + (c.chapter ? SEP + 'chapter: ' + c.chapter : ''));
     c.notes.forEach((n) => out.push('- ' + oneLine(n.text) + (n.lane ? SEP + 'lane: ' + n.lane : '') + (n.by ? SEP + 'by: ' + n.by : '')));
     out.push('');
   });
   return '\n' + out.join('\n').replace(/\n+$/, '') + '\n';
 }
 
-const copy = (b: Board): Board => ({ lanes: b.lanes.map((l) => ({ ...l })), columns: b.columns.map((c) => ({ name: c.name, notes: c.notes.map((n) => ({ ...n })) })) });
+const copy = (b: Board): Board => ({ lanes: b.lanes.map((l) => ({ ...l })), columns: b.columns.map((c) => ({ ...c, notes: c.notes.map((n) => ({ ...n })) })) });
+
+/** The board with a column for every chapter the book has now, in the book's order and under its present name, then the
+ * loose columns. A column headed "Chapter 7: ..." from before chapters were tied to the book is that chapter. A column
+ * whose chapter the book no longer has stays with the loose ones, so its stickies are never out of sight. */
+export function withChapters(b: Board, chapters: BoardChapter[]): Board {
+  const out = copy(b);
+  out.columns.forEach((c) => { delete c.live; });
+  if (!chapters.length) return out;
+  const taken = new Set<Column>();
+  const rows = chapters.map((ch): Column => {
+    const mine = out.columns.filter((c) => {
+      if (taken.has(c)) return false;
+      if (c.chapter) return c.chapter === ch.key || c.chapter === String(ch.num);
+      const m = /^Chapter (\d+)(?::|$)/.exec(c.name);
+      return Boolean(m && Number(m[1]) === ch.num);
+    });
+    mine.forEach((c) => taken.add(c));
+    return { name: ch.label, notes: mine.flatMap((c) => c.notes), chapter: ch.key, live: ch.num };
+  });
+  return { lanes: out.lanes, columns: rows.concat(out.columns.filter((c) => !taken.has(c))) };
+}
+
+/** The subplots a column's stickies have, in the board's order. */
+export function lanesIn(b: Board, col: Column | undefined): string[] {
+  return b.lanes.map((l) => l.name).filter((n) => Boolean(col && col.notes.some((s) => s.lane === n)));
+}
+
+/** The subplot that colours a beat: its own when the board has it, else the first of its chapter's subplots in the
+ * board's order (the main plot, when it is listed first and the chapter has it), else none. */
+export function beatLane(b: Board, col: Column | undefined, subplot: string | undefined): string {
+  if (subplot && b.lanes.some((l) => l.name === subplot)) return subplot;
+  return lanesIn(b, col)[0] || '';
+}
+
+/** The subplot one press gives a beat: the next of its chapter's subplots, or of all the board's when the chapter has
+ * fewer than two. '' when the board has none. */
+export function nextBeatLane(b: Board, col: Column | undefined, now: string): string {
+  const own = lanesIn(b, col);
+  const list = own.length > 1 ? own : b.lanes.map((l) => l.name);
+  return list.length ? list[(list.indexOf(now) + 1) % list.length] : '';
+}
+
+/** Where a sticky with no chapter goes: the last loose column, or a new one named Ideas when there is none. */
+export function looseColumn(b: Board): { board: Board; col: number } {
+  for (let i = b.columns.length - 1; i >= 0; i--) if (b.columns[i].live == null) return { board: b, col: i };
+  const board = addColumn(b, 'Ideas');
+  return { board, col: board.columns.length - 1 };
+}
 
 /** A board to start from: one column for each name given (the book's chapters, or three acts). */
 export function startBoard(names: string[]): Board {
@@ -127,7 +195,7 @@ export function renameColumn(b: Board, col: number, name: string): Board {
 /** A column moved one place left (-1) or right (+1), its stickies with it. */
 export function shiftColumn(b: Board, col: number, by: -1 | 1): Board {
   const to = col + by;
-  if (!b.columns[col] || to < 0 || to >= b.columns.length) return b;
+  if (!b.columns[col] || !b.columns[to] || b.columns[col].live != null || b.columns[to].live != null) return b;
   const out = copy(b);
   const [c] = out.columns.splice(col, 1);
   out.columns.splice(to, 0, c);
@@ -136,7 +204,7 @@ export function shiftColumn(b: Board, col: number, by: -1 | 1): Board {
 
 /** A column taken off. Only an empty one: Kyle moves or deletes its stickies first, so none goes by surprise. */
 export function removeColumn(b: Board, col: number): Board {
-  if (!b.columns[col] || b.columns[col].notes.length) return b;
+  if (!b.columns[col] || b.columns[col].live != null || b.columns[col].notes.length) return b;
   const out = copy(b);
   out.columns.splice(col, 1);
   return out;
@@ -159,6 +227,15 @@ export function editLane(b: Board, name: string, to: { name?: string; colour?: S
   const out = copy(b);
   out.lanes = out.lanes.map((l) => (l.name === name ? { name: next, colour: to.colour || l.colour } : l));
   out.columns.forEach((c) => c.notes.forEach((s) => { if (s.lane === name) s.lane = next; }));
+  return out;
+}
+
+/** A lane put first: the main plot, which colours a chapter's beats when the chapter has more than one subplot. */
+export function firstLane(b: Board, name: string): Board {
+  const lane = b.lanes.find((l) => l.name === name);
+  if (!lane || b.lanes[0] === lane) return b;
+  const out = copy(b);
+  out.lanes = [{ ...lane }].concat(out.lanes.filter((l) => l.name !== name));
   return out;
 }
 

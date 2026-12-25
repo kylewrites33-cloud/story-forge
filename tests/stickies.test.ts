@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addColumn, addLane, addSticky, boardText, cell, cellSpot, editLane, editSticky, moveSticky, parseBoard, removeColumn,
-  removeLane, removeSticky, shiftColumn, startBoard, stickyHead, stickyPath
+  addColumn, addLane, addSticky, beatLane, boardText, cell, cellSpot, editLane, editSticky, firstLane, looseColumn, moveSticky, nextBeatLane, parseBoard, removeColumn,
+  removeLane, removeSticky, shiftColumn, startBoard, stickyHead, stickyPath, withChapters
 } from '../src/lib/stickies.ts';
 
 const BOOK = 'Series/Ember Road/Books/1 Ash Bell';
@@ -89,4 +89,61 @@ test('the grid: a square holds one column\'s stickies in one lane', () => {
   assert.deepEqual(cellSpot(b, 0, 'Main plot', null), { col: 0, i: 1 });
   assert.deepEqual(cellSpot(b, 1, 'Romance', null), { col: 1, i: 1 });
   assert.deepEqual(cellSpot(b, 0, 'Romance', 1), { col: 0, i: 1 });
+});
+
+const CHAPTERS = [{ key: 'CH-001', num: 1, label: 'Chapter 1: Frost' }, { key: 'CH-004', num: 2, label: 'Chapter 2: Thaw' }];
+
+test('the chart has a row for every chapter of the book, and an empty one is never written down', () => {
+  const b = withChapters(parseBoard(BODY), CHAPTERS);
+  assert.deepEqual(b.columns.map((c) => [c.name, c.live]), [['Chapter 1: Frost', 1], ['Chapter 2: Thaw', 2], ['Act 1', undefined], ['Act 2', undefined]]);
+  assert.equal(boardText(b), BODY);
+});
+
+test('a sticky on a chapter stays with it when the chapter is moved or renamed', () => {
+  const b = moveSticky(withChapters(parseBoard(BODY), CHAPTERS), { col: 2, i: 1 }, { col: 1, i: 0 }, 'Main plot');
+  const text = boardText(b);
+  assert.match(text, /## Chapter 2: Thaw · chapter: CH-004\n- Rue's first visit · lane: Main plot · by: Story Specialist/);
+  const moved = withChapters(parseBoard(text), [{ key: 'CH-004', num: 1, label: 'Chapter 1: Melt' }, { key: 'CH-001', num: 2, label: 'Chapter 2: Frost' }]);
+  assert.equal(moved.columns[0].name, 'Chapter 1: Melt');
+  assert.equal(moved.columns[0].notes.length, 1);
+  assert.equal(moved.columns[1].notes.length, 0);
+});
+
+test('a chapter the book no longer has keeps its stickies, with the loose ones', () => {
+  const text = '## Chapter 9: Gone · chapter: CH-009\n- Keep me\n';
+  const b = withChapters(parseBoard(text), CHAPTERS);
+  assert.equal(b.columns[2].live, undefined);
+  assert.equal(b.columns[2].notes[0].text, 'Keep me');
+  assert.match(boardText(b), /## Chapter 9: Gone · chapter: CH-009\n- Keep me/);
+});
+
+test('a column headed "Chapter 2: ..." from before is that chapter; "Chapter 20" is not', () => {
+  const b = withChapters(parseBoard('## Chapter 2: Old name\n- A\n\n## Chapter 20\n- B\n'), CHAPTERS);
+  assert.equal(b.columns[1].notes[0].text, 'A');
+  assert.equal(b.columns.length, 3);
+  assert.equal(b.columns[2].notes[0].text, 'B');
+});
+
+test('chapter rows are not moved or taken off, and nothing loose is moved in among them', () => {
+  const b = withChapters(parseBoard(BODY), CHAPTERS);
+  assert.equal(shiftColumn(b, 2, -1), b);
+  assert.equal(shiftColumn(b, 0, 1), b);
+  assert.equal(removeColumn(b, 0), b);
+  assert.equal(looseColumn(b).col, 3);
+  const none = looseColumn(withChapters(parseBoard(''), CHAPTERS));
+  assert.equal(none.board.columns[none.col].name, 'Ideas');
+});
+
+test('a beat takes its own subplot, else its chapter\'s first in the board\'s order', () => {
+  const b = parseBoard('Lanes: Main plot = yellow · Romance = pink · Mystery = blue\n\n## One\n- a · lane: Romance\n\n## Two\n- b · lane: Romance\n- c · lane: Main plot\n\n## Three\n');
+  const [one, two, three] = b.columns;
+  assert.equal(beatLane(b, one, undefined), 'Romance');
+  assert.equal(beatLane(b, two, undefined), 'Main plot');
+  assert.equal(beatLane(b, three, undefined), '');
+  assert.equal(beatLane(b, one, 'Mystery'), 'Mystery');
+  assert.equal(beatLane(b, one, 'Taken off'), 'Romance', 'a subplot the board no longer has is not used');
+  assert.equal(nextBeatLane(b, two, 'Main plot'), 'Romance');
+  assert.equal(nextBeatLane(b, two, 'Romance'), 'Main plot', 'one press goes round the chapter\'s own subplots');
+  assert.equal(nextBeatLane(b, one, 'Romance'), 'Mystery', 'a chapter with one goes round them all');
+  assert.equal(beatLane(firstLane(b, 'Romance'), two, undefined), 'Romance');
 });
