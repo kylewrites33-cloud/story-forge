@@ -1449,7 +1449,7 @@ button.link.inline { min-height: 0; display: inline; align-self: auto; font-size
 .sk-beats .sk-open { padding-bottom: 46px; justify-content: flex-start; }
 .sk-beats .sk-text b { display: block; margin-bottom: 4px; }
 .sk-beats .sk-add { min-height: 130px; }
-.sk-tag { position: absolute; left: 6px; bottom: 2px; max-width: calc(100% - 12px); min-height: 44px; display: flex; align-items: center; gap: 7px; padding: 4px 6px; background: transparent; border: none; color: var(--text); font-size: 0.85rem; }
+.sk-tag { position: absolute; left: 6px; bottom: 2px; max-width: calc(100% - 42px); min-height: 44px; display: flex; align-items: center; gap: 7px; padding: 4px 6px; background: transparent; border: none; color: var(--text); font-size: 0.85rem; }
 .sk-tag i { flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--sk); border: 1px solid color-mix(in srgb, var(--sk) 50%, var(--text)); box-sizing: border-box; }
 .sk-tag span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sk-starts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
@@ -1461,6 +1461,9 @@ button.link.inline { min-height: 0; display: inline; align-self: auto; font-size
 .sk-sheet input[type="text"], .sk-sheet select { width: 100%; min-height: 44px; box-sizing: border-box; padding: 8px 12px; font: inherit; font-size: 1rem; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
 .sk-edit { width: 100%; box-sizing: border-box; font: inherit; font-size: 1.05rem; padding: 12px; border-radius: 6px; resize: vertical;
   background: color-mix(in srgb, var(--sk) var(--sk-mix), var(--surface)); border: 1px solid color-mix(in srgb, var(--sk) 55%, var(--line)); color: var(--text); }
+.sk-notes { font-size: 1rem; line-height: 1.45; background: var(--surface); border-color: var(--line); }
+/* The mark that says a sticky has notes behind it: three small lines in its corner, under the handle. */
+.sk-mark { position: absolute; right: 12px; bottom: 9px; fill: none; stroke: var(--text); stroke-width: 1.5; stroke-linecap: round; opacity: 0.5; pointer-events: none; }
 .sk-label { margin: 14px 0 6px; font-weight: 600; color: var(--muted); font-size: 0.9rem; }
 .sk-pick { display: flex; flex-wrap: wrap; gap: 8px; }
 .sk-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
