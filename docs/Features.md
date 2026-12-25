@@ -2590,6 +2590,10 @@ colored by te wider context?)", and "go" to the plan for it. Two levels:
 - Wall columns are renamed, moved, added after and taken off (only when empty) from their name. Subplots ("lanes" in the
   file) have a name and one of seven colours; a sticky with none is the classic yellow, so a new subplot takes pink, blue,
   green and so on first. Taking a subplot off keeps its stickies.
+- **Notes behind a sticky** (Kyle, 2026-12-25: "Is there an unobtrusive way to put in notes on each one"): the box a sticky
+  opens has a Notes field, any length; three small lines in the sticky's corner say it has some. Kept as `  > ` lines
+  under the sticky in the file. A beat's Notes field is the beat's planning notes, the same ones as in Beats mode and
+  Pocket. A press outside the box keeps what was typed (Cancel does not), and nothing arriving from elsewhere closes it.
 - Press a sticky to change its words, subplot or column, move it earlier or later, or delete it (asks once in the box).
   Drag it by its handle to another column or square (a finger, from the handle only, so swiping still scrolls the page;
   a mouse, from anywhere on it); the board scrolls when the sticky nears an edge. On the Chart a drop changes the

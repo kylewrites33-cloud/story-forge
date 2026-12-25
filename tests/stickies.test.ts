@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   addColumn, addLane, addSticky, beatLane, boardText, cell, cellSpot, editLane, editSticky, firstLane, looseColumn, moveSticky, nextBeatLane, parseBoard, removeColumn,
-  removeLane, removeSticky, shiftColumn, startBoard, stickyHead, stickyPath, withChapters
+  removeLane, removeSticky, shiftColumn, startBoard, stickyCount, stickyHead, stickyPath, withChapters
 } from '../src/lib/stickies.ts';
 
 const BOOK = 'Series/Ember Road/Books/1 Ash Bell';
@@ -146,4 +146,24 @@ test('a beat takes its own subplot, else its chapter\'s first in the board\'s or
   assert.equal(nextBeatLane(b, two, 'Romance'), 'Main plot', 'one press goes round the chapter\'s own subplots');
   assert.equal(nextBeatLane(b, one, 'Romance'), 'Mystery', 'a chapter with one goes round them all');
   assert.equal(beatLane(firstLane(b, 'Romance'), two, undefined), 'Romance');
+});
+
+test('a sticky\'s notes stay behind it, whatever he writes in them', () => {
+  const notes = 'She already knows.\n\n- not a sticky\n## not a heading\n  indented\nLanes: no · lane: X\n> quoted';
+  const b = editSticky(parseBoard(BODY), { col: 0, i: 0 }, { notes: '\n' + notes + '\n\n' });
+  assert.equal(b.columns[0].notes[0].notes, notes);
+  const text = boardText(b);
+  assert.deepEqual(parseBoard(text), b);
+  assert.equal(boardText(parseBoard(text)), text);
+  assert.equal(stickyCount(parseBoard(text)), stickyCount(parseBoard(BODY)));
+  const moved = moveSticky(b, { col: 0, i: 0 }, { col: 1, i: 0 });
+  assert.equal(moved.columns[1].notes[0].notes, notes, 'they go with it when it moves');
+  assert.equal(boardText(editSticky(b, { col: 0, i: 0 }, { notes: ' \n' })), BODY, 'and leave no trace when cleared');
+});
+
+test('notes on a team sticky do not make it his; a new sticky can have notes from the start', () => {
+  const at = { col: 0, i: 0 };
+  const b = addSticky(startBoard(['One']), 0, 'An idea', '', 'Writer', 'why');
+  assert.deepEqual(b.columns[0].notes[0], { text: 'An idea', lane: '', by: 'Writer', notes: 'why' });
+  assert.equal(editSticky(b, at, { text: 'An idea', notes: 'more' }).columns[0].notes[0].by, 'Writer');
 });

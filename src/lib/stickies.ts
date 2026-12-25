@@ -17,7 +17,15 @@
 // ID says which chapter it is, and a chapter with no stickies has no heading at all. The other columns are the Wall,
 // the loose pile. A beat's colour is worked out here too (`beatLane`): its own subplot, else its chapter's.
 //
-// A sticky is one line. Kyle's have no `by:`; one the team adds names its agent, so he can tell them apart.
+// A sticky is one line. Kyle's have no `by:`; one the team adds names its agent, so he can tell them apart. Its notes
+// (Kyle, 2026-12-25: "Is there an unobtrusive way to put in notes on each one") sit under it as quoted lines, so nothing
+// he writes in them can be read as another sticky or a heading:
+//
+//   - Rue's first visit · lane: Romance
+//     > She already knows about the quest.
+//     >
+//     > Maybe the teapot is hers?
+import { tidyNotes } from './beats.ts';
 import { Frontmatter } from './frontmatter.js';
 import type { NoteRecord } from './types.ts';
 
@@ -35,7 +43,11 @@ const nextColour = (lanes: Lane[]): StickyColour => {
 export type StickyColour = typeof STICKY_COLOURS[number];
 
 export interface Lane { name: string; colour: StickyColour }
-export interface Sticky { text: string; lane: string; by: string }
+export interface Sticky {
+  text: string; lane: string; by: string;
+  /** What is written behind the sticky, lines kept; left out when there is nothing. */
+  notes?: string;
+}
 export interface Column {
   name: string;
   notes: Sticky[];
@@ -72,9 +84,13 @@ export function parseBoard(body: string): Board {
   const lanes: Lane[] = [];
   const columns: Column[] = [];
   let col: Column | null = null;
+  let last: Sticky | null = null;
   for (const raw of (body || '').split('\n')) {
     const line = raw.trim();
     if (!line) continue;
+    const qm = /^\s+>(?: (.*))?$/.exec(raw);
+    if (qm && last) { last.notes = (last.notes == null ? '' : last.notes + '\n') + (qm[1] || ''); continue; }
+    last = null;
     const lm = /^Lanes:\s*(.*)$/i.exec(line);
     if (lm && !col) {
       lm[1].split(/\s+·\s+/).forEach((part) => {
@@ -107,8 +123,14 @@ export function parseBoard(body: string): Board {
     const text = parts.join(SEP).trim();
     if (!text) continue;
     if (lane && !lanes.some((l) => l.name === lane)) lanes.push({ name: lane, colour: nextColour(lanes) });
-    col.notes.push({ text, lane, by });
+    last = { text, lane, by };
+    col.notes.push(last);
   }
+  columns.forEach((c) => c.notes.forEach((n) => {
+    if (n.notes == null) return;
+    n.notes = tidyNotes(n.notes);
+    if (!n.notes) delete n.notes;
+  }));
   return { lanes, columns };
 }
 
@@ -119,7 +141,10 @@ export function boardText(b: Board): string {
   b.columns.forEach((c) => {
     if (c.chapter && !c.notes.length) return;
     out.push('## ' + (oneLine(c.name) || 'Untitled') + (c.chapter ? SEP + 'chapter: ' + c.chapter : ''));
-    c.notes.forEach((n) => out.push('- ' + oneLine(n.text) + (n.lane ? SEP + 'lane: ' + n.lane : '') + (n.by ? SEP + 'by: ' + n.by : '')));
+    c.notes.forEach((n) => {
+      out.push('- ' + oneLine(n.text) + (n.lane ? SEP + 'lane: ' + n.lane : '') + (n.by ? SEP + 'by: ' + n.by : ''));
+      if (n.notes) n.notes.split('\n').forEach((l) => out.push('  >' + (l ? ' ' + l : '')));
+    });
     out.push('');
   });
   return '\n' + out.join('\n').replace(/\n+$/, '') + '\n';
@@ -248,16 +273,17 @@ export function removeLane(b: Board, name: string): Board {
 }
 
 /** A new sticky at the end of a column (in a lane, for the grid). */
-export function addSticky(b: Board, col: number, text: string, lane = '', by = ''): Board {
+export function addSticky(b: Board, col: number, text: string, lane = '', by = '', notes = ''): Board {
   const t = oneLine(text);
   if (!t || !b.columns[col]) return b;
   const out = copy(b);
-  out.columns[col].notes.push({ text: t, lane: out.lanes.some((l) => l.name === lane) ? lane : '', by });
+  const kept = tidyNotes(notes);
+  out.columns[col].notes.push({ text: t, lane: out.lanes.some((l) => l.name === lane) ? lane : '', by, ...(kept ? { notes: kept } : {}) });
   return out;
 }
 
-/** A sticky's words or lane changed. Kyle's change makes it his: the team's name comes off. */
-export function editSticky(b: Board, at: Spot, to: { text?: string; lane?: string }): Board {
+/** A sticky's words, lane or notes changed. Kyle's change to its words makes it his: the team's name comes off. */
+export function editSticky(b: Board, at: Spot, to: { text?: string; lane?: string; notes?: string }): Board {
   const s = b.columns[at.col] && b.columns[at.col].notes[at.i];
   if (!s) return b;
   const out = copy(b);
@@ -269,6 +295,10 @@ export function editSticky(b: Board, at: Spot, to: { text?: string; lane?: strin
     n.text = t;
   }
   if (to.lane != null) n.lane = out.lanes.some((l) => l.name === to.lane) ? to.lane : '';
+  if (to.notes != null) {
+    n.notes = tidyNotes(to.notes);
+    if (!n.notes) delete n.notes;
+  }
   return out;
 }
 

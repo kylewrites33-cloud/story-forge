@@ -18,13 +18,13 @@ import type { BookEntry, DeviceFile, NoteRecord, Schema, VaultIndex, VaultSource
 import { saveDraft } from '../vault/words.ts';
 import { Icon } from './Icon.tsx';
 import { SeeingHead } from './SeeingParts.tsx';
-import { StickyBeats } from './StickyBeats.tsx';
+import { NotesMark, StickyBeats } from './StickyBeats.tsx';
 import { useStickyDraft } from './stickyDraft.ts';
 import { useStickyDrag } from './stickyDrag.ts';
 
 type View = 'wall' | 'grid';
 type Sheet =
-  | { kind: 'sticky'; at: Spot | null; col: number; lane: string; text: string; sure?: boolean }
+  | { kind: 'sticky'; at: Spot | null; col: number; lane: string; text: string; notes: string; sure?: boolean }
   | { kind: 'column'; col: number; name: string }
   | { kind: 'lane'; name: string | null; to: string; colour: StickyColour };
 /** Where a sticky being dragged would land. `col` is TRAY for the tray of stickies with no chapter. */
@@ -75,11 +75,12 @@ export function StickyBoard({ source, schema, index, book, canSave, onSaved, onF
   const [lastLane, setLastLane] = useState('');
   const [open, setOpen] = useState('');
   const [problem, setProblem] = useState('');
-  // The board changed somewhere else (the team, another device) and nothing waits here: show the new one.
+  // The board changed somewhere else (the team, another device) and nothing waits here: show the new one. Not while a
+  // box is open, because its sticky is known by its place; what he typed is merged with the change when it saves.
   useEffect(() => {
     const cur = ref.current;
-    if (note && !isUnsaved(cur) && note.sha !== cur.baseSha) put(openDraft(note, undefined, new Date()));
-  }, [note && note.sha]);
+    if (note && !isUnsaved(cur) && note.sha !== cur.baseSha && !sheet) put(openDraft(note, undefined, new Date()));
+  }, [note && note.sha, !sheet]);
 
   const groups = chapterGroups(schema, (book.scenes || []).map((p) => index.notes[p]).filter((n) => n && n.data.kind !== 'test')).filter((g) => g.num != null);
   const keyOf = (g: typeof groups[number]) => g.scenes.map(idOf).find(Boolean) || String(g.num);
@@ -128,16 +129,17 @@ export function StickyBoard({ source, schema, index, book, canSave, onSaved, onF
     return (
       <div key={at.col + '-' + at.i} class={'sk-note sk-' + laneColour(board, s.lane) + (moving ? ' moving' : '') + (lit ? ' drop-before' : '')} data-i={at.i}>
         <button type="button" class="sk-open" disabled={!canSave} onPointerDown={canSave ? down(at, s.text, laneColour(board, s.lane), false) : undefined} onContextMenu={(e) => e.preventDefault()}
-          onClick={() => setSheet({ kind: 'sticky', at, col: at.col, lane: s.lane, text: s.text })}>
+          onClick={() => setSheet({ kind: 'sticky', at, col: at.col, lane: s.lane, text: s.text, notes: s.notes || '' })}>
           <span class="sk-text">{s.text}</span>
           {s.by && <span class="sk-foot">{s.by}</span>}
+          {s.notes && <NotesMark />}
         </button>
         {canSave && <button type="button" class="sk-grip" aria-label="Move this sticky: hold and drag" onPointerDown={down(at, s.text, laneColour(board, s.lane), true)}><Icon name="move" /></button>}
       </div>
     );
   };
   const addHere = (col: number, lane: string) => canSave && (
-    <button type="button" class="sk-add" onClick={() => setSheet({ kind: 'sticky', at: null, col, lane, text: '' })}>+ Add a sticky</button>
+    <button type="button" class="sk-add" onClick={() => setSheet({ kind: 'sticky', at: null, col, lane, text: '', notes: '' })}>+ Add a sticky</button>
   );
   const colHead = (col: number) => (
     <button type="button" class="sk-col-name" disabled={!canSave} onClick={() => setSheet({ kind: 'column', col, name: board.columns[col].name })}
@@ -193,7 +195,7 @@ export function StickyBoard({ source, schema, index, book, canSave, onSaved, onF
   const trayed = loose.reduce((n, x) => n + x.c.notes.length, 0);
   const rows = charted ? board.columns.map((c, col) => ({ c, col })).filter((x) => x.c.live != null) : loose;
   const addColumnHere = () => change(addColumn(board, loose.length ? 'Column ' + (loose.length + 1) : 'Ideas'));
-  const addLoose = () => { const l = looseColumn(board); if (l.board !== board) change(l.board); setSheet({ kind: 'sticky', at: null, col: l.col, lane: lastLane, text: '' }); };
+  const addLoose = () => { const l = looseColumn(board); if (l.board !== board) change(l.board); setSheet({ kind: 'sticky', at: null, col: l.col, lane: lastLane, text: '', notes: '' }); };
 
   const gridLanes = board.lanes.map((l) => l.name);
   const laneless = rows.some((x) => x.c.notes.some((n) => !n.lane));
@@ -264,7 +266,7 @@ export function StickyBoard({ source, schema, index, book, canSave, onSaved, onF
                       <td class={lit ? 'drop-here' : ''} data-drop-col={col} data-drop-lane={l}>
                         {here.map((x) => sticky(x.at))}
                         {canSave && <button type="button" class="sk-add small" aria-label={'Add a sticky to ' + c.name + ', ' + l}
-                          onClick={() => setSheet({ kind: 'sticky', at: null, col, lane, text: '' })}>+</button>}
+                          onClick={() => setSheet({ kind: 'sticky', at: null, col, lane, text: '', notes: '' })}>+</button>}
                       </td>
                     );
                   })}
@@ -294,6 +296,8 @@ function SheetBox({ board, sheet, view, setSheet, done, renamed }: {
   renamed: (from: string, to: string) => void;
 }) {
   const close = () => setSheet(null);
+  // A press outside a sticky's box keeps what was typed in it, so a long note is never lost to a stray finger.
+  let outside = close;
   const charted = board.columns.some((c) => c.live != null);
   const rowWord = charted ? 'column' : view === 'grid' ? 'row' : 'column';
   let body;
@@ -301,23 +305,27 @@ function SheetBox({ board, sheet, view, setSheet, done, renamed }: {
     const s = sheet;
     const ok = () => {
       if (!s.text.trim()) { close(); return; }
-      if (!s.at) { done(addSticky(board, s.col, s.text, s.lane), s.lane); return; }
-      let b = editSticky(board, s.at, { text: s.text, lane: s.lane });
+      if (!s.at) { done(addSticky(board, s.col, s.text, s.lane, '', s.notes), s.lane); return; }
+      let b = editSticky(board, s.at, { text: s.text, lane: s.lane, notes: s.notes });
       if (s.col !== s.at.col) b = moveSticky(b, s.at, { col: s.col, i: b.columns[s.col].notes.length });
       done(b, s.lane);
     };
+    outside = ok;
     const nudge = (by: -1 | 1) => {
       if (!s.at) return;
       const to = s.at.i + by;
       if (to < 0 || to >= board.columns[s.at.col].notes.length) return;
-      const b = moveSticky(s.text.trim() ? editSticky(board, s.at, { text: s.text, lane: s.lane }) : board, s.at, { col: s.at.col, i: by > 0 ? to + 1 : to });
+      const b = moveSticky(s.text.trim() ? editSticky(board, s.at, { text: s.text, lane: s.lane, notes: s.notes }) : board, s.at, { col: s.at.col, i: by > 0 ? to + 1 : to });
       done(b);
     };
     body = (
       <>
         <h2>{s.at ? 'Change the sticky' : 'New sticky'}</h2>
-        <textarea class={'sk-edit sk-' + laneColour(board, s.lane)} rows={4} value={s.text} autoFocus
+        <textarea class={'sk-edit sk-' + laneColour(board, s.lane)} rows={2} value={s.text} autoFocus={!s.at} aria-label="The sticky"
           onInput={(e) => setSheet({ ...s, text: (e.currentTarget as HTMLTextAreaElement).value })} placeholder="What happens, or an idea to place" />
+        <p class="sk-label">Notes</p>
+        <textarea class="sk-edit sk-notes" rows={5} value={s.notes} aria-label="Notes" placeholder="Anything longer. It stays behind the sticky."
+          onInput={(e) => setSheet({ ...s, notes: (e.currentTarget as HTMLTextAreaElement).value })} />
         <p class="sk-label">Subplot</p>
         <div class="sk-pick">
           <button type="button" class="sk-chip sk-none" aria-pressed={!s.lane} onClick={() => setSheet({ ...s, lane: '' })}>None</button>
@@ -386,7 +394,7 @@ function SheetBox({ board, sheet, view, setSheet, done, renamed }: {
   }
   return (
     <>
-      <button type="button" class="sk-backdrop" aria-label="Close" onClick={close} />
+      <button type="button" class="sk-backdrop" aria-label="Close" onClick={outside} />
       <div class="sk-sheet" role="dialog" aria-modal="true">{body}</div>
     </>
   );

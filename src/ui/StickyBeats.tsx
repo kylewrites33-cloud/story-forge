@@ -3,9 +3,9 @@
 // mode, from the same note, never a second copy. A beat takes its chapter's subplot colour from the chart by itself;
 // one press on its colour gives it another of them, which is then written on the beat (`Subplot:`, src/lib/beats.ts).
 import { useEffect, useState } from 'preact/hooks';
-import { addPlanBeat, beatsBody, deletedBeatPath, deletedBeatText, deletePlanBeat, movePlanBeat, planDefs, type PlanBeat } from '../lib/beats.ts';
+import { addPlanBeat, beatsBody, deletedBeatPath, deletedBeatText, deletePlanBeat, movePlanBeat, planDefs, tidyNotes, type PlanBeat } from '../lib/beats.ts';
 import { chapterHeading, type ChapterGroup } from '../lib/board.ts';
-import { bodyWords, isUnsaved } from '../lib/drafts.ts';
+import { isUnsaved } from '../lib/drafts.ts';
 import { beatLane, laneColour, lanesIn, nextBeatLane, type Board, type Column } from '../lib/stickies.ts';
 import type { BookEntry, DeviceFile, NoteRecord, VaultSource } from '../lib/types.ts';
 import { href } from '../app/route.ts';
@@ -14,7 +14,12 @@ import { Icon } from './Icon.tsx';
 import { useStickyDraft } from './stickyDraft.ts';
 import { useStickyDrag } from './stickyDrag.ts';
 
-interface Sheet { key: string | null; title: string; summary: string; subplot: string; sure?: boolean }
+interface Sheet { key: string | null; title: string; summary: string; notes: string; subplot: string; sure?: boolean }
+
+/** The small mark in a sticky's corner that says there are notes behind it. */
+export const NotesMark = () => (
+  <svg class="sk-mark" viewBox="0 0 16 12" width="16" height="12" role="img" aria-label="Has notes"><path d="M1 2h14M1 6h14M1 10h8" /></svg>
+);
 
 export function StickyBeats({ source, group, book, board, col, beatsNote, canSave, onSaved, onFiles, back, prev, next }: {
   source: VaultSource; group: ChapterGroup; book: BookEntry; board: Board;
@@ -31,15 +36,15 @@ export function StickyBeats({ source, group, book, board, col, beatsNote, canSav
   const [message, setMessage] = useState('');
   const chapter = group.num as number;
 
-  // The beats changed somewhere else (the team, Beats mode on another device) and nothing waits here: show them.
+  // The beats changed somewhere else (the team, Beats mode on another device) and nothing waits here: show them, once no
+  // box is open, so notes being typed are not taken away.
   useEffect(() => {
     const cur = ref.current;
-    if (!beatsNote || isUnsaved(cur) || beatsNote.sha === cur.baseSha) return;
+    if (!beatsNote || sheet || isUnsaved(cur) || beatsNote.sha === cur.baseSha) return;
     const now = startBeats(source, group, book.folder, beatsNote);
     put(now.beatsDraft);
     setSt({ intro: now.intro, beats: now.beats });
-    setSheet(null);
-  }, [beatsNote && beatsNote.sha]);
+  }, [beatsNote && beatsNote.sha, !sheet]);
   useEffect(() => { window.scrollTo(0, 0); }, []);
 
   const apply = (beats: PlanBeat[]) => {
@@ -85,9 +90,9 @@ export function StickyBeats({ source, group, book, board, col, beatsNote, canSav
   };
   const done = (s: Sheet) => {
     setSheet(null);
-    const words = { title: s.title.trim(), summary: s.summary.replace(/\s+/g, ' ').trim(), subplot: s.subplot || undefined };
+    const words = { title: s.title.trim(), summary: s.summary.replace(/\s+/g, ' ').trim(), notes: tidyNotes(s.notes), subplot: s.subplot || undefined };
     if (s.key) { apply(st.beats.map((b) => (b.key === s.key ? { ...b, ...words } : b))); return; }
-    if (!words.title && !words.summary) return;
+    if (!words.title && !words.summary && !words.notes) return;
     const more = addPlanBeat(st.beats, null, words.title, lastSceneId(group));
     apply(more.map((b, i) => (i === more.length - 1 ? { ...b, ...words } : b)));
   };
@@ -103,7 +108,7 @@ export function StickyBeats({ source, group, book, board, col, beatsNote, canSav
         <button type="button" onClick={back}>‹ Back to the chart</button>
         <button type="button" disabled={!prev} onClick={prev || undefined}>Chapter before</button>
         <button type="button" disabled={!next} onClick={next || undefined}>Next chapter</button>
-        {beatsHref && <a class="button" href={beatsHref}>Write notes in Beats mode</a>}
+        {beatsHref && <a class="button" href={beatsHref}>Open in Beats mode</a>}
         <span class="meta">{st.beats.length === 1 ? '1 beat' : st.beats.length + ' beats'}{said ? ' · ' + said : ''}</span>
       </div>
       {error && <p class="error">{error}</p>}
@@ -127,9 +132,9 @@ export function StickyBeats({ source, group, book, board, col, beatsNote, canSav
           return (
             <div key={b.key} data-beat={b.key} class={'sk-note sk-' + colour + (drag && drag.from === b.key ? ' moving' : '') + (drop && drop.before === b.key ? ' drop-before' : '')}>
               <button type="button" class="sk-open" disabled={!canSave} onPointerDown={canSave ? down(b.key, name, colour, false) : undefined} onContextMenu={(e) => e.preventDefault()}
-                onClick={() => setSheet({ key: b.key, title: b.title, summary: b.summary, subplot: lane && b.subplot === lane ? lane : '' })}>
+                onClick={() => setSheet({ key: b.key, title: b.title, summary: b.summary, notes: b.notes, subplot: lane && b.subplot === lane ? lane : '' })}>
                 <span class="sk-text"><b>{i + 1}. {b.title || 'No name yet'}</b>{b.summary}</span>
-                {b.notes && <span class="sk-foot">{bodyWords(b.notes)} words of notes</span>}
+                {b.notes && <NotesMark />}
               </button>
               {canSave && <button type="button" class="sk-grip" aria-label={'Move beat ' + (i + 1) + ': hold and drag'} onPointerDown={down(b.key, name, colour, true)}><Icon name="move" /></button>}
               {board.lanes.length > 0 && (
@@ -140,7 +145,7 @@ export function StickyBeats({ source, group, book, board, col, beatsNote, canSav
             </div>
           );
         })}
-        {canSave && group.scenes.length > 0 && <button type="button" class="sk-add" onClick={() => setSheet({ key: null, title: '', summary: '', subplot: '' })}>+ Add a beat</button>}
+        {canSave && group.scenes.length > 0 && <button type="button" class="sk-add" onClick={() => setSheet({ key: null, title: '', summary: '', notes: '', subplot: '' })}>+ Add a beat</button>}
       </div>
 
       {drag && (
@@ -148,13 +153,16 @@ export function StickyBeats({ source, group, book, board, col, beatsNote, canSav
       )}
       {sheet && (
         <>
-          <button type="button" class="sk-backdrop" aria-label="Close" onClick={() => setSheet(null)} />
+          <button type="button" class="sk-backdrop" aria-label="Close" onClick={() => done(sheet)} />
           <div class="sk-sheet" role="dialog" aria-modal="true">
             <h2>{sheet.key ? 'Beat ' + (sheetAt + 1) : 'New beat'}</h2>
-            <input type="text" value={sheet.title} autoFocus placeholder="Name this beat" aria-label="Name" onInput={(e) => setSheet({ ...sheet, title: (e.currentTarget as HTMLInputElement).value })} />
+            <input type="text" value={sheet.title} autoFocus={!sheet.key} placeholder="Name this beat" aria-label="Name" onInput={(e) => setSheet({ ...sheet, title: (e.currentTarget as HTMLInputElement).value })} />
             <p class="sk-label">What happens</p>
-            <textarea class={'sk-edit sk-' + laneColour(board, laneOf(sheet))} rows={3} value={sheet.summary} aria-label="What happens"
+            <textarea class={'sk-edit sk-' + laneColour(board, laneOf(sheet))} rows={2} value={sheet.summary} aria-label="What happens"
               onInput={(e) => setSheet({ ...sheet, summary: (e.currentTarget as HTMLTextAreaElement).value })} />
+            <p class="sk-label">Notes</p>
+            <textarea class="sk-edit sk-notes" rows={5} value={sheet.notes} aria-label="Notes" placeholder="Your planning notes, the same ones as in Beats mode."
+              onInput={(e) => setSheet({ ...sheet, notes: (e.currentTarget as HTMLTextAreaElement).value })} />
             {board.lanes.length > 0 && (
               <>
                 <p class="sk-label">Subplot</p>
