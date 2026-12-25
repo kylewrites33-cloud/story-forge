@@ -290,6 +290,7 @@ function verbFor(type: string, adding: boolean): string {
   if (type === 'chapter-beats') return adding ? 'beats: add ' : 'beats: edit ';
   if (type === 'chapter-plan') return adding ? 'plans: add ' : 'plans: edit ';
   if (type === 'chapter-scrap') return adding ? 'scraps: add ' : 'scraps: edit ';
+  if (type === 'sticky-board') return adding ? 'stickies: add ' : 'stickies: edit ';
   return adding ? 'scenes: add ' : 'scenes: edit ';
 }
 

@@ -2791,6 +2791,26 @@
       },
       "body": "Kyle's words, free text: cut lines and spare notes. Agents leave it alone and do not treat it as canon or as a plan; read it only when Kyle asks."
     },
+    "sticky-board": {
+      "description": "Kyle's sticky-notes board for planning a book (2026-12-25): stickies in columns (chapters, acts, anything he names) and lanes (subplots) that give each sticky its colour. The app's Plan room shows it as a Wall (columns of stickies) and as a Grid (columns down the side, a column per lane, like J.K. Rowling's plot chart).",
+      "scope": "book",
+      "folder": "",
+      "filename": "Sticky Notes",
+      "required": [
+        "type",
+        "title"
+      ],
+      "properties": {
+        "type": {
+          "const": "sticky-board"
+        },
+        "title": {
+          "type": "string",
+          "description": "\"Sticky Notes\"."
+        }
+      },
+      "body": "An optional first line `Lanes: <name> = <colour> · <name> = <colour>` (colours: yellow, pink, blue, green, orange, purple, grey), then one `## <column>` heading per column, each followed by one line per sticky: `- <words> · lane: <lane> · by: <roster name>`. lane and by are optional; Kyle's own stickies have no by. Kyle's stickies are his planning notes, not canon: agents never change or remove one. An agent may add a sticky only when Kyle asks, at the end of a column, with its own roster name in by. The skill sticky-notes has the how."
+    },
     "chapter-changes": {
       "description": "The team's changes to one chapter of Kyle's draft (workflow step 39): each change quotes his exact words, gives the new words and the reason, and waits for his Keep or No in the app's writing screen, as Word's track changes do. The scene files are never rewritten by the team in editing; only Kyle's Keep puts a change in.",
       "scope": "book",

@@ -1379,3 +1379,67 @@ button.link.inline { min-height: 0; display: inline; align-self: auto; font-size
 .wot-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .wot-hit { fill: transparent; }
 .wot-hit:hover { fill: var(--hover); fill-opacity: 0.5; }
+
+/* Sticky notes (2026-12-25, src/ui/Stickies.tsx). Each colour is mixed into the theme's own surface, so a sticky reads
+   as paper in the light themes and as a quiet tint in the dark ones. */
+:root { --sk-yellow: #f7d548; --sk-pink: #f28bb3; --sk-blue: #6fb1f2; --sk-green: #74cf8f; --sk-orange: #f5a25b; --sk-purple: #b593f0; --sk-grey: #b9b6bf; --sk-mix: 42%; }
+:root[data-mode="dark"] { --sk-mix: 26%; }
+.sk-yellow { --sk: var(--sk-yellow); } .sk-pink { --sk: var(--sk-pink); } .sk-blue { --sk: var(--sk-blue); } .sk-green { --sk: var(--sk-green); }
+.sk-orange { --sk: var(--sk-orange); } .sk-purple { --sk: var(--sk-purple); } .sk-grey { --sk: var(--sk-grey); } .sk-none { --sk: var(--hover); }
+.stickies .sk-bar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 10px; }
+.stickies .sk-bar .seg { margin: 0; }
+.sk-lanes { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 6px 0 4px; }
+.sk-chip, .sk-chip-add { min-height: 44px; padding: 6px 14px; border-radius: 22px; font-weight: 600; }
+.sk-chip { background: color-mix(in srgb, var(--sk, var(--surface)) var(--sk-mix), var(--surface)); border: 1px solid color-mix(in srgb, var(--sk, var(--line)) 60%, var(--line)); color: var(--text); }
+.sk-chip[aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: 1px; }
+.sk-chip-add { background: transparent; border: 1px dashed var(--line); color: var(--muted); }
+.sk-how { margin: 4px 0 14px; }
+.sk-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 12px; }
+.sk-wall { display: flex; align-items: flex-start; gap: 14px; }
+.sk-col { flex: 0 0 15.5rem; background: var(--hover); border: 1px solid var(--line); border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 8px; min-height: 140px; }
+.sk-col.drop-here, .sk-grid td.drop-here { outline: 2px dashed var(--accent); outline-offset: -2px; }
+.sk-col-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.sk-col-name { flex: 1; min-height: 44px; text-align: left; background: transparent; border: none; padding: 4px 6px; font-weight: 700; font-size: 1.02rem; color: var(--text); }
+.sk-col-name:disabled { opacity: 1; }
+.sk-note { position: relative; display: flex; width: 100%; box-sizing: border-box; min-height: 64px; border-radius: 4px;
+  background: color-mix(in srgb, var(--sk) var(--sk-mix), var(--surface)); border: 1px solid color-mix(in srgb, var(--sk) 55%, var(--line));
+  color: var(--text); font-size: 1rem; line-height: 1.35; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
+.sk-open { flex: 1; display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-height: 64px; min-width: 0; text-align: left; padding: 10px 4px 10px 12px;
+  background: transparent; border: none; border-radius: 4px; color: inherit; font: inherit; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.sk-grip { flex: 0 0 40px; min-height: 44px; padding: 0; background: transparent; border: none; border-radius: 4px; color: var(--muted); opacity: 0.7;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: grab; display: flex; align-items: flex-start; justify-content: center; padding-top: 10px; }
+.sk-grip:hover { opacity: 1; }
+
+.sk-note:hover { border-color: color-mix(in srgb, var(--sk) 80%, var(--text)); }
+.sk-note .sk-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.sk-note .sk-foot { font-size: 0.8rem; color: var(--muted); }
+.sk-note.moving { opacity: 0.35; }
+.sk-note.drop-before { box-shadow: 0 -4px 0 var(--accent); }
+.sk-slot { height: 6px; border-radius: 3px; background: var(--accent); }
+.sk-ghost { position: fixed; z-index: 50; width: 140px; padding: 10px 12px; pointer-events: none; transform: rotate(-3deg); box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25); }
+.stickies.dragging, .stickies.dragging * { cursor: grabbing; }
+.sk-add { min-height: 44px; background: transparent; border: 1px dashed var(--line); color: var(--muted); border-radius: 8px; }
+.sk-add.small { width: 100%; min-height: 36px; padding: 0; }
+.sk-col-add, .sk-row-add { flex: 0 0 auto; min-height: 44px; align-self: flex-start; border-style: dashed; color: var(--muted); }
+.sk-row-add { margin-top: 10px; }
+.sk-grid { border-collapse: separate; border-spacing: 0; }
+.sk-grid th, .sk-grid td { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); vertical-align: top; padding: 6px; }
+.sk-grid td { width: 13.5rem; min-width: 13.5rem; }
+.sk-grid td .sk-note { margin-bottom: 6px; min-height: 52px; }
+.sk-grid .sk-row-head { position: sticky; left: 0; z-index: 2; background: var(--surface); text-align: left; width: 10rem; min-width: 10rem; }
+.sk-grid .sk-lane-head { position: sticky; top: 0; text-align: left; padding: 10px; font-weight: 700; background: color-mix(in srgb, var(--sk, var(--hover)) var(--sk-mix), var(--surface)); }
+.sk-grid .sk-corner { position: sticky; left: 0; z-index: 3; background: var(--surface); }
+.sk-starts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.sk-starts button { min-height: 44px; }
+.sk-backdrop { position: fixed; inset: 0; z-index: 40; min-height: 0; padding: 0; border: none; border-radius: 0; background: rgba(20, 18, 26, 0.35); }
+.sk-sheet { position: fixed; z-index: 41; left: 50%; top: 10vh; transform: translateX(-50%); width: min(32rem, calc(100vw - 32px)); max-height: 80vh; overflow-y: auto;
+  background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 16px; padding: 18px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.25); box-sizing: border-box; }
+.sk-sheet h2 { margin: 0 0 12px; font-size: 1.2rem; }
+.sk-sheet input[type="text"], .sk-sheet select { width: 100%; min-height: 44px; box-sizing: border-box; font-size: 1rem; }
+.sk-edit { width: 100%; box-sizing: border-box; font: inherit; font-size: 1.05rem; padding: 12px; border-radius: 6px; resize: vertical;
+  background: color-mix(in srgb, var(--sk) var(--sk-mix), var(--surface)); border: 1px solid color-mix(in srgb, var(--sk) 55%, var(--line)); color: var(--text); }
+.sk-label { margin: 14px 0 6px; font-weight: 600; color: var(--muted); font-size: 0.9rem; }
+.sk-pick { display: flex; flex-wrap: wrap; gap: 8px; }
+.sk-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.sk-actions button { min-height: 44px; }
+.sk-actions .danger { color: var(--on-accent); background: var(--danger); border-color: var(--danger); }

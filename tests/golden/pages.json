@@ -151,6 +151,12 @@
     "to": "#/flow/Series%2FX%2FBooks%2F1%20Y",
     "icon": "outline"
    },
+   "stickies": {
+    "key": "stickies",
+    "title": "Sticky notes",
+    "to": "#/board/stickies/Series%2FX%2FBooks%2F1%20Y",
+    "icon": "note"
+   },
    "market-steps": {
     "key": "market-steps",
     "title": "Research steps",
@@ -290,6 +296,12 @@
     "title": "Cast web",
     "to": "#/board/cast-web/Series%2FX%2FBooks%2F1%20Y",
     "icon": "web"
+   },
+   {
+    "key": "stickies",
+    "title": "Sticky notes",
+    "to": "#/board/stickies/Series%2FX%2FBooks%2F1%20Y",
+    "icon": "note"
    }
   ]
  },
@@ -415,6 +427,12 @@
     "to": "#/flow/Series%2FX%2FBooks%2F1%20Y",
     "icon": "outline"
    },
+   "stickies": {
+    "key": "stickies",
+    "title": "Sticky notes",
+    "to": "#/board/stickies/Series%2FX%2FBooks%2F1%20Y",
+    "icon": "note"
+   },
    "market-steps": {
     "key": "market-steps",
     "title": "Research steps",
@@ -506,6 +524,12 @@
     "title": "Cast web",
     "to": "#/board/cast-web/Series%2FX%2FBooks%2F1%20Y",
     "icon": "web"
+   },
+   {
+    "key": "stickies",
+    "title": "Sticky notes",
+    "to": "#/board/stickies/Series%2FX%2FBooks%2F1%20Y",
+    "icon": "note"
    }
   ]
  },
@@ -655,6 +679,12 @@
     "to": "#/flow/Series%2FX%2FBooks%2F1%20Y",
     "icon": "outline"
    },
+   "stickies": {
+    "key": "stickies",
+    "title": "Sticky notes",
+    "to": "#/board/stickies/Series%2FX%2FBooks%2F1%20Y",
+    "icon": "note"
+   },
    "market-steps": {
     "key": "market-steps",
     "title": "Research steps",
@@ -770,6 +800,12 @@
     "title": "Cast web",
     "to": "#/board/cast-web/Series%2FX%2FBooks%2F1%20Y",
     "icon": "web"
+   },
+   {
+    "key": "stickies",
+    "title": "Sticky notes",
+    "to": "#/board/stickies/Series%2FX%2FBooks%2F1%20Y",
+    "icon": "note"
    }
   ]
  },
@@ -925,6 +961,12 @@
     "to": "#/flow/Series%2FX%2FBooks%2F1%20Y",
     "icon": "outline"
    },
+   "stickies": {
+    "key": "stickies",
+    "title": "Sticky notes",
+    "to": "#/board/stickies/Series%2FX%2FBooks%2F1%20Y",
+    "icon": "note"
+   },
    "market-steps": {
     "key": "market-steps",
     "title": "Research steps",
@@ -1064,6 +1106,12 @@
     "title": "Cast web",
     "to": "#/board/cast-web/Series%2FX%2FBooks%2F1%20Y",
     "icon": "web"
+   },
+   {
+    "key": "stickies",
+    "title": "Sticky notes",
+    "to": "#/board/stickies/Series%2FX%2FBooks%2F1%20Y",
+    "icon": "note"
    }
   ]
  },
@@ -1079,6 +1127,7 @@
   "plan": [
    "steps",
    "chapter-grid",
+   "stickies",
    "ideas",
    "story-juice",
    "beat-sheet",
