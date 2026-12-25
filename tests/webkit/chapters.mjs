@@ -36,7 +36,9 @@ try {
   sid = s.sessionId;
   const js = (script, ...args) => wd('POST', '/session/' + sid + '/execute/sync', { script, args });
   const until = async (script, what, ms = 15000) => { const end = Date.now() + ms; for (;;) { const v = await js(script); if (v) return v; if (Date.now() > end) throw new Error('timed out: ' + what); await sleep(150); } };
-  const press = (label, within = 'document') => js("const b = [..." + within + ".querySelectorAll('button')].find((x) => x.textContent.trim() === arguments[0]); if (!b) throw new Error('no button ' + arguments[0]); b.click(); return true;", label);
+  // Presses happen just after the driver has its answer: when a press redraws the page while the driver is still inside
+  // the call, its answer can be lost and the script waits for ever ("fetch failed", every run since 2026-12-21).
+  const press = (label, within = 'document') => js("const b = [..." + within + ".querySelectorAll('button')].find((x) => x.textContent.trim() === arguments[0]); if (!b) throw new Error('no button ' + arguments[0]); setTimeout(() => b.click(), 50); return true;", label);
   const type = (sel, value) => js("const i = document.querySelector(arguments[0]); if (!i) throw new Error('no ' + arguments[0]); const proto = i.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value').set.call(i, arguments[1]); i.dispatchEvent(new Event('input', { bubbles: true })); return true;", sel, value);
 
   const boxLen = (key) => js("return JSON.parse(localStorage.getItem('story-forge.outbox.' + arguments[0]) || '[]').length", key);
@@ -47,10 +49,10 @@ try {
     await list();
     await js("const r = document.querySelectorAll('nav.scene-list a.side-chapter-row')[arguments[0] - 1]; r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); return true;", n);
     await until("return [...document.querySelectorAll('[role=menuitem]')].some((x) => x.textContent.trim() === " + JSON.stringify(item) + ")", 'the menu');
-    await js("[...document.querySelectorAll('[role=menuitem]')].find((x) => x.textContent.trim() === arguments[0]).click(); return true;", item);
+    await js("const m = [...document.querySelectorAll('[role=menuitem]')].find((x) => x.textContent.trim() === arguments[0]); setTimeout(() => m.click(), 50); return true;", item);
   };
   const addForm = async (title) => { await until("return !!document.querySelector('.side-add-form input')", 'the add form'); await type('.side-add-form input', title); await press('Add and start writing'); };
-  const addAtEnd = async (title) => { await list(); await js("document.querySelector('button.side-add').click(); return true;"); await addForm(title); };
+  const addAtEnd = async (title) => { await list(); await js("const b = document.querySelector('button.side-add'); setTimeout(() => b.click(), 50); return true;"); await addForm(title); };
   const onScene = (name) => until("return decodeURIComponent(location.hash).endsWith(" + JSON.stringify(name) + ")", 'the page for ' + name);
   const write = async (words) => {
     await until("return !!document.querySelector('[contenteditable=true]')", 'the writing box');
