@@ -10,6 +10,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { loadRecent } from '../lib/home.ts';
 import { loadSideOpen, saveSideOpen } from '../lib/chat.ts';
+import { PREF, readPref, writePref } from '../lib/prefs.ts';
 import type { BookEntry, Schema, VaultIndex, VaultSource } from '../lib/types.ts';
 import { Cover } from './Home.tsx';
 import { href, type Route } from '../app/route.ts';
@@ -76,6 +77,12 @@ export function Shell({ source, schema, index, book, page, route, demo, sync, ti
     return () => m.removeEventListener('change', on);
   }, []);
   const [open, setOpen] = useState(false);
+  // Kyle, 2026-12-25: "Make sure sparrow can minimize the left hand nav to make more room". Hide the sidebar folds it
+  // away on this device at any width; the menu button in the top bar then opens it over the page, and Keep it showing
+  // puts it back. On a phone it is always folded away, so the button is not shown there.
+  const [hidden, setHiddenState] = useState(() => readPref(PREF.railHidden) === '1');
+  const setHidden = (v: boolean) => { setHiddenState(v); setOpen(false); writePref(PREF.railHidden, v ? '1' : null); };
+  const tucked = slim || hidden;
   // Beside the page (1200 px and wider) the team column stays as Kyle left it. Narrower it lies over the page, so it
   // opens only when Kyle presses Team, and leaving a page or the window narrowing closes it (Kyle's screenshot,
   // 2026-10-22: after leaving the writing screen in split view it covered half of Home).
@@ -160,12 +167,15 @@ export function Shell({ source, schema, index, book, page, route, demo, sync, ti
     : <a class="top-team" href={href.chat()}><Icon name="spark" size={20} /><span class="top-team-label">Team</span></a>;
 
   return (
-    <div class={'shell' + (open ? ' rail-open' : '') + (side ? ' has-side' : '') + (showSide ? ' side-open' : '')}>
+    <div class={'shell' + (open ? ' rail-open' : '') + (hidden ? ' rail-hidden' : '') + (side ? ' has-side' : '') + (showSide ? ' side-open' : '')}>
       <aside class="rail" aria-label="Sparrow">
         <div class="rail-head">
           <a class="brand" href="#/" title="Sparrow home"><span class="brand-mark" aria-hidden="true"><SparrowMark /></span><span class="rail-label brand-name">Sparrow</span></a>
           <button type="button" class="rail-toggle" aria-label={open ? 'Close the menu' : 'Open the menu'} aria-expanded={open} onClick={() => setOpen(!open)}>
             <Icon name={open ? 'close' : 'panel'} size={20} />
+          </button>
+          <button type="button" class="rail-hide" aria-label={hidden ? 'Keep the sidebar showing' : 'Hide the sidebar'} title={hidden ? 'Keep the sidebar showing' : 'Hide the sidebar for more room'} onClick={() => setHidden(!hidden)}>
+            <Icon name={hidden ? 'right' : 'left'} size={20} />
           </button>
         </div>
         <nav class="rail-scroll" aria-label="Places">
@@ -195,7 +205,7 @@ export function Shell({ source, schema, index, book, page, route, demo, sync, ti
             {item(href.chat(), TEAM.icon, TEAM.title, false, (running ? 'rail-busy' : '') + (inTeam ? ' rail-room-here' : '') || undefined)}
             {inTeam && <div class="rail-subs">{pages.map((p) => sub(p.to, p.title, p.current))}</div>}
             {item(href.todo(), 'todo', 'To-do', place === 'todo', undefined, openTodos || undefined)}
-            {timer && !slim && timer('rail')}
+            {timer && !tucked && timer('rail')}
             {item(href.settings(), 'gear', 'Settings', place === 'settings')}
             {demo && item(href.settings(), 'demo', 'Demo vault', false, 'rail-demo')}
             <button type="button" class={'rail-sync-line' + (sync.good ? ' good' : '') + (sync.warn ? ' warn' : '')} onClick={sync.onSync} disabled={sync.busy} title={sync.title}>
@@ -226,8 +236,8 @@ export function Shell({ source, schema, index, book, page, route, demo, sync, ti
             ) : <span class="top-title-text">{barTitle}</span>}
           </div>
           {index && book && <FindButton index={index} book={book} />}
-          {timer && slim && timer('bar')}
-          {slim && (
+          {timer && tucked && timer('bar')}
+          {tucked && (
             <button type="button" class={'icon-button rail-sync' + (sync.good ? ' good' : '') + (sync.warn ? ' warn' : '')} onClick={sync.onSync} disabled={sync.busy} title={sync.title} aria-label={sync.label}>
               <Icon name={sync.good ? 'check' : 'sync'} />
             </button>

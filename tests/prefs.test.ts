@@ -32,7 +32,7 @@ test('the names never change: a device already holds things under them', () => {
     'story-forge.options-done.', 'story-forge.recent.', 'sf-pomodoro', 'sf-pomodoro-log:', 'sf-typed', 'sf-typing', 'sf-timer-sounds', 'sparrow.timer-sound-log', 'story-forge.theme',
     'story-forge.page-look', 'story-forge.page-look.asks-left', 'sparrow.top-room', 'story-forge.listen', 'story-forge.read-rates', 'story-forge.check-show',
     'story-forge.fill-auto', 'story-forge.panel-tab', 'story-forge.chapters', 'story-forge.scene-panel', 'story-forge.side-tools', 'story-forge.shown-scenes.',
-    'story-forge.chapter-list-scroll.', 'story-forge.side-chat.', 'story-forge.side-chat-open', 'story-forge.beats-open.', 'story-forge.beat-ruler',
+    'story-forge.chapter-list-scroll.', 'story-forge.side-chat.', 'story-forge.side-chat-open', 'sparrow.sidebar-hidden', 'story-forge.beats-open.', 'story-forge.beat-ruler',
     'story-forge.changes-view', 'story-forge.rewrite-left-off.', 'story-forge.rewrite.hide-same', 'story-forge.home-sort', 'story-forge.home-view',
     'story-forge.grid-view-2', 'story-forge.tension-tab', 'story-forge.matrix-show', 'story-forge.plot-grid-mode', 'story-forge.promises-settled',
     'sf-castweb-focus:', 'story-forge.todo-view', 'story-forge.todo-map-filter', 'sf-team-sort', 'sf-chat-prefill', 'story-forge.rewrite-edits.',
