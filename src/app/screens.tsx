@@ -82,6 +82,8 @@ export interface Actions {
   onAddScene: (book: BookEntry, chapter: number | null, chapterTitle: string, title: string) => Problem;
   onAddMany: (book: BookEntry, list: { chapter: number; chapterTitle: string; title: string }[]) => Problem;
   onAddChapter: (book: BookEntry, after: number | null, chapterTitle: string) => Problem;
+  /** New planned chapters after chapter `after` (null: at the end; 0: first), without leaving the page. */
+  onPlanChapters: (book: BookEntry, after: number | null, names: string[]) => Problem;
   onMove: (book: BookEntry, path: string, chapter: number | null, chapterTitle: string, before: string | null) => void;
   onMoveChapter: (book: BookEntry, from: number, to: number) => Problem;
   onDeleteScenes: (book: BookEntry, paths: string[]) => Problem;
@@ -189,8 +191,10 @@ export const BOOK_SCREENS: Record<IdOf<'book'>, (app: AppCtx, book: BookEntry, r
       source={source} onJob={source.commit ? act.onJob : undefined}
       onRename={source.commit ? act.onRename : undefined} onImport={source.commit ? act.onImport : undefined} />
   ),
-  stickies: ({ source, schema, index, act }, book) => <StickyBoard source={source} schema={schema} index={index} book={book} canSave={Boolean(source.commit)}
-    onSaved={(n) => { act.foldNotes([n]); }} onFiles={act.onFiles} />,
+  stickies: ({ source, schema, index, act }, book) => <StickyBoard key={source.key + book.folder} source={source} schema={schema} index={index} book={book} canSave={Boolean(source.commit)}
+    onSaved={(n) => { act.foldNotes([n]); }} onFiles={act.onFiles}
+    onPlanChapters={(after, names) => act.onPlanChapters(book, after, names)} onRenameChapter={act.onRenameChapter}
+    onMoveChapter={(from, to) => act.onMoveChapter(book, from, to)} onDeleteScenes={(paths) => act.onDeleteScenes(book, paths)} />,
   ideas: ({ source, schema, index, waiting, act }, book) => <IdeasBoard schema={schema} index={index} book={book} waiting={waiting} onDecide={act.onDecide} onJob={source.commit ? act.onJob : undefined} />,
   'story-juice': story('story-juice'),
   'beat-sheet': story('beat-sheet'),

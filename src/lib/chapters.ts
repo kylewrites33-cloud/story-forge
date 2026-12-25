@@ -113,6 +113,15 @@ export function chapterNotes(notes: Record<string, NoteRecord>, bookFolder: stri
     toNumber(n.data.chapter) === ch && !/\/(Archive|Snapshots|Exports)\//.test(n.path.slice(bookFolder.length)));
 }
 
+/** The chapter names in what Kyle types or pastes on the sticky-notes Chart: one a line, with "Chapter 4:", a list
+ * number or a bullet in front taken off, since the app numbers them itself. A line that is only "Chapter 4" is a chapter
+ * with no name yet. Blank lines are left out. */
+export function chapterNames(text: string): string[] {
+  return text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => l
+    .replace(/^#+\s*/, '').replace(/^([-*\u2022]|\d+[.)])\s+/, '')
+    .replace(/^chapter\s+\d+(\s*[:.\-\u2013\u2014]\s*|\s+|$)/i, '').replace(/\s+/g, ' ').trim());
+}
+
 /** Renaming a chapter (Kyle, 2026-10-22: tap the chapter's name on the page, or hold it in the list). A chapter's name is
  * the `chapter_title` of its scenes: the new name goes on the chapter's first scene and on every scene that already
  * carries one, so no older name is left to show. An empty name takes the line off them. */

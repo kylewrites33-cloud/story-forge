@@ -3,6 +3,7 @@
 // is the loose pile, in columns like a screenwriter's corkboard. Press a chapter's name for its beats as stickies
 // (StickyBeats.tsx). Press a sticky to change it; drag it by its handle (or, with a mouse, from anywhere on it). Saved
 // a moment after each change, and kept on the device until then.
+import { Fragment } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { beatsNoteFor, parseBeats, renameSubplot } from '../lib/beats.ts';
 import { isUnsaved, loadDrafts, openDraft, putDraft, type Draft } from '../lib/drafts.ts';
@@ -10,7 +11,7 @@ import { boardChapters, boardGroups } from '../lib/phone-stickies.ts';
 import { PREF, readPref, writePref } from '../lib/prefs.ts';
 import {
   addColumn, addLane, addSticky, beatLane, boardText, cell, cellSpot, editLane, editSticky, firstLane, laneColour, looseColumn, moveSticky,
-  newLaneColour, parseBoard, removeColumn, removeLane, removeSticky, renameColumn, shiftColumn, startBoard, STICKY_COLOURS, stickyCount,
+  newLaneColour, parseBoard, removeColumn, removeLane, removeSticky, renameColumn, shiftColumn, STICKY_COLOURS, stickyCount,
   stickyHead, stickyNoteFor, stickyPath, withChapters, type Board, type Spot, type StickyColour
 } from '../lib/stickies.ts';
 import type { BookEntry, DeviceFile, NoteRecord, Schema, VaultIndex, VaultSource } from '../lib/types.ts';
@@ -18,12 +19,14 @@ import { saveDraft } from '../vault/words.ts';
 import { Icon } from './Icon.tsx';
 import { SeeingHead } from './SeeingParts.tsx';
 import { NotesMark, StickyBeats } from './StickyBeats.tsx';
+import { ChapterSheet, NewChapters } from './StickyChapters.tsx';
 import { useStickyDraft } from './stickyDraft.ts';
 import { useStickyDrag } from './stickyDrag.ts';
 
 type View = 'wall' | 'grid';
 type Sheet =
   | { kind: 'sticky'; at: Spot | null; col: number; lane: string; text: string; notes: string; sure?: boolean }
+  | { kind: 'chapter'; key: string }
   | { kind: 'column'; col: number; name: string }
   | { kind: 'lane'; name: string | null; to: string; colour: StickyColour };
 /** Where a sticky being dragged would land. `col` is TRAY for the tray of stickies with no chapter. */
@@ -54,9 +57,11 @@ async function renameInBeats(source: VaultSource, index: VaultIndex, folder: str
   }
 }
 
-export function StickyBoard({ source, schema, index, book, canSave, onSaved, onFiles }: {
+export function StickyBoard({ source, schema, index, book, canSave, onSaved, onFiles, onPlanChapters, onRenameChapter, onMoveChapter, onDeleteScenes }: {
   source: VaultSource; schema: Schema; index: VaultIndex; book: BookEntry; canSave: boolean;
   onSaved: (n: NoteRecord) => void; onFiles: (files: DeviceFile[]) => Promise<void>;
+  onPlanChapters: (after: number | null, names: string[]) => Promise<string | null>; onRenameChapter: (scenes: NoteRecord[], title: string) => void;
+  onMoveChapter: (from: number, to: number) => Promise<string | null>; onDeleteScenes: (paths: string[]) => Promise<string | null>;
 }) {
   const note = stickyNoteFor(index.notes, book.folder);
   const fresh = (): Draft => {
@@ -86,7 +91,16 @@ export function StickyBoard({ source, schema, index, book, canSave, onSaved, onF
   const read = () => withChapters(parseBoard(ref.current.body), chapters);
   const board = withChapters(parseBoard(d.body), chapters);
   const change = (b: Board) => write(boardText(b));
-  const charted = chapters.length > 0;
+  // A chapter made a moment ago is known by its number until its ID comes back from the save. Its stickies' heading takes
+  // the ID as soon as there is one, so a chapter put in before it later cannot leave them on the wrong one.
+  const last = chapters.length ? chapters[chapters.length - 1].num : 0;
+  useEffect(() => {
+    if (!canSave) return;
+    const behind = parseBoard(ref.current.body).columns.some((c) => /^\d+$/.test(c.chapter || '') && chapters.some((ch) => String(ch.num) === c.chapter && ch.key !== c.chapter));
+    if (behind) change(read());
+  }, [chapters.map((c) => c.key).join(), d.body]);
+  // Where a chapter is being put in the middle of the book: after this number (0: before the first).
+  const [inserting, setInserting] = useState<number | null>(null);
 
   // ---- Moving a sticky by hand.
   const find = (x: number, y: number): Drop | null => {
@@ -145,7 +159,7 @@ export function StickyBoard({ source, schema, index, book, canSave, onSaved, onF
   );
 
   // ---- A chapter's beats, opened from its row.
-  const at = open ? chapters.findIndex((c) => c.key === open) : -1;
+  const at = open ? chapters.findIndex((c) => c.key === open || String(c.num) === open) : -1;
   if (at >= 0) {
     return <StickyBeats key={open} source={source} group={groups[at]} book={book} board={board} col={board.columns[at]} canSave={canSave}
       beatsNote={beatsNoteFor(index.notes, book.folder, chapters[at].num)} onSaved={onSaved} onFiles={onFiles}
@@ -157,47 +171,43 @@ export function StickyBoard({ source, schema, index, book, canSave, onSaved, onF
       }} />;
   }
 
-  // ---- Starting a board, for a book with no chapters yet.
-  if (!board.columns.length) {
-    return (
-      <section class="seeing stickies">
-        <SeeingHead book={book} title="Sticky notes" heading="Sticky notes" />
-        <div class="empty-box">
-          <h2>Start your board</h2>
-          <p>Write an idea on a sticky, give it a colour for its subplot, and move it around until the story's shape feels right. Once the book has chapters, the Chart shows a row for each one and a column for each subplot.</p>
-          {canSave ? (
-            <div class="sk-starts">
-              <button type="button" class="primary" onClick={() => change(startBoard(['Act 1', 'Act 2', 'Act 3']))}>Three acts</button>
-              <button type="button" onClick={() => change(startBoard(['Ideas']))}>One column to start</button>
-            </div>
-          ) : <p class="hint">Connect the vault in Settings to make a board.</p>}
-        </div>
-      </section>
-    );
-  }
-
   /** A chapter's name on the chart: press it for its beats. The dots are its beats, in order, in their colours. */
   const chapterHead = (col: number) => {
     const n = beatsNoteFor(index.notes, book.folder, chapters[col].num);
     const beats = n ? parseBeats(n.body) : [];
     return (
+      <div class="sk-row-in">
       <button type="button" class="sk-col-name sk-chapter" data-chapter={chapters[col].key} onClick={() => setOpen(chapters[col].key)}
         aria-label={board.columns[col].name + ': open its beats'}>
         <span>{board.columns[col].name}</span>
         {beats.length > 0 && <span class="sk-dots" aria-hidden="true">{beats.map((b) => <i class={'sk-' + laneColour(board, beatLane(board, board.columns[col], b.subplot))} />)}</span>}
         <span class="meta">{beats.length ? (beats.length === 1 ? '1 beat' : beats.length + ' beats') : 'No beats yet'} ›</span>
       </button>
+      {canSave && <button type="button" class="sk-row-more" aria-label={'Change ' + board.columns[col].name} onClick={() => setSheet({ kind: 'chapter', key: chapters[col].key })}><Icon name="more" /></button>}
+      </div>
     );
   };
   const loose = board.columns.map((c, col) => ({ c, col })).filter((x) => x.c.live == null);
   const trayed = loose.reduce((n, x) => n + x.c.notes.length, 0);
-  const rows = charted ? board.columns.map((c, col) => ({ c, col })).filter((x) => x.c.live != null) : loose;
+  const rows = board.columns.map((c, col) => ({ c, col })).filter((x) => x.c.live != null);
   const addColumnHere = () => change(addColumn(board, loose.length ? 'Column ' + (loose.length + 1) : 'Ideas'));
+  // A start for an empty Wall: columns added to the board, whatever else it holds.
+  const startWall = (names: string[]) => change(names.reduce((b, n) => addColumn(b, n), read()));
   const addLoose = () => { const l = looseColumn(board); if (l.board !== board) change(l.board); setSheet({ kind: 'sticky', at: null, col: l.col, lane: lastLane, text: '', notes: '' }); };
 
   const gridLanes = board.lanes.map((l) => l.name);
   const laneless = rows.some((x) => x.c.notes.some((n) => !n.lane));
   if (laneless || !gridLanes.length) gridLanes.push(NO_LANE);
+
+  const insertRow = inserting != null && canSave && (
+    <tr class="sk-insert"><td colSpan={gridLanes.length + 1}>
+      <NewChapters next={inserting + 1} between add={async (names) => {
+        const err = await onPlanChapters(inserting, names);
+        if (!err) setInserting(inserting + names.length);
+        return err;
+      }} done={() => setInserting(null)} />
+    </td></tr>
+  );
 
   return (
     <section class={'seeing stickies' + (drag ? ' dragging' : '')}>
@@ -208,6 +218,7 @@ export function StickyBoard({ source, schema, index, book, canSave, onSaved, onF
           <button type="button" aria-pressed={view === 'wall'} onClick={() => setView('wall')}>Wall</button>
         </div>
         <span class="meta">{stickyCount(board)} {stickyCount(board) === 1 ? 'sticky' : 'stickies'}{said ? ' · ' + said : ''}</span>
+        {canSave && view === 'grid' && rows.length > 0 && <button type="button" class="sk-chip-add" onClick={() => { const i = document.querySelector<HTMLInputElement>('.sk-new.at-end input'); if (i) i.focus(); }}>+ Chapter</button>}
       </div>
       {(error || problem) && <p class="error">{error || problem}</p>}
       <div class="sk-lanes" aria-label="Subplots">
@@ -217,10 +228,10 @@ export function StickyBoard({ source, schema, index, book, canSave, onSaved, onF
         ))}
         {canSave && <button type="button" class="sk-chip-add" onClick={() => setSheet({ kind: 'lane', name: null, to: '', colour: newLaneColour(board) })}>+ Subplot</button>}
       </div>
-      <p class="meta sk-how">{!canSave ? '' : charted && !board.lanes.length ? 'Start with your subplots, the main plot first. Each one gets a colour and a column here.'
-        : charted && view === 'grid' ? 'Press a chapter for its beats. Press a sticky to change it, or drag it by its corner handle (with a mouse, from anywhere).'
-        : charted ? 'Ideas with no chapter yet. Press one to put it on a chapter, or drag it there on the Chart.'
-        : 'Press a sticky to change it. Drag it by its corner handle to put it somewhere else (with a mouse, drag it from anywhere).'}</p>
+      <p class="meta sk-how">{!canSave ? '' : !rows.length && view === 'grid' ? ''
+        : view === 'grid' && !board.lanes.length ? 'Start with your subplots, the main plot first. Each one gets a colour and a column here.'
+        : view === 'grid' ? 'Press a chapter for its beats. Press a sticky to change it, or drag it by its corner handle (with a mouse, from anywhere).'
+        : 'Ideas with no chapter yet. Press one to put it on a chapter, or drag it there on the Chart.'}</p>
 
       {view === 'wall' ? (
         <div class="sk-scroll">
@@ -234,11 +245,11 @@ export function StickyBoard({ source, schema, index, book, canSave, onSaved, onF
               </div>
             ))}
             {canSave && <button type="button" class="sk-col-add" onClick={addColumnHere}>+ Column</button>}
+            {canSave && !loose.length && <button type="button" class="sk-col-add" onClick={() => startWall(['Act 1', 'Act 2', 'Act 3'])}>Start with three acts</button>}
           </div>
         </div>
       ) : (
         <>
-        {charted && (
           <div class={'sk-tray' + (drop && drop.col === TRAY ? ' drop-here' : '')} data-drop-col={TRAY}>
             <span class="sk-tray-name">No chapter yet</span>
             <div class="sk-tray-notes">
@@ -246,16 +257,17 @@ export function StickyBoard({ source, schema, index, book, canSave, onSaved, onF
               {canSave && <button type="button" class="sk-add" onClick={addLoose}>{trayed ? '+' : '+ An idea with no chapter'}</button>}
             </div>
           </div>
-        )}
-        <div class="sk-scroll">
+        {rows.length > 0 && <div class="sk-scroll">
           <table class="sk-grid">
             <thead>
               <tr><th class="sk-corner" />{gridLanes.map((l) => <th class={'sk-lane-head' + (l === NO_LANE ? ' sk-none' : ' sk-' + laneColour(board, l))}>{l}</th>)}</tr>
             </thead>
             <tbody>
+              {inserting === 0 && insertRow}
               {rows.map(({ c, col }) => (
+                <Fragment key={c.chapter}>
                 <tr>
-                  <th class={'sk-row-head' + (drop && drop.col === col && drop.lane == null ? ' drop-here' : '')} data-drop-col={col}>{charted ? chapterHead(col) : colHead(col)}</th>
+                  <th class={'sk-row-head' + (drop && drop.col === col && drop.lane == null ? ' drop-here' : '')} data-drop-col={col}>{chapterHead(col)}</th>
                   {gridLanes.map((l) => {
                     const lane = l === NO_LANE ? '' : l;
                     const here = cell(board, col, lane);
@@ -269,11 +281,14 @@ export function StickyBoard({ source, schema, index, book, canSave, onSaved, onF
                     );
                   })}
                 </tr>
+                {inserting != null && inserting === c.live && insertRow}
+                </Fragment>
               ))}
             </tbody>
           </table>
-          {canSave && !charted && <button type="button" class="sk-row-add" onClick={() => change(addColumn(board, 'Row ' + (board.columns.length + 1)))}>+ Row</button>}
-        </div>
+        </div>}
+        {canSave ? <NewChapters next={last + 1} first={!rows.length} add={(names) => onPlanChapters(null, names)} />
+          : !rows.length && <p class="hint">This book has no chapters yet. Connect the vault in Settings to add them here.</p>}
         </>
       )}
 
@@ -282,22 +297,26 @@ export function StickyBoard({ source, schema, index, book, canSave, onSaved, onF
           <span class="sk-text">{drag.text}</span>
         </div>
       )}
-      {sheet && <SheetBox board={board} sheet={sheet} view={view} setSheet={setSheet}
+      {sheet && sheet.kind === 'chapter' && (() => {
+        const i = chapters.findIndex((c) => c.key === sheet.key || String(c.num) === sheet.key);
+        return i >= 0 && <ChapterSheet key={sheet.key} group={groups[i]} groups={groups} stickies={board.columns[i].notes.length} close={() => setSheet(null)}
+          rename={(t) => onRenameChapter(groups[i].scenes, t)} move={(to) => onMoveChapter(chapters[i].num, to)} remove={() => onDeleteScenes(groups[i].scenes.map((n) => n.path))}
+          insert={(after) => { setSheet(null); setInserting(after); }} />;
+      })()}
+      {sheet && sheet.kind !== 'chapter' && <SheetBox board={board} sheet={sheet} setSheet={setSheet}
         done={(b, lane) => { change(b); if (lane != null) setLastLane(lane); setSheet(null); }}
         renamed={(from, to) => { setProblem(''); renameInBeats(source, index, book.folder, from, to, onSaved).catch((e) => setProblem('The new name is on the board, but some beats still wait to take it: ' + (e as Error).message)); }} />}
     </section>
   );
 }
 
-function SheetBox({ board, sheet, view, setSheet, done, renamed }: {
-  board: Board; sheet: Sheet; view: View; setSheet: (s: Sheet | null) => void; done: (b: Board, lane?: string) => void;
+function SheetBox({ board, sheet, setSheet, done, renamed }: {
+  board: Board; sheet: Exclude<Sheet, { kind: 'chapter' }>; setSheet: (s: Sheet | null) => void; done: (b: Board, lane?: string) => void;
   renamed: (from: string, to: string) => void;
 }) {
   const close = () => setSheet(null);
   // A press outside a sticky's box keeps what was typed in it, so a long note is never lost to a stray finger.
   let outside = close;
-  const charted = board.columns.some((c) => c.live != null);
-  const rowWord = charted ? 'column' : view === 'grid' ? 'row' : 'column';
   let body;
   if (sheet.kind === 'sticky') {
     const s = sheet;
@@ -329,9 +348,9 @@ function SheetBox({ board, sheet, view, setSheet, done, renamed }: {
           <button type="button" class="sk-chip sk-none" aria-pressed={!s.lane} onClick={() => setSheet({ ...s, lane: '' })}>None</button>
           {board.lanes.map((l) => <button type="button" class={'sk-chip sk-' + l.colour} aria-pressed={s.lane === l.name} onClick={() => setSheet({ ...s, lane: l.name })}>{l.name}</button>)}
         </div>
-        <p class="sk-label">{charted ? 'Where' : view === 'grid' ? 'Row' : 'Column'}</p>
+        <p class="sk-label">Where</p>
         <select value={String(s.col)} onChange={(e) => setSheet({ ...s, col: Number((e.currentTarget as HTMLSelectElement).value) })}>
-          {board.columns.map((c, i) => <option value={String(i)}>{charted && c.live == null ? 'No chapter yet: ' + c.name : c.name}</option>)}
+          {board.columns.map((c, i) => <option value={String(i)}>{c.live == null ? 'No chapter yet: ' + c.name : c.name}</option>)}
         </select>
         <div class="sk-actions">
           <button type="button" class="primary" onClick={ok}>Done</button>
@@ -349,17 +368,17 @@ function SheetBox({ board, sheet, view, setSheet, done, renamed }: {
     const empty = !board.columns[s.col].notes.length;
     body = (
       <>
-        <h2>This {rowWord}</h2>
+        <h2>This column</h2>
         <input type="text" value={s.name} autoFocus onInput={(e) => setSheet({ ...s, name: (e.currentTarget as HTMLInputElement).value })} />
         <div class="sk-actions">
           <button type="button" class="primary" onClick={() => done(renameColumn(board, s.col, s.name))}>Done</button>
           <button type="button" onClick={close}>Cancel</button>
-          <button type="button" disabled={!board.columns[s.col - 1] || board.columns[s.col - 1].live != null} onClick={() => done(shiftColumn(renameColumn(board, s.col, s.name), s.col, -1))}>{rowWord === 'row' ? 'Move up' : 'Move left'}</button>
-          <button type="button" disabled={s.col >= board.columns.length - 1} onClick={() => done(shiftColumn(renameColumn(board, s.col, s.name), s.col, 1))}>{rowWord === 'row' ? 'Move down' : 'Move right'}</button>
-          <button type="button" onClick={() => done(addColumn(renameColumn(board, s.col, s.name), 'New ' + rowWord, s.col))}>Add a {rowWord} after</button>
+          <button type="button" disabled={!board.columns[s.col - 1] || board.columns[s.col - 1].live != null} onClick={() => done(shiftColumn(renameColumn(board, s.col, s.name), s.col, -1))}>Move left</button>
+          <button type="button" disabled={s.col >= board.columns.length - 1} onClick={() => done(shiftColumn(renameColumn(board, s.col, s.name), s.col, 1))}>Move right</button>
+          <button type="button" onClick={() => done(addColumn(renameColumn(board, s.col, s.name), 'New column', s.col))}>Add a column after</button>
           <button type="button" disabled={!empty} onClick={() => done(removeColumn(board, s.col))}>Take it off</button>
         </div>
-        {!empty && <p class="hint">Only an empty {rowWord} can be taken off. Move or delete its stickies first.</p>}
+        {!empty && <p class="hint">Only an empty column can be taken off. Move or delete its stickies first.</p>}
       </>
     );
   } else {

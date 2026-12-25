@@ -11,6 +11,7 @@ import { Frontmatter } from '../lib/frontmatter.js';
 import { toNumber } from '../lib/links.ts';
 import { rewriteDone, withRewriteList } from '../lib/rewrite.ts';
 import { archivedText, archivePath, today } from '../lib/scenes.ts';
+import { renumberBoard, stickyPath } from '../lib/stickies.ts';
 import { renumberTitles, TITLES_FILE } from '../lib/titles.ts';
 import { compareScenes, makeNote } from '../lib/vault-index.ts';
 import type { FileEntry, NoteRecord } from '../lib/types.ts';
@@ -111,6 +112,14 @@ export async function planChapters(tree: Tree, book: string, change: ChapterChan
     goneTitles = r.gone;
     if (r.text !== titlesText) tree.write(titlesPath, r.text);
   }
+  // The sticky-notes board ties a chapter's stickies to its ID; only a book with no IDs yet keeps them by number.
+  const boardPath = stickyPath(book);
+  const boardNote = files.some((f) => f.path === boardPath) ? await tree.read(boardPath) : null;
+  if (boardNote != null) {
+    const at = boardNote.length - Frontmatter.parse(boardNote).body.length;
+    const next = renumberBoard(boardNote.slice(at), map);
+    if (next != null) tree.write(boardPath, boardNote.slice(0, at) + next);
+  }
   const n = moved.length;
   return { message: subject + '\n\n' + why + ' ' + n + ' note' + (n === 1 ? '' : 's') + ' followed, in one save.', goneTitles, moved: n };
 }
@@ -178,6 +187,7 @@ export async function stampChapterIds(tree: Tree, known?: Record<string, NoteRec
   const carries = (type: string) => type === 'scene' || CHAPTER_NOTE_TYPES.indexOf(type) >= 0;
   const touched = new Map<string, NoteRecord[]>();
   let asked = false;
+  const older = new Set<string>();
   for (const p of tree.touchedPaths()) {
     const book = bookOf(p);
     if (!book || !p.endsWith('.md') || HOLDS.test(p.slice(book.length))) continue;
@@ -189,6 +199,7 @@ export async function stampChapterIds(tree: Tree, known?: Record<string, NoteRec
     touched.get(book)!.push(n);
     const was = tree.before(p);
     const old = was == null ? null : makeNote(p, '', was);
+    if (old && old.type === 'scene') older.add(book);
     if (!old || toNumber(old.data.chapter) !== toNumber(n.data.chapter) || idOf(old) !== idOf(n)) asked = true;
   }
   if (!asked) return;
@@ -201,7 +212,7 @@ export async function stampChapterIds(tree: Tree, known?: Record<string, NoteRec
     const scenes = rest.filter((n) => n.type === 'scene').map((n) => idNote(n, false)).concat(list.filter((n) => n.type === 'scene').map((n) => idNote(n, true)));
     const others = list.filter((n) => n.type !== 'scene').map((n) => idNote(n, true));
     const used = rest.filter((n) => n.type !== 'scene' && carries(n.type)).map(idOf).filter(Boolean);
-    const plan = planChapterIds(scenes, others, used);
+    const plan = planChapterIds(scenes, others, used, !older.has(book) && !rest.some((n) => n.type === 'scene') && scenes.length > 0);
     for (const [path, id] of plan) {
       const text = await tree.read(path);
       if (text != null) tree.write(path, withChapterId(text, id));

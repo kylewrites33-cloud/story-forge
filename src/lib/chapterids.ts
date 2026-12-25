@@ -50,15 +50,17 @@ export function resolveChapters<T extends Record<string, NoteRecord> | NoteRecor
 export interface IdNote { path: string; type: string; chapter: number | null; id: string; touched: boolean }
 
 /** The chapter IDs a save must write so the book stays right, given the book's scenes (all of them) and the chapter
- * notes the save touches. Answers path to ID. Nothing at all while the book has no chapter IDs yet.
+ * notes the save touches. Answers path to ID. Nothing at all while the book has no chapter IDs yet, unless this save
+ * brings the book's very first chapters (`firstOnes`): a new book has its IDs from the start (2026-12-25), so stickies put on a chapter
+ * stay on it when another goes in before it.
  * - Every scene of a chapter carries the chapter's ID. An ID is at home in the chapter where most scenes carry it;
  *   scenes this save did not touch count far more than ones it did, so a scene moved into a chapter takes that
  *   chapter's ID, and a chapter that only changed its number keeps its own.
  * - A chapter with no ID (a new one) gets the next number no chapter has had.
  * - A chapter note the save touches that has a number and no ID gets its chapter's ID. One with an ID keeps it. */
-export function planChapterIds(scenes: IdNote[], others: IdNote[], alsoUsed: string[] = []): Map<string, string> {
+export function planChapterIds(scenes: IdNote[], others: IdNote[], alsoUsed: string[] = [], firstOnes = false): Map<string, string> {
   const out = new Map<string, string>();
-  if (!scenes.some((s) => s.id) && !others.some((o) => o.id)) return out;
+  if (!firstOnes && !scenes.some((s) => s.id) && !others.some((o) => o.id)) return out;
   const groups = new Map<number, IdNote[]>();
   scenes.forEach((s) => { if (s.chapter != null) { if (!groups.has(s.chapter)) groups.set(s.chapter, []); groups.get(s.chapter)!.push(s); } });
   const numbers = Array.from(groups.keys()).sort((a, b) => a - b);

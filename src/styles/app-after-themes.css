@@ -1437,18 +1437,31 @@ button.link.inline { min-height: 0; display: inline; align-self: auto; font-size
 .stickies.dragging, .stickies.dragging * { cursor: grabbing; }
 .sk-add { min-height: 44px; background: transparent; border: 1px dashed var(--line); color: var(--muted); border-radius: 8px; }
 .sk-add.small { width: 100%; min-height: 36px; padding: 0; }
-.sk-col-add, .sk-row-add { flex: 0 0 auto; min-height: 44px; align-self: flex-start; border-style: dashed; color: var(--muted); }
-.sk-row-add { margin-top: 10px; }
+.sk-col-add { flex: 0 0 auto; min-height: 44px; align-self: flex-start; border-style: dashed; color: var(--muted); }
 .sk-grid { border-collapse: separate; border-spacing: 0; }
 .sk-grid th, .sk-grid td { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); vertical-align: top; padding: 6px; }
 .sk-grid td { width: 13.5rem; min-width: 13.5rem; }
 .sk-grid td .sk-note { margin-bottom: 6px; min-height: 52px; }
-.sk-grid .sk-row-head { position: sticky; left: 0; z-index: 2; background: var(--surface); text-align: left; width: 10rem; min-width: 10rem; }
+.sk-grid .sk-row-head { position: sticky; left: 0; z-index: 2; background: var(--surface); text-align: left; width: 12rem; min-width: 12rem; }
 .sk-grid .sk-lane-head { position: sticky; top: 0; text-align: left; padding: 10px; font-weight: 700; background: color-mix(in srgb, var(--sk, var(--hover)) var(--sk-mix), var(--surface)); }
 .sk-grid .sk-corner { position: sticky; left: 0; z-index: 3; background: var(--surface); }
 .sk-grid .sk-row-head.drop-here, .sk-tray.drop-here { outline: 2px dashed var(--accent); outline-offset: -2px; }
-.sk-chapter { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; font-size: 1rem; white-space: normal; }
+.sk-chapter { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; font-size: 1rem; white-space: normal; }
 .sk-chapter .meta { font-weight: 400; font-size: 0.85rem; }
+.sk-row-in { display: flex; align-items: flex-start; }
+.sk-row-more { flex: none; width: 44px; min-height: 44px; padding: 0; background: transparent; border: none; color: var(--muted); }
+.sk-new { max-width: 40rem; box-sizing: border-box; margin-top: 12px; padding: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border: 1px dashed var(--line); border-radius: 12px; scroll-margin-bottom: 16px; }
+.sk-new.first { padding: 18px; }
+.sk-new h2, .sk-new p { flex: 1 0 100%; margin: 0; }
+.sk-new-line { flex: 1 1 18rem; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.sk-new-line span { flex: none; font-weight: 700; }
+.sk-new-line input { flex: 1; min-width: 0; min-height: 44px; box-sizing: border-box; font: inherit; font-size: 1rem; padding: 8px 12px; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.sk-new .buttons { margin: 0; }
+.sk-new .buttons button { min-height: 44px; }
+.sk-pasted { flex: 1 0 100%; }
+.sk-pasted ol { max-height: 14rem; overflow-y: auto; margin: 8px 0 0; }
+.sk-insert .sk-new { position: sticky; left: 6px; width: 0; min-width: min(100%, 40rem); margin: 0; border-color: var(--accent); }
+.sk-sheet label .sk-label { display: block; }
 .sk-dots { display: flex; flex-wrap: wrap; gap: 4px; }
 .sk-dots i { width: 11px; height: 11px; border-radius: 3px; background: color-mix(in srgb, var(--sk) 80%, var(--surface)); border: 1px solid color-mix(in srgb, var(--sk) 60%, var(--text)); box-sizing: border-box; }
 /* The tray of stickies with no chapter stays in sight down the chart, so one can be dragged to any row. */
@@ -1468,8 +1481,6 @@ button.link.inline { min-height: 0; display: inline; align-self: auto; font-size
 .sk-tag { position: absolute; left: 6px; bottom: 2px; max-width: calc(100% - 42px); min-height: 44px; display: flex; align-items: center; gap: 7px; padding: 4px 6px; background: transparent; border: none; color: var(--text); font-size: 0.85rem; }
 .sk-tag i { flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--sk); border: 1px solid color-mix(in srgb, var(--sk) 50%, var(--text)); box-sizing: border-box; }
 .sk-tag span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sk-starts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
-.sk-starts button { min-height: 44px; }
 .sk-backdrop { position: fixed; inset: 0; z-index: 40; min-height: 0; padding: 0; border: none; border-radius: 0; background: rgba(20, 18, 26, 0.35); }
 .sk-sheet { position: fixed; z-index: 41; left: 50%; top: 10vh; transform: translateX(-50%); width: min(32rem, calc(100vw - 32px)); max-height: 80vh; overflow-y: auto;
   background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 16px; padding: 18px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.25); box-sizing: border-box; }
