@@ -32,7 +32,7 @@ const QUIET_SAVE_MS = 2 * 60 * 1000;
 const TYPING_SAVE_MS = 5 * 60 * 1000;
 const num = (n: number) => n.toLocaleString('en-US');
 
-interface State {
+export interface BeatsState {
   beatsDraft: Draft;
   /** Text above the first beat in the note, kept as it is. */
   intro: string;
@@ -40,9 +40,10 @@ interface State {
 }
 
 /** The chapter's last scene: where a beat with no scene of its own sits (as Sparrow Pocket reads it, lib/phone-beats.ts). */
-const lastSceneId = (group: ChapterGroup) => { const l = group.scenes[group.scenes.length - 1]; return l ? propText(l, 'id').toUpperCase() : ''; };
+export const lastSceneId = (group: ChapterGroup) => { const l = group.scenes[group.scenes.length - 1]; return l ? propText(l, 'id').toUpperCase() : ''; };
 
-function start(source: VaultSource, group: ChapterGroup, bookFolder: string, beatsNote: NoteRecord | null): State {
+/** A chapter's beats ready to edit, with what this device still holds of them (the sticky-notes chart opens them too). */
+export function startBeats(source: VaultSource, group: ChapterGroup, bookFolder: string, beatsNote: NoteRecord | null): BeatsState {
   const now = new Date();
   const drafts = loadDrafts(source.key);
   const chapter = group.num as number;
@@ -141,7 +142,7 @@ export function BeatsView({ source, group, bookFolder, beatsNote, codex, startAt
   onFiles: (files: DeviceFile[]) => Promise<void>;
 }) {
   const canSave = Boolean(source.readFresh && source.commit);
-  const [st, setSt] = useState<State>(() => start(source, group, bookFolder, beatsNote));
+  const [st, setSt] = useState<BeatsState>(() => startBeats(source, group, bookFolder, beatsNote));
   const ref = useRef(st);
   ref.current = st;
   const okey = openKey(bookFolder, group.num);
@@ -191,7 +192,7 @@ export function BeatsView({ source, group, bookFolder, beatsNote, codex, startAt
     writePref(okey, JSON.stringify(beats.map((b, i) => (next.has(b.key) ? i : -1)).filter((i) => i >= 0)));
   };
 
-  const unsavedAll = (s: State) => isUnsaved(s.beatsDraft);
+  const unsavedAll = (s: BeatsState) => isUnsaved(s.beatsDraft);
 
   /** Save the beats note. */
   const saveAll = useCallback(async (closing: boolean): Promise<boolean> => {
@@ -268,7 +269,7 @@ export function BeatsView({ source, group, bookFolder, beatsNote, codex, startAt
   useEffect(() => {
     const cur = ref.current;
     if (!noteSha || noteSha === cur.beatsDraft.baseSha || unsavedAll(cur)) return;
-    const next = start(source, group, bookFolder, beatsNote);
+    const next = startBeats(source, group, bookFolder, beatsNote);
     ref.current = next;
     setSt(next);
     setRev((r) => r + 1);

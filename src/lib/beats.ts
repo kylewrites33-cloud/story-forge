@@ -13,9 +13,13 @@
 //
 //   Starts: S-052 · Reed had a theory about videos.
 //
+//   Subplot: Romance
+//
 //   ### Notes
 //   Maybe the tuxedo is borrowed from Mace. Open on the dinner table, not the field.
 //
+// The Subplot line is there only when Kyle (or the team, asked to) gave the beat one: the sticky-notes chart's subplots
+// (src/lib/stickies.ts), which colour the beat's sticky. Without it the colour comes from the chapter's row on the chart.
 // A beat with a scene and no words has no prose yet (planned). A beat with no Starts line goes in the chapter's last scene.
 import { Frontmatter } from './frontmatter.js';
 import { splitLead } from './lead.ts';
@@ -33,9 +37,12 @@ export interface BeatDef {
   words: string;
   /** Kyle's planning notes for the beat, as he wrote them (lines and blank lines kept). */
   notes: string;
+  /** The subplot the beat was given on the sticky-notes chart; left out when it follows its chapter. */
+  subplot?: string;
 }
 
 const STARTS = /^Starts:\s*(S-\d{3,})?\s*(?:·\s*(.*?))?\s*$/i;
+const SUBPLOT = /^Subplot:\s*(.*)$/i;
 const NOTES = /^###\s+Notes\s*$/i;
 
 /** A notes line that would read as a heading is kept with a backslash in front, and read back without it. */
@@ -54,7 +61,7 @@ export function parseBeats(body: string): BeatDef[] {
   let cur: (BeatDef & { lines: string[]; note: string[] | null }) | null = null;
   const close = () => {
     if (!cur) return;
-    out.push({ title: cur.title, summary: cur.lines.join(' ').replace(/\s+/g, ' ').trim(), scene: cur.scene, words: cur.words, notes: tidyNotes((cur.note || []).join('\n')) });
+    out.push({ title: cur.title, summary: cur.lines.join(' ').replace(/\s+/g, ' ').trim(), scene: cur.scene, words: cur.words, notes: tidyNotes((cur.note || []).join('\n')), ...(cur.subplot ? { subplot: cur.subplot } : {}) });
     cur = null;
   };
   body.split(/\r?\n/).forEach((line) => {
@@ -65,6 +72,8 @@ export function parseBeats(body: string): BeatDef[] {
     if (NOTES.test(line.trim())) { cur.note = []; return; }
     const s = STARTS.exec(line.trim());
     if (s) { cur.scene = (s[1] || '').toUpperCase(); cur.words = s[2] || ''; return; }
+    const sub = SUBPLOT.exec(line.trim());
+    if (sub) { cur.subplot = sub[1].trim(); return; }
     if (line.trim()) cur.lines.push(line.trim());
   });
   close();
@@ -79,6 +88,7 @@ export function beatsBody(beats: BeatDef[]): string {
     const L = ['## ' + (oneLine(b.title) || UNTITLED)];
     if (oneLine(b.summary)) L.push(oneLine(b.summary));
     if (b.scene) L.push('', 'Starts: ' + b.scene + (b.words ? ' · ' + oneLine(b.words) : ''));
+    if (oneLine(b.subplot || '')) L.push('', 'Subplot: ' + oneLine(b.subplot || ''));
     const notes = tidyNotes(b.notes);
     if (notes) L.push('', '### Notes', notes.split('\n').map(escNote).join('\n'));
     return L.join('\n');
@@ -89,6 +99,14 @@ export function beatsBody(beats: BeatDef[]): string {
 /** The whole note for a chapter that has none yet. */
 export function newBeatsText(chapter: number, beats: BeatDef[]): string {
   return Frontmatter.join({ type: BEATS_TYPE, title: beatsTitle(chapter), chapter }, beatsBody(beats).replace(/^\n/, ''));
+}
+
+/** A beats note's body with a subplot's new name on every beat that carries the old one, or null when none does. */
+export function renameSubplot(body: string, from: string, to: string): string | null {
+  const beats = parseBeats(body);
+  if (!beats.some((b) => b.subplot === from)) return null;
+  const intro = introOf(body);
+  return (intro ? '\n' + intro + '\n' : '') + beatsBody(beats.map((b) => (b.subplot === from ? { ...b, subplot: to } : b)));
 }
 
 /** Text above the first beat in a beats note, kept as it is when the beats are written again. */
@@ -169,6 +187,8 @@ export interface BeatView {
   words: string;
   /** Kyle's planning notes for the beat. */
   notes: string;
+  /** The subplot it was given, carried so a save from here keeps it. */
+  subplot?: string;
 }
 
 export interface SceneShape { path: string; id: string; lead: string; tail: string }
@@ -206,7 +226,7 @@ export function layoutChapter(scenes: ChapterScene[], defs: BeatDef[]): { beats:
       beats.push({ key: nextKey(), title: '', summary: '', path: s.path, scene: s.id, prose: text.slice(bl[0].start, bl[first - 1].end), loose: true, lost: false, words: '', notes: '' });
     }
     found.forEach((f) => {
-      beats.push({ key: nextKey(), title: f.d.title, summary: f.d.summary, path: s.path, scene: s.id, prose: f.at >= 0 ? slice(f.at) : '', loose: false, lost: f.lost, words: f.d.words, notes: f.d.notes || '' });
+      beats.push({ key: nextKey(), title: f.d.title, summary: f.d.summary, path: s.path, scene: s.id, prose: f.at >= 0 ? slice(f.at) : '', loose: false, lost: f.lost, words: f.d.words, notes: f.d.notes || '', ...(f.d.subplot ? { subplot: f.d.subplot } : {}) });
     });
   });
   return { beats, scenes: shapes };
@@ -224,7 +244,7 @@ export function sceneBody(shape: SceneShape, beats: BeatView[]): string {
 export function beatDefs(beats: BeatView[]): BeatDef[] {
   return beats.filter((b) => !b.loose).map((b) => ({
     title: b.title, summary: b.summary, scene: b.scene,
-    words: b.prose.trim() ? anchorOf(b.prose) : b.lost ? b.words : '', notes: b.notes
+    words: b.prose.trim() ? anchorOf(b.prose) : b.lost ? b.words : '', notes: b.notes, ...(b.subplot ? { subplot: b.subplot } : {})
   }));
 }
 
@@ -312,7 +332,7 @@ const nextKey = () => 'b' + (++seq);
 export const planBeats = (defs: BeatDef[]): PlanBeat[] => defs.map((d) => ({ ...d, key: nextKey() }));
 
 /** The beats to save in the chapter's note. */
-export const planDefs = (beats: PlanBeat[]): BeatDef[] => beats.map(({ title, summary, scene, words, notes }) => ({ title, summary, scene, words, notes }));
+export const planDefs = (beats: PlanBeat[]): BeatDef[] => beats.map(({ title, summary, scene, words, notes, subplot }) => ({ title, summary, scene, words, notes, ...(subplot ? { subplot } : {}) }));
 
 /** A new, empty beat right after this one, in its scene; or at the end (after the last beat, in `scene` when there is none). */
 export function addPlanBeat(beats: PlanBeat[], after: string | null, title: string, scene: string): PlanBeat[] {

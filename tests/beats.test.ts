@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  addPlanBeat, beatStart, beatsBody, blocks, deletedBeatPath, deletedBeatText, deletePlanBeat, movePlanBeat, newBeatsText, parseBeats, planBeats, planDefs,
+  addPlanBeat, beatDefs, beatStart, beatsBody, blocks, deletedBeatPath, deletedBeatText, deletePlanBeat, layoutChapter, movePlanBeat, newBeatsText, parseBeats, planBeats, planDefs, renameSubplot,
   type BeatDef
 } from '../src/lib/beats.ts';
 import { makeNote } from '../src/lib/vault-index.ts';
@@ -105,4 +105,17 @@ test('a deleted beat\'s archived copy keeps its summary and notes', () => {
   const text = deletedBeatText(b, 3, 2, now);
   assert.match(text, /deleted in the Sparrow app/);
   assert.match(text, /## Reed's theory\nReed says the first minute is a promise\.\n\n### Notes\nMaybe the tuxedo is borrowed\.\n\nOpen on the table/);
+});
+
+test('a beat keeps the subplot it was given, through Beats mode and the phone alike', () => {
+  const body = '\n## The kiss\nThey stop at the ford.\n\nStarts: S-002\n\nSubplot: Romance\n\n### Notes\nSubplot: this line is a note\n';
+  const defs = parseBeats(body);
+  assert.equal(defs[0].subplot, 'Romance');
+  assert.equal(defs[0].summary, 'They stop at the ford.');
+  assert.equal(defs[0].notes, 'Subplot: this line is a note');
+  assert.equal(beatsBody(defs), body);
+  assert.equal(beatsBody(planDefs(planBeats(defs))), body);
+  assert.equal(beatsBody(beatDefs(layoutChapter([{ path: 'x', id: 'S-002', body: '\n' }], defs).beats)), body);
+  assert.match(renameSubplot(body, 'Romance', 'Mara and Tobin') || '', /\nSubplot: Mara and Tobin\n/);
+  assert.equal(renameSubplot(body, 'Mystery', 'X'), null);
 });
