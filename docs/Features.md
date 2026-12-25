@@ -2127,7 +2127,7 @@ The paragraph below describes the first version, opened one beat per screen.
 **Write mode on the phone (2026-11-21).** Kyle: "can you make a writing mode, too? so theres writing and editing? maybe
 we can use the beat mode. and i can open each beat and write in it, rewrite beat titles, and add, delete, or move beats
 arond". Pocket has one switch, Write | Edit, on the chapters list and at the top of every chapter, remembered on the
-phone (`sparrow-pocket.mode`). Edit is the cards and the page, as before. Write is the chapter by its beats, laid out as
+phone (`sparrow-pocket.mode`). (A third side, Stickies, since 2026-12-25: see Sticky notes.) Edit is the cards and the page, as before. Write is the chapter by its beats, laid out as
 Beats mode lays it out (`src/lib/beats.ts`): a box per beat with its number, name and first line, and its words; a
 scene's opening words are a beat with no name yet. Press a beat to open it: its name in a box (renaming it), its words in
 a plain text box as they are stored (stars for italics, `>` for a System screen; the styled editor is the main app's and
@@ -2600,5 +2600,13 @@ colored by te wider context?)", and "go" to the plan for it. Two levels:
   subplot too.
 - Saved a moment and a half after each change, through the same saving as the chapter plan (merged line by line with
   what changed elsewhere), and kept on the device until it is in the vault.
+- **On the phone** (Kyle, 2026-12-25: "Also can something like this fit in sparrow pocket?"): Pocket's switch has a third
+  side, Write | Edit | Stickies. A phone is too narrow for a chapters-by-subplots table and his is black and white, so
+  the Chart is a list there: each chapter with its stickies under it, the subplot written out, "No chapter yet" first.
+  Press a chapter to add a sticky or open one in place (words, Notes folded, Subplot, Chapter); its beats are below and
+  open in Write. There is no Wall, dragging or deleting on the phone. As with everything in Pocket, the phone only
+  records (`sticky-add`, `sticky-change`) and the iPad puts it on the board when the book is opened, through the same
+  step the phone shows (`src/lib/phone-stickies.ts`). If the sticky changed on the iPad meanwhile, the iPad's stays and
+  the phone's is added beside it, so nothing typed is lost.
 - The team may add a sticky only when Kyle asks, at the end of a column with `by: <roster name>`; the sticky shows the
   name, and Kyle's own change to its words makes it his (the name comes off). Vault skill `sticky-notes` has the format.

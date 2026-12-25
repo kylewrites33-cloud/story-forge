@@ -12,7 +12,8 @@ import { parseSchema } from '../lib/schema.ts';
 import { sync } from '../lib/sync.ts';
 import { PREF, readJson, writeJson } from '../lib/prefs.ts';
 import { propText } from '../lib/props.ts';
-import type { PhoneChoice } from '../lib/phone-choices.ts';
+import { isStickyKind, type PhoneChoice } from '../lib/phone-choices.ts';
+import { placeOf } from '../lib/phone-stickies.ts';
 import type { Schema, Snapshot, VaultIndex, VaultSource } from '../lib/types.ts';
 import { makeNote } from '../lib/vault-index.ts';
 import { sendChoices, withdrawChoice } from './send.ts';
@@ -120,7 +121,7 @@ export class PocketVault {
 
   /** Change a choice still on the phone (Write mode: the words of a beat as Kyle types, one choice per beat and
    * sitting). Answers false when it has gone up already, so the caller records a new one. */
-  update(id: string, part: Partial<Pick<Kept, 'now' | 'was' | 'beatName'>>): boolean {
+  update(id: string, part: Partial<Pick<Kept, 'now' | 'was' | 'beatName' | 'place'>>): boolean {
     const i = this.state.kept.findIndex((k) => k.id === id);
     if (i < 0) return false;
     const list = this.state.kept.slice();
@@ -256,7 +257,9 @@ export class PocketVault {
         this.saveKept(this.state.kept.flatMap((k) => {
           const went = sent.get(k.id);
           if (!went) return [k];
-          if (went === k || (went.now === k.now && went.was === k.was)) return [];
+          if (went === k || (went.now === k.now && went.was === k.was && went.place === k.place)) return [];
+          // A sticky changed on after it went up is a change to the sticky that went, from the chapter it went to.
+          if (isStickyKind(k.kind)) return [{ ...k, kind: 'sticky-change' as const, was: went.now, ...placeOf(went.place || '') }];
           // A beat's name typed on after its Add went up is a rename of the name that went.
           return [went.kind === 'beat-add' ? { ...k, kind: 'beat-rename' as const, was: went.now, place: '' } : { ...k, was: went.now }];
         }));

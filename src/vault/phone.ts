@@ -19,8 +19,10 @@ import { BEATS_TYPE, beatsNoteFor, beatsPath, beatsTitle } from '../lib/beats.ts
 import { loadDrafts, mergeNotice, openDraft, putDraft, splitLead, type Draft } from '../lib/drafts.ts';
 import { Frontmatter } from '../lib/frontmatter.js';
 import { aliasMap, beatStep, idChangesBetween, type ChapterText } from '../lib/phone-beats.ts';
-import { byStart, cleanParagraph, isBeatKind, labelOf, PHONE_FOLDER, PHONE_TYPE, readChoices, resultSaid, rewriteInto, withAliases, type PhoneChoice } from '../lib/phone-choices.ts';
+import { byStart, cleanParagraph, isBeatKind, isStickyKind, labelOf, PHONE_FOLDER, PHONE_TYPE, readChoices, resultSaid, rewriteInto, withAliases, type PhoneChoice } from '../lib/phone-choices.ts';
+import { boardChapters, boardGroups, readStickyWords, stickyStep } from '../lib/phone-stickies.ts';
 import { propNum, propText } from '../lib/props.ts';
+import { boardText, parseBoard, stickyHead, stickyNoteFor, stickyPath, withChapters } from '../lib/stickies.ts';
 import { bookTodos } from '../lib/todos.ts';
 import type { BookEntry, DeviceFile, NoteRecord, Schema, VaultIndex, VaultSource } from '../lib/types.ts';
 import { replyAction } from '../team/reply.ts';
@@ -56,6 +58,7 @@ const SAID: Record<ChangeStatus, string> = { open: 'open', kept: 'accepted', oth
 
 export function whatOf(c: PhoneChoice): string {
   if (isBeatKind(c.kind)) return labelOf(c) + (c.beatName ? ', ' + c.beatName : '');
+  if (isStickyKind(c.kind)) { const s = readStickyWords(c.now); return labelOf(c) + (s ? ', “' + s.text + '”' : ''); }
   return labelOf(c) + (c.card ? ' on ' + c.card : c.scene ? ' in ' + c.scene : '');
 }
 
@@ -92,7 +95,7 @@ export interface PhonePlan {
   actions: Action[];
   /** The scenes (and beats notes) whose words change: path to the new body. */
   bodies: Record<string, string>;
-  /** Beats notes the chapter did not have yet: path to the properties they start with (as Beats mode starts one). */
+  /** Beats notes the chapter did not have yet, and the sticky board of a book with none: path to the properties they start with (as Beats mode starts one). */
   creates: Record<string, string>;
   /** Deleted beats' words, for the book's Archive, saved before anything else. */
   files: DeviceFile[];
@@ -134,6 +137,18 @@ export function planPhone(index: VaultIndex, waiting: Action[], schema: Schema |
       results.push({ note: c.note, n: c.n, what: whatOf(c), chapter: c.chapter, result: withAliases(result, pairs) });
     };
     const skip = (why: string) => said('skipped. ' + why);
+    if (isStickyKind(c.kind)) {
+      // The board, made if the book has none yet, as the Sticky notes page saves it.
+      const note = stickyNoteFor(index.notes, book.folder);
+      const path = note ? note.path : stickyPath(book.folder);
+      const text = path in bodies ? bodies[path] : note ? bodyOf(note) : '';
+      const st = stickyStep(withChapters(parseBoard(text), boardChapters(boardGroups(schema, index, book))), c);
+      if (/^applied/.test(st.result) && st.result !== 'applied (it was already so)') {
+        if (!note) creates[path] = stickyHead();
+        bodies[path] = boardText(st.board);
+      }
+      return said(st.result);
+    }
     if (isBeatKind(c.kind)) {
       if (!was) return skip('Chapter ' + c.chapter + ' has no scenes any more.');
       const st = beatStep(was, c, alias, book.folder, now);
