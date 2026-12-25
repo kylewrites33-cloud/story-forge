@@ -85,6 +85,7 @@ export const PREF = {
   chapterListScroll: 'story-forge.chapter-list-scroll.', // per book
   sideChat: 'story-forge.side-chat.', // the team column's conversation, per vault and book
   sideChatOpen: 'story-forge.side-chat-open',
+  railHidden: 'sparrow.sidebar-hidden', // the left sidebar folded away for room (2026-12-25)
   beatsOpen: 'story-forge.beats-open.', // open beats, per book and chapter
   beatRuler: 'story-forge.beat-ruler',
   changesView: 'story-forge.changes-view', // Hide marks

@@ -109,7 +109,11 @@ add a dated line here when you add or change one.
   the device are sent first, because they are stored by file name. Outside the writing screen a sidebar on the left (Sudowrite and Novelcrafter style, `src/ui/Shell.tsx`)
   holds Books and Series, the open book's cover and title, Keep writing, the book's boards grouped as Write, Plan, Codex,
   Review and Publish, and at its foot Chat, Jobs, To-do, sync and Settings. From 1100 px it shows names; from 700 px it is
-  a strip of icons with short names that the menu button opens in full; narrower, a slim top bar opens it over the page. A Chapter Grid
+  a strip of icons with short names that the menu button opens in full; narrower, a slim top bar opens it over the page. Since 2026-12-25 it can be hidden for more room (Kyle: "Make sure sparrow can minimize the left hand nav to male more
+  room"): the arrow at the top of the sidebar, Hide the sidebar, folds it away on this device at any width wider than a
+  phone, so the page takes the whole width, and the timer and sync move to the top bar as on a phone. The menu button
+  at the top bar's left then opens the sidebar over the page, and its arrow, Keep the sidebar showing, puts it back
+  (`sparrow.sidebar-hidden` in `PREF`). A Chapter Grid
   card opens the writing screen; Needs work, Edit card and the note sit behind its "•••" button.
   Novelcrafter-style additions (Kyle, 2026-10-18): the app opens on a home page (Books or Series, "Continue where you
   left off" from the scenes last opened on this device, cover cards or a list, search and sort) and a page per series.
