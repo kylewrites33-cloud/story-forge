@@ -1450,7 +1450,7 @@ button.link.inline { min-height: 0; display: inline; align-self: auto; font-size
 .sk-beats .sk-text b { display: block; margin-bottom: 4px; }
 .sk-beats .sk-add { min-height: 130px; }
 .sk-tag { position: absolute; left: 6px; bottom: 2px; max-width: calc(100% - 12px); min-height: 44px; display: flex; align-items: center; gap: 7px; padding: 4px 6px; background: transparent; border: none; color: var(--text); font-size: 0.85rem; }
-.sk-tag i { flex: 0 0 16px; height: 16px; border-radius: 50%; background: var(--sk); border: 1px solid color-mix(in srgb, var(--sk) 50%, var(--text)); box-sizing: border-box; }
+.sk-tag i { flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--sk); border: 1px solid color-mix(in srgb, var(--sk) 50%, var(--text)); box-sizing: border-box; }
 .sk-tag span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sk-starts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 .sk-starts button { min-height: 44px; }
