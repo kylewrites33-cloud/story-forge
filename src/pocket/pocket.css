@@ -150,8 +150,8 @@ button:disabled:active { background: var(--paper); color: var(--ink); }
 .pk-sendline { font-weight: 700; margin: 8px 0; }
 .pk-sendline::before { content: '● '; }
 
-/* Write or Edit (2026-11-21): one plain switch; the chosen side is inverted. */
-.pk-mode { display: grid; grid-template-columns: 1fr 1fr; border: var(--line); border-radius: 8px; overflow: hidden; margin: 8px 0; }
+/* Write, Edit or Stickies (2026-11-21): one plain switch; the chosen side is inverted. */
+.pk-mode { display: grid; grid-template-columns: 1fr 1fr 1fr; border: var(--line); border-radius: 8px; overflow: hidden; margin: 8px 0; }
 .pk-mode button { border: 0; border-radius: 0; min-height: 48px; font-size: 18px; }
 .pk-mode button + button { border-left: var(--line); }
 .pk-mode button.on { background: var(--ink); color: var(--paper); font-weight: 800; }
@@ -198,3 +198,11 @@ button:disabled:active { background: var(--paper); color: var(--ink); }
 .pk-small { font-size: 14px; }
 .pk-numbtn { min-width: 48px; min-height: 48px; padding: 0 8px; border: var(--line); border-radius: 8px; background: var(--ink); color: var(--paper); font: inherit; font-weight: 800; font-size: 20px; }
 .pk-beattop .pk-numbtn { padding-top: 0; }
+
+/* Stickies (2026-12-25): each chapter with its stickies under its name, and one sticky open. */
+.pk-stickyrow { align-items: flex-start; }
+.pk-stickyline { display: block; margin-top: 4px; padding-left: 10px; border-left: 4px solid var(--ink); font-size: 16px; line-height: 1.35; }
+.pk-hasnotes { margin-left: 6px; font-weight: 800; }
+.pk-pick { display: flex; align-items: center; gap: 12px; margin: 8px 0 0; padding-top: 8px; border-top: var(--line); }
+.pk-pick b { min-width: 5em; font-size: 18px; }
+.pk-pick select { flex: 1; min-width: 0; min-height: 48px; padding: 8px 10px; border: var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); font: inherit; }

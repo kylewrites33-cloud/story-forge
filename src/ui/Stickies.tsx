@@ -5,9 +5,8 @@
 // a moment after each change, and kept on the device until then.
 import { useEffect, useState } from 'preact/hooks';
 import { beatsNoteFor, parseBeats, renameSubplot } from '../lib/beats.ts';
-import { chapterGroups, chapterHeading } from '../lib/board.ts';
-import { idOf } from '../lib/chapterids.ts';
 import { isUnsaved, loadDrafts, openDraft, putDraft, type Draft } from '../lib/drafts.ts';
+import { boardChapters, boardGroups } from '../lib/phone-stickies.ts';
 import { PREF, readPref, writePref } from '../lib/prefs.ts';
 import {
   addColumn, addLane, addSticky, beatLane, boardText, cell, cellSpot, editLane, editSticky, firstLane, laneColour, looseColumn, moveSticky,
@@ -82,9 +81,8 @@ export function StickyBoard({ source, schema, index, book, canSave, onSaved, onF
     if (note && !isUnsaved(cur) && note.sha !== cur.baseSha && !sheet) put(openDraft(note, undefined, new Date()));
   }, [note && note.sha, !sheet]);
 
-  const groups = chapterGroups(schema, (book.scenes || []).map((p) => index.notes[p]).filter((n) => n && n.data.kind !== 'test')).filter((g) => g.num != null);
-  const keyOf = (g: typeof groups[number]) => g.scenes.map(idOf).find(Boolean) || String(g.num);
-  const chapters = groups.map((g) => ({ key: keyOf(g), num: g.num as number, label: chapterHeading(g) }));
+  const groups = boardGroups(schema, index, book);
+  const chapters = boardChapters(groups);
   const read = () => withChapters(parseBoard(ref.current.body), chapters);
   const board = withChapters(parseBoard(d.body), chapters);
   const change = (b: Board) => write(boardText(b));

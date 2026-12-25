@@ -13,13 +13,18 @@ export const PHONE_FOLDER = 'Phone';
 /** Another device leaves a note it sees being put in alone for this long, then takes over (an iPad closed halfway). */
 export const CLAIM_MS = 10 * 60 * 1000;
 
-export type PhoneKind = 'use' | 'reject' | 'tweak' | 'tell' | 'rewrite' | BeatKind;
+export type PhoneKind = 'use' | 'reject' | 'tweak' | 'tell' | 'rewrite' | BeatKind | StickyKind;
 /** Write mode's choices on a chapter's beats (2026-11-21; Kyle: "can you make a writing mode, too? ... i can open each
  * beat and write in it, rewrite beat titles, and add, delete, or move beats arond"). src/lib/phone-beats.ts lays the
  * chapter out by its beats and puts each one in, the same way on both ends. */
 export type BeatKind = 'beat-write' | 'beat-notes' | 'beat-rename' | 'beat-add' | 'beat-delete' | 'beat-move';
 export const BEAT_KINDS: readonly BeatKind[] = ['beat-write', 'beat-notes', 'beat-rename', 'beat-add', 'beat-delete', 'beat-move'];
 export const isBeatKind = (k: string): k is BeatKind => (BEAT_KINDS as readonly string[]).indexOf(k) >= 0;
+/** A sticky added or changed on the phone (2026-12-25; Kyle: "can something like this fit in sparrow pocket?").
+ * src/lib/phone-stickies.ts puts each one in, the same way on both ends. */
+export type StickyKind = 'sticky-add' | 'sticky-change';
+export const STICKY_KINDS: readonly StickyKind[] = ['sticky-add', 'sticky-change'];
+export const isStickyKind = (k: string): k is StickyKind => (STICKY_KINDS as readonly string[]).indexOf(k) >= 0;
 export type PhoneStatus = 'sent' | 'applying' | 'applied';
 
 /** One choice as the note holds it. */
@@ -39,14 +44,15 @@ export interface PhoneChoice {
   /** use: the version's words as the phone showed them; tweak: his words; tell: his reply. */
   words: string;
   /** rewrite: the paragraph exactly as it stood, and his paragraph ('' cuts it). A beat: write, its words before and
-   * after; rename, its name before and after; add, its name (now); delete, its words as they stood (was). */
+   * after; rename, its name before and after; add, its name (now); delete, its words as they stood (was). A sticky:
+   * its line and its notes, before and after. */
   was: string;
   now: string;
   /** A beat choice: the beat, by its ID in phone-beats.ts ("S-001-3fa9c2", or "new-..." for a beat added on the phone). */
   beat?: string;
   /** A beat choice: how the phone showed the beat, for the notes and the notice ("beat 3, Reed's theory"). */
   beatName?: string;
-  /** add: "after <ID>" or "end"; move: "before <ID>" or "end". */
+  /** add: "after <ID>" or "end"; move: "before <ID>" or "end". A sticky: the chapter it goes to (its ID), or "none". */
   place?: string;
   /** When he made it (UTC). */
   made: string;
@@ -66,6 +72,8 @@ export function labelOf(c: PhoneChoice): string {
   if (c.kind === 'beat-add') return 'Add a beat';
   if (c.kind === 'beat-delete') return 'Delete a beat';
   if (c.kind === 'beat-move') return 'Move a beat';
+  if (c.kind === 'sticky-add') return 'Add a sticky';
+  if (c.kind === 'sticky-change') return 'Change a sticky';
   return 'Rewrite a paragraph';
 }
 
@@ -80,7 +88,7 @@ function kindOf(label: string): { kind: PhoneKind; version: number } | null {
   if (m) return { kind: 'tweak', version: Number(m[1]) };
   if (l === 'Tell the Writer') return { kind: 'tell', version: 0 };
   if (l === 'Rewrite a paragraph') return { kind: 'rewrite', version: 0 };
-  const beat = BEAT_KINDS.find((k) => labelOf({ kind: k, version: 0 } as PhoneChoice) === l);
+  const beat = [...BEAT_KINDS, ...STICKY_KINDS].find((k) => labelOf({ kind: k, version: 0 } as PhoneChoice) === l);
   if (beat) return { kind: beat, version: 0 };
   return null;
 }
@@ -107,9 +115,9 @@ export function choiceSection(c: PhoneChoice): string {
   if (c.place) out.push('Where: ' + c.place);
   out.push('Made: ' + c.made);
   if (c.result) out.push('Result: ' + c.result);
-  if (c.kind === 'beat-write' || c.kind === 'beat-notes' || c.kind === 'beat-rename') {
+  if (c.kind === 'beat-write' || c.kind === 'beat-notes' || c.kind === 'beat-rename' || c.kind === 'sticky-change') {
     out.push('', 'Was:', ...quoteBlock(c.was), '', 'Now:', ...quoteBlock(c.now));
-  } else if (c.kind === 'beat-add') {
+  } else if (c.kind === 'beat-add' || c.kind === 'sticky-add') {
     out.push('', 'Now:', ...quoteBlock(c.now));
   } else if (c.kind === 'beat-delete') {
     out.push('', 'Was:', ...quoteBlock(c.was));

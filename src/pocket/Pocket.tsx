@@ -18,6 +18,9 @@ import { bookChapters, chapterKey, decidedOnPhone, deck, inChapter, pageText, pa
 import { cleanParagraph, type PhoneKind } from '../lib/phone-choices.ts';
 import { beatWords, findBeat, moveTarget } from '../lib/phone-beats.ts';
 import type { BeatView } from '../lib/beats.ts';
+import { isStickyKind } from '../lib/phone-choices.ts';
+import { boardChapters, boardGroups, LOOSE, placeOf, readStickyWords, replayBoard, stickiesAt, stickyWords } from '../lib/phone-stickies.ts';
+import { beatLane, stickyNoteFor, type Board, type BoardChapter, type Sticky } from '../lib/stickies.ts';
 import { PREF, readJson, readPref, writeJson, writePref } from '../lib/prefs.ts';
 import { isConnected, loadSettings, phoneLink, saveSettings, type Settings } from '../lib/settings.ts';
 import type { BookEntry, NoteRecord, VaultIndex } from '../lib/types.ts';
@@ -27,23 +30,26 @@ import { askFor, openAsk, recentProblem } from '../team/asks.ts';
 import { PocketVault, type Kept } from './vault.ts';
 
 // ---- Addresses: #/ the chapters, #/c/CH-020/C-03 a card, #/r/CH-020 the chapter, #/w/CH-020 its beats,
-// #/w/CH-020/S-001-3fa9c2 one beat open, #/key the key ----
+// #/w/CH-020/S-001-3fa9c2 one beat open, #/s/CH-020 its stickies (#/s/none the ones with no chapter), #/key the key ----
 type Route = { page: 'home' } | { page: 'key' } | { page: 'cards'; ch: string; card: string } | { page: 'read'; ch: string; card: string }
-  | { page: 'write'; ch: string; beat: string };
+  | { page: 'write'; ch: string; beat: string } | { page: 'stick'; ch: string };
 function parseRoute(hash: string): Route {
   const p = hash.replace(/^#\/?/, '').split('/').map((x) => decodeURIComponent(x));
   if (p[0] === 'key') return { page: 'key' };
   if (p[0] === 'c' && p[1]) return { page: 'cards', ch: p[1], card: p[2] || '' };
   if (p[0] === 'r' && p[1]) return { page: 'read', ch: p[1], card: p[2] || '' };
   if (p[0] === 'w' && p[1]) return { page: 'write', ch: p[1], beat: p[2] || '' };
+  if (p[0] === 's' && p[1]) return { page: 'stick', ch: p[1] };
   return { page: 'home' };
 }
 const to = { home: '#/', key: '#/key', cards: (ch: string, card = '') => '#/c/' + encodeURIComponent(ch) + (card ? '/' + card : ''), read: (ch: string, card = '') => '#/r/' + encodeURIComponent(ch) + (card ? '/' + card : ''),
+  stick: (ch: string) => '#/s/' + encodeURIComponent(ch),
   write: (ch: string, beat = '') => '#/w/' + encodeURIComponent(ch) + (beat ? '/' + encodeURIComponent(beat) : '') };
 
-/** Write or Edit, remembered on this phone (Kyle, 2026-11-21: "so theres writing and editing"). */
-type Mode = 'write' | 'edit';
-const readMode = (): Mode => (readPref(PREF.pocketMode) === 'write' ? 'write' : 'edit');
+/** Write, Edit or Stickies, remembered on this phone (Kyle, 2026-11-21: "so theres writing and editing"; the stickies
+ * since 2026-12-25). */
+type Mode = 'write' | 'edit' | 'stickies';
+const readMode = (): Mode => { const m = readPref(PREF.pocketMode); return m === 'write' || m === 'stickies' ? m : 'edit'; };
 function go(hash: string, replace = false) {
   if (replace) { history.replaceState(null, '', location.pathname + location.search + hash); window.dispatchEvent(new HashChangeEvent('hashchange')); }
   else location.hash = hash;
@@ -85,7 +91,7 @@ export function PocketApp({ fromLink }: { fromLink: Settings | null }) {
   }, [vault]);
   const route = useRoute();
   // Leaving a chapter (for the chapters or another chapter) sends what was chosen in it.
-  const inCh = route.page === 'cards' || route.page === 'read' || route.page === 'write' ? route.ch : '';
+  const inCh = route.page === 'cards' || route.page === 'read' || route.page === 'write' || route.page === 'stick' ? route.ch : '';
   const [wasIn, setWasIn] = useState(inCh);
   if (wasIn !== inCh) { if (wasIn && vault) void vault.send(); setWasIn(inCh); }
 
@@ -123,6 +129,10 @@ export function PocketApp({ fromLink }: { fromLink: Settings | null }) {
     const ch = here.chapter(route.ch);
     if (ch) return <WriteScreen key={route.ch + '/' + route.beat} here={here} ch={ch} openAt={route.beat} />;
   }
+  if (route.page === 'stick' && here) {
+    const ch = here.chapter(route.ch);
+    if (ch || route.ch === LOOSE) return <StickyScreen key={route.ch} here={here} ch={ch} />;
+  }
   return <HomeScreen vault={vault} here={here} books={books} banners={banners} demo={demo}
     onBook={(folder) => { writePref(PREF.pocketBook, folder); bump((n) => n + 1); }} />;
 }
@@ -143,6 +153,9 @@ interface Here {
   left: (ch: PocketChapter) => number;
   /** The chapter with every phone choice in, laid out by its beats. */
   replay: (ch: PocketChapter) => Replayed;
+  /** The sticky-notes board with every phone choice in, and the chapters it has. */
+  board: () => Board;
+  boardChapters: BoardChapter[];
   banners: ComponentChildren;
   demo: boolean;
 }
@@ -159,6 +172,12 @@ function hereFor(vault: PocketVault, view: VaultIndex, book: BookEntry, banners:
     if (!replays.has(k)) replays.set(k, replayChapter(view, book, ch, chapters, waiting, alias, now));
     return replays.get(k)!;
   };
+  const rows = boardChapters(boardGroups(vault.schema(), view, book));
+  let made: Board | null = null;
+  const board = () => {
+    const note = stickyNoteFor(view.notes, book.folder);
+    return made || (made = replayBoard(note ? note.body : '', rows, waiting));
+  };
   const textOf = (n: NoteRecord) => {
     const ch = chapters.find((c) => c.scenes.some((x) => x.path === n.path));
     const s = ch ? replay(ch).text.scenes.find((x) => x.path === n.path) : null;
@@ -166,7 +185,7 @@ function hereFor(vault: PocketVault, view: VaultIndex, book: BookEntry, banners:
   };
   const decided = (ch: PocketChapter) => decidedOnPhone(waiting, ch);
   return {
-    vault, view, book, chapters, waiting, textOf, decided, banners, demo, replay,
+    vault, view, book, chapters, waiting, textOf, decided, banners, demo, replay, board, boardChapters: rows,
     chapter: (key) => chapters.find((c) => chapterKey(c) === key) || null,
     left: (ch) => { const d = decided(ch); return ch.note ? parseChanges(ch.note.body).changes.filter((c) => c.status === 'open' && !d.has(c.id)).length : 0; }
   };
@@ -315,7 +334,8 @@ function HomeScreen({ vault, here, books, banners, demo, onBook }: { vault: Pock
         </a>
       )}
       {listed.length > 0 && <h2 class="pk-kicker">Chapters</h2>}
-      <ul class="pk-list">
+      {here && mode === 'stickies' && <StickyList here={here} />}
+      {mode !== 'stickies' && <ul class="pk-list">
         {listed.map((c) => {
           const left = leftOf.get(c) || 0;
           const laid = here!.replay(c).laid;
@@ -333,7 +353,7 @@ function HomeScreen({ vault, here, books, banners, demo, onBook }: { vault: Pock
             </li>
           );
         })}
-      </ul>
+      </ul>}
       <footer class="pk-foot">
         <SendLine here={here} vault={vault} />
         <p class="pk-quiet">{s.syncing ? 'Reading your vault…' : s.snap && s.snap.lastSync ? 'Read from your vault at ' + new Date(s.snap.lastSync).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '.' : ''}</p>
@@ -657,20 +677,22 @@ function ReadScreen({ here, ch, cardId }: { here: Here; ch: PocketChapter; cardI
 
 function ModeSwitch({ mode, onMode }: { mode: Mode; onMode: (m: Mode) => void }) {
   return (
-    <div class="pk-mode" role="group" aria-label="Write or edit">
+    <div class="pk-mode" role="group" aria-label="Write, edit or stickies">
       <button type="button" class={mode === 'write' ? 'on' : ''} aria-pressed={mode === 'write'} onClick={() => onMode('write')}>Write</button>
       <button type="button" class={mode === 'edit' ? 'on' : ''} aria-pressed={mode === 'edit'} onClick={() => onMode('edit')}>Edit</button>
+      <button type="button" class={mode === 'stickies' ? 'on' : ''} aria-pressed={mode === 'stickies'} onClick={() => onMode('stickies')}>Stickies</button>
     </div>
   );
 }
 
-/** The switch at the top of a chapter: Write shows its beats, Edit its cards (or the page when none wait). */
+/** The switch at the top of a chapter: Write shows its beats, Edit its cards (or the page when none wait), Stickies its
+ * stickies. */
 function ChapterSwitch({ here, ch, mode }: { here: Here; ch: PocketChapter; mode: Mode }) {
   const ck = chapterKey(ch);
   return <ModeSwitch mode={mode} onMode={(m) => {
     writePref(PREF.pocketMode, m);
     if (m === mode) return;
-    go(m === 'write' ? to.write(ck) : here.left(ch) ? to.cards(ck) : to.read(ck), true);
+    go(m === 'stickies' ? to.stick(ck) : m === 'write' ? to.write(ck) : here.left(ch) ? to.cards(ck) : to.read(ck), true);
   }} />;
 }
 
@@ -875,6 +897,178 @@ function BeatEditor({ here, ch, beatId, moves, onClose }: { here: Here; ch: Pock
       {!shut('writing') && <textarea id={id + '-w'} class="pk-box-text pk-beat-text" rows={rowsFor(words, 6)} value={words} placeholder="Write this beat" aria-label="Writing"
         onInput={(e) => { const v = (e.currentTarget as HTMLTextAreaElement).value; setWords(v); later({ words: v }); }} onBlur={flush} />}
       {!shut('writing') && <p class="pk-quiet pk-small">Goes into the chapter when you next open the book on your iPad. *Stars* make italics; a line starting with &gt; is a System screen.</p>}
+    </div>
+  );
+}
+
+// ---- Stickies: the sticky-notes board, chapter by chapter (2026-12-25) ----
+// Kyle: "Also can something like this fit in sparrow pocket?" The iPad's chart is a table, too wide for a phone, and this
+// phone is black and white. So it is a list: each chapter with its stickies under it, the subplot by name. A chapter
+// opens to its stickies, to add to and change, and its beats, which open in Write. The board is the same one.
+
+/** A chapter's key on the board: its ID, or its number while it has none. */
+const boardKey = (ch: PocketChapter | null) => (ch ? ch.id || String(ch.chapter) : LOOSE);
+
+function StickyLine({ s }: { s: Sticky }) {
+  return <span class="pk-stickyline">{s.lane && <b>{s.lane}: </b>}{s.text}{s.notes ? <span class="pk-hasnotes" aria-label="has notes">≡</span> : null}</span>;
+}
+
+/** The whole board on one page: what the chart shows, read down instead of across. */
+function StickyList({ here }: { here: Here }) {
+  const b = here.board();
+  const row = (key: string, num: string, title: string, list: Sticky[], at: string) => (
+    <li key={key}>
+      <a class="pk-row pk-stickyrow" href={to.stick(at)}>
+        <span class="pk-row-num">{num}</span>
+        <span class="pk-row-title">{title}{list.map((s, i) => <StickyLine key={i} s={s} />)}</span>
+        <span class="pk-row-end" aria-hidden="true">›</span>
+      </a>
+    </li>
+  );
+  return (
+    <ul class="pk-list">
+      {row(LOOSE, '–', 'No chapter yet', stickiesAt(b, LOOSE), LOOSE)}
+      {here.chapters.map((c) => row(chapterKey(c), String(c.chapter), c.title || 'Chapter ' + c.chapter, stickiesAt(b, boardKey(c)), chapterKey(c)))}
+    </ul>
+  );
+}
+
+/** The sticky open on this screen: its words as the board has them now ('' for one not written yet). */
+interface OpenSticky { id: string; words: string }
+
+function StickyScreen({ here, ch }: { here: Here; ch: PocketChapter | null }) {
+  const { vault, banners } = here;
+  const [open, setOpen] = useState<OpenSticky | null>(null);
+  const [said, setSaid] = useState('');
+  const b = here.board();
+  const key = boardKey(ch);
+  const list = stickiesAt(b, key).map((s) => ({ s, words: stickyWords(s) }));
+  const at = open && open.words ? list.findIndex((x) => x.words === open.words) : -1;
+  const col = b.columns.find((c) => c.live != null && c.chapter === key);
+  const beats = ch ? here.replay(ch).laid.beats : [];
+  const editor = (o: OpenSticky, n: number) => (
+    <li key={o.id} class="pk-beatcard open">
+      <StickyEditor here={here} n={n} first={o.words} at={key}
+        onWords={(words) => setOpen((cur) => (cur && cur.id === o.id ? { ...cur, words } : cur))}
+        onMoved={(label) => { setOpen(null); setSaid('Moved to ' + label + '.'); }}
+        onClose={() => setOpen((cur) => (cur && cur.id === o.id ? null : cur))} />
+    </li>
+  );
+  const openNew = () => { setSaid(''); setOpen({ id: newBeatId(), words: '' }); };
+  return (
+    <main class="pk pk-write">
+      {banners}
+      <header class="pk-cardhead">
+        <p class="pk-topline"><a class="pk-link" href={to.home}>‹ Chapters</a></p>
+        {ch && <ChapterSwitch here={here} ch={ch} mode="stickies" />}
+        <div class="pk-navtitle pk-writetitle"><b>{ch ? 'Chapter ' + ch.chapter + (ch.title ? ' · ' + ch.title : '') : 'No chapter yet'}</b><span>{plural(list.length, 'sticky', 'stickies')}</span></div>
+      </header>
+      {said && <p class="pk-note" role="status">{said}</p>}
+      <ol class="pk-beats">
+        {list.map((x, i) => (i === at && open ? editor(open, i + 1) : (
+          <li key={'s' + i + x.words} class="pk-beatcard">
+            <button type="button" class="pk-beat pk-wide pk-sticky" aria-expanded={false} onClick={() => { setSaid(''); setOpen({ id: newBeatId(), words: x.words }); }}>
+              <span class="pk-beat-main">
+                <b>{x.s.text}</b>
+                {x.s.notes && <span>{firstLine(x.s.notes)}</span>}
+                <span class="pk-beat-words">{[x.s.lane, x.s.by ? 'by ' + x.s.by : '', x.s.notes ? 'notes' : ''].filter(Boolean).join(' · ')}</span>
+              </span>
+            </button>
+          </li>
+        )))}
+        {open && !open.words && editor(open, list.length + 1)}
+      </ol>
+      {!(open && !open.words) && <p class="pk-buttons"><button type="button" class="pk-wide" onClick={openNew}>Add a sticky</button></p>}
+      {beats.length > 0 && <h2 class="pk-kicker">Its beats</h2>}
+      {beats.length > 0 && (
+        <ul class="pk-list">
+          {beats.map((x, i) => (
+            <li key={x.key}><a class="pk-row" href={to.write(chapterKey(ch!), x.key)}>
+              <span class="pk-row-num">{i + 1}</span>
+              <span class="pk-row-title">{nameOf(x)}<span class="pk-row-sub">{[beatLane(b, col, x.subplot), x.notes ? 'notes' : ''].filter(Boolean).join(' · ')}</span></span>
+              <span class="pk-row-end" aria-hidden="true">›</span>
+            </a></li>
+          ))}
+        </ul>
+      )}
+      <footer class="pk-foot"><SendLine here={here} vault={vault} /></footer>
+    </main>
+  );
+}
+
+/** One open sticky: its words, its notes, its subplot and its chapter. Kept as one choice while it is still on the
+ * phone; after it has gone up, the next change is a new choice. */
+function StickyEditor({ here, n, first, at, onWords, onMoved, onClose }: {
+  here: Here; n: number; first: string; at: string; onWords: (words: string) => void; onMoved: (label: string) => void; onClose: () => void;
+}) {
+  const { vault } = here;
+  const start = readStickyWords(first) || { text: '', lane: '', by: '', notes: '' };
+  const [v, setV] = useState({ text: start.text, notes: start.notes || '', lane: start.lane });
+  const [shut, setShut] = useState(!first ? false : true);
+  // What the board has now and what he has typed, read by the timer and on leaving.
+  const now = useRef({ words: first, place: at, v, timer: 0 });
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { if (!first && textRef.current) textRef.current.focus(); }, []);
+
+  const flush = (place = now.current.place) => {
+    const c = now.current;
+    clearTimeout(c.timer);
+    if (!c.v.text.trim()) return;
+    const kept = readStickyWords(stickyWords(c.v));
+    if (!kept) return;
+    const words = stickyWords(kept);
+    if (words === c.words && place === c.place) return;
+    // The sticky's last choice, when it has not gone up yet, takes this change too.
+    const last = c.words ? vault.state.kept.filter((k) => k.book === here.book.folder && isStickyKind(k.kind) && k.now === c.words && k.place === c.place).pop() : undefined;
+    const was = c.words, from = c.place;
+    c.words = words;
+    c.place = place;
+    if (!(last && vault.update(last.id, { now: words, place }))) {
+      vault.record({ book: here.book.folder, kind: was ? 'sticky-change' : 'sticky-add', version: 0, card: '', ...placeOf(from), scene: '', words: '', was, now: words, place, made: new Date().toISOString() });
+    }
+    onWords(words);
+  };
+  useEffect(() => () => flush(), []);
+  const change = (part: Partial<typeof v>) => {
+    const next = { ...now.current.v, ...part };
+    now.current.v = next;
+    setV(next);
+    clearTimeout(now.current.timer);
+    now.current.timer = window.setTimeout(() => flush(), TYPE_MS);
+  };
+  const move = (place: string) => {
+    if (place === now.current.place || !now.current.v.text.trim()) return;
+    flush(place);
+    const to = here.boardChapters.find((c) => c.key === place);
+    onMoved(to ? to.label : 'No chapter yet');
+  };
+  const lanes = here.board().lanes;
+  return (
+    <div class="pk-beatbody">
+      <div class="pk-beattop">
+        <button type="button" class="pk-numbtn" aria-expanded={true} aria-label={'Close sticky ' + n} onClick={() => { flush(); onClose(); }}>{n}</button>
+      </div>
+      <textarea ref={textRef} class="pk-beat-title" rows={Math.max(2, Math.ceil(v.text.length / 22))} value={v.text} placeholder="What happens, or an idea to place" aria-label="The sticky"
+        onInput={(e) => change({ text: (e.currentTarget as HTMLTextAreaElement).value.replace(/\n/g, ' ') })} onBlur={() => flush()} />
+      <button type="button" class="pk-part" aria-expanded={!shut} onClick={() => { flush(); setShut(!shut); }}>
+        <span class="pk-part-arrow" aria-hidden="true">{shut ? '▸' : '▾'}</span><b>Notes</b><span class="pk-quiet">{wordsSaid(beatWords(v.notes))}</span>
+      </button>
+      {!shut && <textarea class="pk-box-text pk-beat-notes" rows={rowsFor(v.notes, 3)} value={v.notes} placeholder="Anything longer. It stays behind the sticky." aria-label="Notes"
+        onInput={(e) => change({ notes: (e.currentTarget as HTMLTextAreaElement).value })} onBlur={() => flush()} />}
+      {lanes.length > 0 && (
+        <label class="pk-pick"><b>Subplot</b>
+          <select value={v.lane} onChange={(e) => { change({ lane: (e.currentTarget as HTMLSelectElement).value }); flush(); }}>
+            <option value="">None</option>
+            {lanes.map((l) => <option key={l.name} value={l.name}>{l.name}</option>)}
+          </select>
+        </label>
+      )}
+      <label class="pk-pick"><b>Chapter</b>
+        <select value={at} onChange={(e) => move((e.currentTarget as HTMLSelectElement).value)}>
+          <option value={LOOSE}>No chapter yet</option>
+          {here.boardChapters.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+        </select>
+      </label>
     </div>
   );
 }
