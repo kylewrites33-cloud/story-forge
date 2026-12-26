@@ -76,6 +76,40 @@ export function saveOutbox(sourceKey: string, list: Action[], s: Store = store()
   }
 }
 
+/** The list exactly as the device holds it now ('' when there is none), to tell cheaply whether another open tab
+ * (Gull, or a second Sparrow) has changed it since this one last looked. */
+export function rawOutbox(sourceKey: string, s: Store = store()): string {
+  try { return (s && s.getItem(KEY + sourceKey)) || ''; } catch { return ''; }
+}
+
+/** This tab's list after another tab changed the one on the device (2026-12-26: Sparrow used to write its own older
+ * list over a change Gull had waiting). What the device holds now is right: the other tab added to it, or sent some of
+ * it. The one thing kept from this tab's own list is an action the device never took (storage full): `seen` is the IDs
+ * this tab last knew to be on the device, so an action of its own that is in neither is still only here. */
+export function mergeSeen(mine: Action[], seen: string[], stored: Action[]): Action[] {
+  const only = mine.filter((a) => seen.indexOf(a.id) < 0 && !stored.some((x) => x.id === a.id));
+  return only.reduce((list, a) => add(list, a), stored);
+}
+
+/** Run a send while no other open tab of this vault is sending, so Sparrow and Gull never send the same waiting change
+ * at the same moment. It waits 25 seconds at most for the other tab (one put away mid-send must not hold the saves
+ * here), and runs at once where the browser has no way to take turns. */
+export async function alone<T>(sourceKey: string, run: () => Promise<T>, wait = 25000): Promise<T> {
+  const locks = typeof navigator !== 'undefined' ? (navigator as Navigator & { locks?: LockManager }).locks : undefined;
+  if (!locks || typeof AbortController === 'undefined') return run();
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), wait);
+  let started = false;
+  try {
+    return await locks.request('sparrow-outbox:' + sourceKey, { signal: stop.signal }, () => { started = true; clearTimeout(timer); return run(); }) as T;
+  } catch (e) {
+    if (started) throw e;
+    return run();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Actions that have gone up but may not be in the saved copy on this device yet. The saved copy is written a moment
  * after a save (it copies the whole vault), and the app can be closed in that moment. Until the copy is written, the
  * action stays here, so the app can show it again when it opens with the older copy and no connection. */

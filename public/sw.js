@@ -72,7 +72,8 @@ self.addEventListener('fetch', (event) => {
     caches.match(req).then((hit) => hit || fetch(req).then((res) => {
       if (res.ok) {
         const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(req, copy));
+        // Held open until the file is kept: the iPad may otherwise stop the worker halfway through the write.
+        event.waitUntil(caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => undefined));
       }
       return res;
     }))

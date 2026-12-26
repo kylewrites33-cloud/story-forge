@@ -7,11 +7,11 @@ import { readSnapshot } from '../lib/cache.ts';
 import { DemoSource } from '../lib/demo-source.ts';
 import { GitHubSource } from '../lib/github.ts';
 import { parseSchema } from '../lib/schema.ts';
-import { isConnected, loadSettings, saveSettings, type Settings } from '../lib/settings.ts';
+import { isConnected, loadSettings, replacesKey, saveSettings, type Settings } from '../lib/settings.ts';
 import { sync } from '../lib/sync.ts';
 import type { BookEntry, DeviceFile, NoteRecord, Snapshot, VaultSource } from '../lib/types.ts';
 import { foldSaved, overlayActions } from '../vault/apply.ts';
-import { add, loadOutbox, saveOutbox, settle } from '../vault/outbox.ts';
+import { add, alone, loadOutbox, saveOutbox, settle } from '../vault/outbox.ts';
 import { filesAction, newId, textAction, wordsAction, type Action } from '../vault/ops.ts';
 import { pushAll } from '../vault/push.ts';
 import type { TextChange } from '../vault/text.ts';
@@ -32,7 +32,11 @@ const mine = (key: string): string[] => { const v = readJson(PREF.gullMine + key
 const setMine = (key: string, ids: string[]) => writeJson(PREF.gullMine + key, ids.length ? ids : null);
 
 export function GullApp({ fromLink }: { fromLink: Settings | null }) {
-  const [settings] = useState<Settings>(() => (fromLink ? saveSettings(fromLink) : loadSettings()));
+  // A link's key is taken at once on a device with no key, or when it is the key the device already has. A different
+  // one is only taken when Kyle says so (2026-12-26), so no link can swap his vault for another without asking.
+  const [asked] = useState<Settings | null>(() => (fromLink && replacesKey(loadSettings(), fromLink) ? fromLink : null));
+  const [askOpen, setAskOpen] = useState(Boolean(asked));
+  const [settings] = useState<Settings>(() => (fromLink && !asked ? saveSettings(fromLink) : loadSettings()));
   const source = useMemo(() => makeSource(settings), [settings]);
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const snapRef = useRef<Snapshot | null>(null);
@@ -74,7 +78,8 @@ export function GullApp({ fromLink }: { fromLink: Settings | null }) {
   }, [source]);
 
   /** Send the saves Gull made that still wait (after time offline), oldest first. */
-  const sendMine = useCallback(async () => {
+  const sendMine = useCallback(() => alone(source.key, async () => {
+    // One tab sends at a time (2026-12-26): Sparrow, open beside Gull, may be sending the same waiting list.
     const ids = mine(source.key);
     if (!ids.length || !navigator.onLine || !source.commit) return;
     const list = loadOutbox(source.key).filter((a) => ids.indexOf(a.id) >= 0);
@@ -90,6 +95,12 @@ export function GullApp({ fromLink }: { fromLink: Settings | null }) {
       setSnap(next);
     }
     if (res.error) setError('Something did not save: ' + res.error);
+  }), [source]);
+  // A change Sparrow made in another tab shows here at once.
+  useEffect(() => {
+    const changed = (e: StorageEvent) => { if (!e.key || e.key.indexOf('outbox') >= 0) setOutboxState(loadOutbox(source.key)); };
+    window.addEventListener('storage', changed);
+    return () => window.removeEventListener('storage', changed);
   }, [source]);
 
   useEffect(() => {
@@ -173,6 +184,9 @@ export function GullApp({ fromLink }: { fromLink: Settings | null }) {
     <div class="gull">
       {!isConnected(settings) && <KeyForm />}
       {error && <p class="gull-banner error" role="alert">{error} <button type="button" class="link" onClick={() => { setError(null); void runSync(); }}>Try again</button></p>}
+      {asked && askOpen && <p class="gull-banner" role="alert">This link carries a different key from the one on this device.{' '}
+        <button type="button" class="link" onClick={() => { saveSettings(asked); location.reload(); }}>Use the new key</button>{' '}
+        <button type="button" class="link" onClick={() => setAskOpen(false)}>Keep mine</button></p>}
       {!index || !schema ? (
         <div class="gull-loading"><GullMark size={56} /><p>{syncing ? 'Opening your books…' : 'Gull could not read the vault yet.'}</p></div>
       ) : book ? (

@@ -22,7 +22,7 @@ import { isStickyKind } from '../lib/phone-choices.ts';
 import { boardChapters, boardGroups, LOOSE, placeOf, readStickyWords, replayBoard, stickiesAt, stickyWords } from '../lib/phone-stickies.ts';
 import { beatLane, stickyNoteFor, type Board, type BoardChapter, type Sticky } from '../lib/stickies.ts';
 import { PREF, readJson, readPref, writeJson, writePref } from '../lib/prefs.ts';
-import { isConnected, loadSettings, phoneLink, saveSettings, type Settings } from '../lib/settings.ts';
+import { isConnected, loadSettings, phoneLink, replacesKey, saveSettings, type Settings } from '../lib/settings.ts';
 import type { BookEntry, NoteRecord, VaultIndex } from '../lib/types.ts';
 import { activeBook } from '../lib/vault-index.ts';
 import { propText } from '../lib/props.ts';
@@ -69,17 +69,21 @@ const offline = (e: unknown) => (e as { status?: number }).status === 0;
 export function PocketApp({ fromLink }: { fromLink: Settings | null }) {
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const [demo, setDemo] = useState(false);
-  const [linkSaid, setLinkSaid] = useState<{ ok: boolean; text: string } | null>(fromLink ? { ok: true, text: 'Checking your key with GitHub…' } : null);
+  // A link that would replace a different key already on this phone asks first (2026-12-26), so no link can swap
+  // Kyle's vault for another by itself. A phone with no key, or the same key again, is not asked.
+  const [ask, setAsk] = useState<Settings | null>(() => (fromLink && replacesKey(loadSettings(), fromLink) ? fromLink : null));
+  const [link, setLink] = useState<Settings | null>(ask ? null : fromLink);
+  const [linkSaid, setLinkSaid] = useState<{ ok: boolean; text: string } | null>(link ? { ok: true, text: 'Checking your key with GitHub…' } : null);
   // The key from the square code: checked with GitHub, then kept on this phone as Settings keeps it.
   useEffect(() => {
-    if (!fromLink) return;
-    new GitHubSource(fromLink).test()
-      .then(() => { setSettings(saveSettings(fromLink)); setLinkSaid({ ok: true, text: 'Your key is saved on this phone.' }); })
+    if (!link) return;
+    new GitHubSource(link).test()
+      .then(() => { setSettings(saveSettings(link)); setLinkSaid({ ok: true, text: 'Your key is saved on this phone.' }); })
       .catch((e: Error) => {
-        if (offline(e)) { setSettings(saveSettings(fromLink)); setLinkSaid({ ok: true, text: 'Your key is saved on this phone. It is checked with GitHub when the phone is online.' }); }
+        if (offline(e)) { setSettings(saveSettings(link)); setLinkSaid({ ok: true, text: 'Your key is saved on this phone. It is checked with GitHub when the phone is online.' }); }
         else setLinkSaid({ ok: false, text: e.message });
       });
-  }, []);
+  }, [link]);
   const connected = isConnected(settings);
   const vault = useMemo(() => (connected ? new PocketVault(new GitHubSource(settings)) : demo ? new PocketVault(new DemoSource()) : null), [settings, demo]);
   const [, bump] = useState(0);
@@ -95,6 +99,16 @@ export function PocketApp({ fromLink }: { fromLink: Settings | null }) {
   const [wasIn, setWasIn] = useState(inCh);
   if (wasIn !== inCh) { if (wasIn && vault) void vault.send(); setWasIn(inCh); }
 
+  if (ask) {
+    return (
+      <main class="pk pk-key">
+        <h1>Sparrow Pocket</h1>
+        <p>This link carries a different key from the one saved on this phone.</p>
+        <p><button type="button" class="pk-primary pk-wide" onClick={() => { setLinkSaid({ ok: true, text: 'Checking your key with GitHub…' }); setLink(ask); setAsk(null); }}>Use the new key</button></p>
+        <p><button type="button" class="pk-wide" onClick={() => setAsk(null)}>Keep the key I have</button></p>
+      </main>
+    );
+  }
   if (!vault || route.page === 'key' || (linkSaid && !linkSaid.ok)) {
     return <KeyScreen settings={settings} said={linkSaid} connected={connected} demo={demo}
       onSaved={(s) => { setLinkSaid(null); setDemo(false); setSettings(saveSettings(s)); go(to.home); }}

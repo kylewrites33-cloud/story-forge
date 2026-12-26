@@ -72,3 +72,12 @@ export function fromPhoneLink(hash: string): Settings | null {
     branch: q.get('branch') ?? DEFAULTS.branch, root: q.get('root') ?? DEFAULTS.root, token
   });
 }
+
+/** Whether taking this link's key would replace a different one the device already has: another key, or another
+ * vault. Then the page asks first (2026-12-26). A device with no key, or the same key again, is never asked. */
+export function replacesKey(saved: Settings, link: Settings): boolean {
+  const a = normalise(saved);
+  const b = normalise(link);
+  if (!a.token) return false;
+  return a.token !== b.token || a.owner !== b.owner || a.repo !== b.repo || a.branch !== b.branch || a.root !== b.root;
+}

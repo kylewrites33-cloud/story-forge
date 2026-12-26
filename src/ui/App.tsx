@@ -28,7 +28,7 @@ import type { MakerName, Payloads } from '../vault/makers.ts';
 import { chaptersAction, deleteAction, choiceAction, createAction, draftAction, filesAction, knownFiles, marksAction, newId, restoreAction, textAction, type Action } from '../vault/ops.ts';
 import { changeRecord, type TextChange } from '../vault/text.ts';
 import { logPath, type LogItem } from '../lib/pomodoro.ts';
-import { add, landedOf, loadLanded, loadOutbox, saveLanded, saveOutbox, settle, waitingCount, waitingOf } from '../vault/outbox.ts';
+import { add, alone, landedOf, loadLanded, loadOutbox, mergeSeen, rawOutbox, saveLanded, saveOutbox, settle, waitingCount, waitingOf } from '../vault/outbox.ts';
 import { pushAction, pushAll, type Pushed } from '../vault/push.ts';
 import { replyAction } from '../team/reply.ts';
 import { Shell } from './Shell.tsx';
@@ -86,14 +86,46 @@ export function App() {
   const schemaRef = useRef<Schema | null>(null);
   const lastOpened = useRef('');
 
+  // What this tab last knew the device to hold. Gull, or a second Sparrow tab, keeps its waiting changes in the same
+  // list, so before the list is read here it is checked against the device and the other tab's changes are taken in
+  // (2026-12-26; before, a choice made here wrote this tab's older list over a change Gull had waiting).
+  const seenRaw = useRef('');
+  const seenIds = useRef<string[]>([]);
+  const noteSeen = (key: string, list: Action[]) => {
+    const raw = rawOutbox(key);
+    // Only what the device really took counts as seen: when it would not store the list, the IDs stay as they were.
+    if (raw === (list.length ? JSON.stringify(list) : '')) seenIds.current = list.map((a) => a.id);
+    seenRaw.current = raw;
+  };
+  /** The waiting list, with whatever another open tab has added or sent since this one last looked. */
+  const box = useCallback((): Action[] => {
+    const key = sourceRef.current.key;
+    if (rawOutbox(key) === seenRaw.current) return outboxRef.current;
+    const stored = loadOutbox(key);
+    const merged = mergeSeen(outboxRef.current, seenIds.current, stored);
+    outboxRef.current = merged;
+    seenRaw.current = rawOutbox(key);
+    seenIds.current = stored.map((a) => a.id);
+    setOutboxState(merged);
+    return merged;
+  }, []);
   const setOutbox = useCallback((list: Action[]) => {
     outboxRef.current = list;
     setOutboxState(list);
     saveOutbox(source.key, list);
+    noteSeen(source.key, list);
   }, [source]);
+  // Another tab changed the list: show it here at once, and again when this tab comes back to the front.
+  useEffect(() => {
+    const changed = (e: StorageEvent) => { if (!e.key || e.key.indexOf('outbox') >= 0) box(); };
+    const front = () => { if (document.visibilityState === 'visible') box(); };
+    window.addEventListener('storage', changed);
+    document.addEventListener('visibilitychange', front);
+    return () => { window.removeEventListener('storage', changed); document.removeEventListener('visibilitychange', front); };
+  }, [box]);
   /** Put choices that belong together in the outbox as one action: they go up as one save. */
   const act = useCallback((choices: Choice[]) => {
-    if (choices.length) setOutbox(add(outboxRef.current, choiceAction(choices)));
+    if (choices.length) setOutbox(add(box(), choiceAction(choices)));
   }, [setOutbox]);
 
   useEffect(() => { setOutbox(loadOutbox(source.key)); }, [source, setOutbox]);
@@ -103,12 +135,12 @@ export function App() {
   const planned = useCallback(<K extends MakerName>(name: K, payload: Payloads[K] | Payloads[K][]): Action => {
     const cur = snapRef.current;
     if (!cur) throw new Error('Press Sync first.');
-    return createAction(name, payload, knownFiles(cur.index, outboxRef.current));
+    return createAction(name, payload, knownFiles(cur.index, box()));
   }, []);
   /** Put a new note in the outbox: it shows at once and is saved when the connection allows. */
   const create = useCallback(<K extends MakerName>(name: K, payload: Payloads[K] | Payloads[K][]): Action => {
     const action = planned(name, payload);
-    setOutbox(add(outboxRef.current, action));
+    setOutbox(add(box(), action));
     return action;
   }, [planned, setOutbox]);
 
@@ -177,13 +209,15 @@ export function App() {
   const pushing = useRef<Promise<unknown> | null>(null);
   /** Send the outbox to GitHub, one save for each action, then fold the saved notes into the saved copy. */
   const pushNow = useCallback(async (): Promise<string | null> => {
-    if (!outboxRef.current.length || !navigator.onLine) return null;
+    if (!box().length || !navigator.onLine) return null;
     // One push at a time. A push that hangs holds the next one for 25 seconds at most, and what it took stays its own.
     if (pushing.current) await Promise.race([pushing.current.catch(() => undefined), new Promise((r) => { window.setTimeout(r, 25000); })]);
-    const sent = outboxRef.current.filter((a) => !sending.current.has(a.id));
-    if (!sent.length) return null;
-    sent.forEach((a) => sending.current.add(a.id));
-    const run = (async (): Promise<string | null> => {
+    const taken: Action[] = [];
+    const run = alone(source.key, async (): Promise<string | null> => {
+      // Read again now that no other tab is sending: what Gull has just sent is no longer waiting.
+      const sent = box().filter((a) => !sending.current.has(a.id));
+      if (!sent.length) return null;
+      sent.forEach((a) => { sending.current.add(a.id); taken.push(a); });
       const cur = snapRef.current;
       const res = await pushAll(source, sent, { known: cur && cur.key === source.key ? cur.index.notes : undefined });
       if (sourceRef.current !== source) {
@@ -192,7 +226,7 @@ export function App() {
         return res.error;
       }
       // Only the actions this push handled leave or take a failure; ones Kyle added while it ran wait for the next push.
-      const left = settle(outboxRef.current, res.done, res.failed, res.renames);
+      const left = settle(box(), res.done, res.failed, res.renames);
       // What went up stays on the device, in its own list, until the saved copy with it in has been written.
       const landed = landedOf(sent, res.done, res.renames);
       if (landed.length) saveLanded(source.key, loadLanded(source.key).concat(landed));
@@ -207,10 +241,10 @@ export function App() {
       await foldNotes(res.saved, true, res.removed, res.texts);
       if (left.some((a) => !sent.some((x) => x.id === a.id))) setTimeout(() => runFlushRef.current(), 0);
       return res.error;
-    })();
+    });
     pushing.current = run;
     try { return await run; } finally {
-      sent.forEach((a) => sending.current.delete(a.id));
+      taken.forEach((a) => sending.current.delete(a.id));
       if (pushing.current === run) pushing.current = null;
     }
   }, [source, setOutbox, foldNotes]);
@@ -230,9 +264,9 @@ export function App() {
    * about to change, so they must be in the vault before that. */
   const beforeRenames = useCallback(async (bookFolder: string) => {
     const inBook = (op: Action['ops'][number]) => op.path.startsWith(bookFolder + '/');
-    if (!outboxRef.current.some((a) => a.ops.some(inBook))) return;
+    if (!box().some((a) => a.ops.some(inBook))) return;
     await runFlush();
-    const left = outboxRef.current.flatMap((a) => a.ops).filter(inBook);
+    const left = box().flatMap((a) => a.ops).filter(inBook);
     if (left.some((op) => op.path.startsWith(bookFolder + '/Changes/'))) throw new Error('Your answers on the team\'s changes have not saved yet. Press Sync, then try again.');
     if (left.some((op) => op.kind === 'create' || (op.kind === 'edit' && op.edit.type === 'choice' && op.edit.choice.decision === 'move'))) {
       throw new Error('Something you added or moved in this book has not saved yet. Press Sync, then try again.');
@@ -253,8 +287,8 @@ export function App() {
     const rep = await applyPhoneNotes({
       source, sourceKey: source.key, schema: schemaRef.current, book,
       index: () => (snapRef.current || cur).index,
-      waiting: () => outboxRef.current,
-      send: async (actions) => { setOutbox(actions.reduce((list, a) => add(list, a), outboxRef.current)); await pushNow(); },
+      waiting: () => box(),
+      send: async (actions) => { setOutbox(actions.reduce((list, a) => add(list, a), box())); await pushNow(); },
       fold: (saved) => foldNotes(saved)
     });
     if (!rep) return;
@@ -291,7 +325,7 @@ export function App() {
   const scenesShown = useCallback((book: BookEntry): NoteRecord[] => {
     const cur = snapRef.current;
     if (!cur) return [];
-    const shown = overlayActions(cur.index, outboxRef.current, schemaRef.current);
+    const shown = overlayActions(cur.index, box(), schemaRef.current);
     const b = shown.books.find((x) => x.folder === book.folder) || book;
     return b.scenes.map((p) => shown.notes[p]).filter(Boolean);
   }, []);
@@ -380,7 +414,7 @@ export function App() {
   const onMove = useCallback((book: BookEntry, path: string, chapter: number | null, chapterTitle: string, before: string | null) => {
     const cur = snapRef.current;
     if (!cur) return;
-    const shown = overlayActions(cur.index, outboxRef.current);
+    const shown = overlayActions(cur.index, box());
     const b = shown.books.find((x) => x.folder === book.folder);
     if (!b) return;
     const rest = b.scenes.filter((p) => p !== path).map((p) => shown.notes[p]).filter(Boolean);
@@ -458,7 +492,7 @@ export function App() {
   const onJob = useCallback(async (j: NewJob): Promise<{ error: boolean; text: string }> => {
     const cur = snapRef.current;
     // Fill braces may run again while one is waiting: the page only sends asks the team does not have yet.
-    const open = cur && j.kind !== 'fill' ? openAsk(jobNotes(overlayActions(cur.index, outboxRef.current, schemaRef.current)), { kind: j.kind, target: j.target || '', book: j.book || '' }) : null;
+    const open = cur && j.kind !== 'fill' ? openAsk(jobNotes(overlayActions(cur.index, box(), schemaRef.current)), { kind: j.kind, target: j.target || '', book: j.book || '' }) : null;
     if (open) {
       const s = String(open.data.status || 'requested');
       return { error: false, text: String(open.data.id || 'A job') + ' (' + jobLabel(j.kind).toLowerCase() + (j.target ? ', ' + j.target : '') + ') is already ' + (s === 'running' ? 'being worked on' : 'waiting for the team') + '. See Jobs.' };
@@ -479,7 +513,7 @@ export function App() {
     const cur = snapRef.current;
     if (!cur) return { error: 'Press Sync first.' };
     // Messages still waiting on the device count, so two new conversations started offline get two names.
-    const shown = overlayActions(cur.index, outboxRef.current, schemaRef.current);
+    const shown = overlayActions(cur.index, box(), schemaRef.current);
     const t = thread === 'new' ? nextChatThread(shown) : thread;
     if (!isThread(t)) return { error: 'That conversation has no name the team knows. Start a new conversation instead.' };
     const folder = book || (activeBook(shown) || shown.books[0] || { folder: '' }).folder;
@@ -546,7 +580,7 @@ export function App() {
     const cur = snapRef.current;
     if (dest !== note.path && cur && Object.keys(cur.index.notes).some((p) => p.toLowerCase() === dest.toLowerCase())) return 'A scene called ' + clean + ' is already there. Choose another title.';
     const at = new Date();
-    setOutbox(add(outboxRef.current, { id: newId(at), at: at.toISOString(), ops: [{ kind: 'retitle', path: note.path, title: clean, what: 'scene' }] }));
+    setOutbox(add(box(), { id: newId(at), at: at.toISOString(), ops: [{ kind: 'retitle', path: note.path, title: clean, what: 'scene' }] }));
     runFlush();
     return null;
   }, [setOutbox, runFlush]);
@@ -607,7 +641,7 @@ export function App() {
     if (!r.body.trim()) return 'A recipe needs its instruction. Write it, or leave the recipe as it was.';
     const title = safeTitle(r.title) || recipeName(note);
     const rename: Action['ops'] = title === recipeName(note) ? [] : [{ kind: 'retitle', path: note.path, title, what: 'recipe' }];
-    setOutbox(add(outboxRef.current, textAction([{ path: note.path, change: { what: 'recipe', use_for: r.use_for, body: r.body } }], rename)));
+    setOutbox(add(box(), textAction([{ path: note.path, change: { what: 'recipe', use_for: r.use_for, body: r.body } }], rename)));
     runFlush();
     return null;
   }, [setOutbox, runFlush]);
@@ -616,7 +650,7 @@ export function App() {
     // The note shows at once under "Kyle's notes" and waits with everything else (2026-11-11; before, it needed the connection).
     const d = new Date();
     const day = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-    setOutbox(add(outboxRef.current, textAction([{ path: WORKFLOW_PATH, change: { what: 'workflow-note', note, day } }])));
+    setOutbox(add(box(), textAction([{ path: WORKFLOW_PATH, change: { what: 'workflow-note', note, day } }])));
     runFlush();
     return null;
   }, [setOutbox, runFlush]);
@@ -636,7 +670,7 @@ export function App() {
    * they show at once and
    * wait with everything else (2026-11-11; before, they needed the connection). */
   const onWords = useCallback((path: string, change: Extract<TextChange, { what: 'words' | 'look' }>): void => {
-    setOutbox(add(outboxRef.current, textAction([{ path, change }])));
+    setOutbox(add(box(), textAction([{ path, change }])));
     runFlush();
   }, [setOutbox, runFlush]);
 
@@ -645,7 +679,7 @@ export function App() {
   const onTake = useCallback((takes: Take[]) => {
     const list = takes.filter((t) => t.names.length);
     if (!list.length) return;
-    setOutbox(add(outboxRef.current, textAction(list.map((t) => ({ path: t.path, change: { what: 'taken' as const, names: t.names } })))));
+    setOutbox(add(box(), textAction(list.map((t) => ({ path: t.path, change: { what: 'taken' as const, names: t.names } })))));
     runFlush();
   }, [setOutbox, runFlush]);
 
@@ -655,8 +689,8 @@ export function App() {
     // The mark shows at once and waits with everything else (2026-11-11; before, it needed the connection).
     const change: TextChange = { what: 'through', chapter, done };
     const cur = snapRef.current;
-    const shown = cur ? overlayActions(cur.index, outboxRef.current, schemaRef.current).notes[book.path] : null;
-    setOutbox(add(outboxRef.current, textAction([{ path: book.path, change }])));
+    const shown = cur ? overlayActions(cur.index, box(), schemaRef.current).notes[book.path] : null;
+    setOutbox(add(box(), textAction([{ path: book.path, change }])));
     const flushed = runFlush();
     const scenes = cur ? book.scenes.map((p) => cur.index.notes[p]).filter(Boolean) : [];
     const after = shown ? rewriteProgress(book.rewrite || [], scenes, rewriteDone(changeRecord(shown, change))) : null;
@@ -683,13 +717,13 @@ export function App() {
     const changes = items.map((i): { path: string; change: TextChange } => i.kind === 'pomodoro' ? { path: logPath(i.record.date), change: { what: 'log-pomodoro', record: i.record, at } }
       : i.kind === 'typed' ? { path: logPath(i.date), change: { what: 'log-typed', date: i.date, words: i.words, at, ...(i.books ? { books: i.books } : {}) } }
         : { path: logPath(i.date), change: { what: 'log-typing', date: i.date, minutes: i.minutes, at, ...(i.books ? { books: i.books } : {}) } });
-    setOutbox(add(outboxRef.current, textAction(changes, [], now)));
+    setOutbox(add(box(), textAction(changes, [], now)));
     runFlush();
   }, [setOutbox, runFlush]);
 
   /** The Chapter titles page: a tick, or a title Kyle wrote. It shows at once and waits with everything else. */
   const onTitles = useCallback((path: string, change: TextChange) => {
-    setOutbox(add(outboxRef.current, textAction([{ path, change }])));
+    setOutbox(add(box(), textAction([{ path, change }])));
     runFlush();
   }, [setOutbox, runFlush]);
 
@@ -710,7 +744,7 @@ export function App() {
    * or open again: one action, so one save (2026-11-11; before, each note was its own save from a list of its own). */
   const onMarks = useCallback((path: string, marks: Record<string, ChangeStatus>, ticks: { path: string; fields: Record<string, string> }[]) => {
     const at = new Date().toISOString();
-    setOutbox(add(outboxRef.current, marksAction(path, marks, ticks.map((t) => ({ path: t.path, decision: 'edit' as const, reason: '', at, fields: t.fields })))));
+    setOutbox(add(box(), marksAction(path, marks, ticks.map((t) => ({ path: t.path, decision: 'edit' as const, reason: '', at, fields: t.fields })))));
     runFlush();
   }, [setOutbox, runFlush]);
 
@@ -722,7 +756,7 @@ export function App() {
     const cur = snapRef.current;
     if (!cur) return 'Press Sync first.';
     try {
-      setOutbox(add(outboxRef.current, replyAction(cur.index, outboxRef.current, schemaRef.current, path, id, words, book, chapter)));
+      setOutbox(add(box(), replyAction(cur.index, box(), schemaRef.current, path, id, words, book, chapter)));
       runFlush();
       return null;
     } catch (e) {
