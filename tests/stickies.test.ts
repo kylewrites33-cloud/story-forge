@@ -129,7 +129,10 @@ test('chapter rows are not moved or taken off, and nothing loose is moved in amo
   assert.equal(shiftColumn(b, 2, -1), b);
   assert.equal(shiftColumn(b, 0, 1), b);
   assert.equal(removeColumn(b, 0), b);
-  assert.equal(looseColumn(b).col, 3);
+  // An idea with no chapter never lands in an act.
+  const made = looseColumn(b);
+  assert.equal(made.board.columns[made.col].name, 'Ideas');
+  assert.equal(looseColumn(made.board).col, made.col);
   const none = looseColumn(withChapters(parseBoard(''), CHAPTERS));
   assert.equal(none.board.columns[none.col].name, 'Ideas');
 });

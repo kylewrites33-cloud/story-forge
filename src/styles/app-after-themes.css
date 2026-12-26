@@ -1402,7 +1402,7 @@ button.link.inline { min-height: 0; display: inline; align-self: auto; font-size
 :root[data-mode="dark"] { --sk-mix: 26%; }
 .sk-yellow { --sk: var(--sk-yellow); } .sk-pink { --sk: var(--sk-pink); } .sk-blue { --sk: var(--sk-blue); } .sk-green { --sk: var(--sk-green); }
 .sk-orange { --sk: var(--sk-orange); } .sk-purple { --sk: var(--sk-purple); } .sk-grey { --sk: var(--sk-grey); } .sk-none { --sk: var(--hover); }
-.stickies .sk-bar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 10px; }
+.stickies .sk-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
 .stickies .sk-bar .seg { margin: 0; }
 .sk-lanes { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 6px 0 4px; }
 .sk-chip, .sk-chip-add { min-height: 44px; padding: 6px 14px; border-radius: 22px; font-weight: 600; }
@@ -1412,10 +1412,24 @@ button.link.inline { min-height: 0; display: inline; align-self: auto; font-size
 .sk-chip-add { background: transparent; border: 1px dashed var(--line); color: var(--muted); }
 .sk-how { margin: 4px 0 14px; }
 .sk-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 12px; }
-.sk-wall { display: flex; align-items: flex-start; gap: 14px; }
-.sk-col { flex: 0 0 15.5rem; background: var(--hover); border: 1px solid var(--line); border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 8px; min-height: 140px; }
-.sk-col.drop-here, .sk-grid td.drop-here { outline: 2px dashed var(--accent); outline-offset: -2px; }
-.sk-col-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.sk-wall { display: flex; align-items: flex-start; gap: 12px; }
+.sk-col { flex: 1 0 17rem; max-width: 24rem; box-sizing: border-box; min-width: 0; background: var(--hover); border: 1px solid var(--line); border-radius: 12px; padding: 6px; }
+.sk-col-own { min-height: 44px; border-radius: 8px; }
+.sk-col-own { display: flex; flex-wrap: wrap; }
+.sk-col-own .sk-stack { flex: 1 0 100%; padding-bottom: 6px; }
+.sk-wall-row { display: flex; border-top: 1px solid var(--line); padding: 6px 0; }
+.sk-wall-row > .sk-place { flex: 1; min-width: 0; }
+.sk-col-own.drop-here, .sk-wall-row.drop-here, .sk-grid td.drop-here { outline: 2px dashed var(--accent); outline-offset: -2px; }
+/* A place for stickies: the stickies, and beside them a plus as tall as they are, so it takes no line of its own. */
+.sk-place { display: flex; align-items: stretch; min-height: 44px; }
+.sk-stack { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.sk-plus { flex: 0 0 44px; min-height: 44px; margin-right: -6px; padding: 0; background: transparent; border: none; color: var(--muted); font-size: 1.25rem; opacity: 0.75; }
+/* In an empty square the whole square is the plus. */
+.sk-grid td .sk-place.bare > .sk-plus { flex: 1; margin: 0; }
+.sk-grid .sk-band .sk-plus { margin-right: 8px; }
+.sk-grid .sk-band .sk-place.bare > .sk-plus, .sk-grid.flat td .sk-place.bare > .sk-plus { flex: 0 0 44px; }
+.sk-plus:hover { opacity: 1; color: var(--accent); }
+.sk-title { padding: 0 2px; font-size: 0.85rem; font-weight: 600; color: var(--muted); overflow-wrap: anywhere; }
 .sk-col-name { flex: 1; min-height: 44px; text-align: left; background: transparent; border: none; padding: 4px 6px; font-weight: 700; font-size: 1.02rem; color: var(--text); }
 .sk-col-name:disabled { opacity: 1; }
 .sk-note { position: relative; display: flex; width: 100%; box-sizing: border-box; min-height: 64px; border-radius: 4px;
@@ -1432,24 +1446,33 @@ button.link.inline { min-height: 0; display: inline; align-self: auto; font-size
 .sk-note .sk-foot { font-size: 0.8rem; color: var(--muted); }
 .sk-note.moving { opacity: 0.35; }
 .sk-note.drop-before { box-shadow: 0 -4px 0 var(--accent); }
-.sk-slot { height: 6px; border-radius: 3px; background: var(--accent); }
 .sk-ghost { position: fixed; z-index: 50; width: 140px; padding: 10px 12px; pointer-events: none; transform: rotate(-3deg); box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25); }
 .stickies.dragging, .stickies.dragging * { cursor: grabbing; }
 .sk-add { min-height: 44px; background: transparent; border: 1px dashed var(--line); color: var(--muted); border-radius: 8px; }
-.sk-add.small { width: 100%; min-height: 36px; padding: 0; }
-.sk-col-add { flex: 0 0 auto; min-height: 44px; align-self: flex-start; border-style: dashed; color: var(--muted); }
 .sk-grid { border-collapse: separate; border-spacing: 0; }
 .sk-grid th, .sk-grid td { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); vertical-align: top; padding: 6px; }
-.sk-grid td { width: 13.5rem; min-width: 13.5rem; }
-.sk-grid td .sk-note { margin-bottom: 6px; min-height: 52px; }
-.sk-grid .sk-row-head { position: sticky; left: 0; z-index: 2; background: var(--surface); text-align: left; width: 12rem; min-width: 12rem; }
+.sk-grid td { width: 15rem; min-width: 15rem; }
+.sk-grid td .sk-note { min-height: 52px; }
+.sk-grid .sk-row-head { position: sticky; left: 0; z-index: 2; background: var(--surface); text-align: left; width: 44px; min-width: 44px; padding: 0; height: 1px; }
+/* With no subplots there is one column: the stickies run across the page. */
+.sk-grid.flat { width: 100%; }
+.sk-grid.flat td { width: 100%; }
+.sk-grid.flat td .sk-stack, .sk-band .sk-stack { flex: 0 1 auto; flex-direction: row; flex-wrap: wrap; align-items: flex-start; }
+.sk-grid.flat td .sk-title { flex: 1 0 100%; }
+.sk-grid.flat td .sk-note, .sk-band .sk-note { width: 15rem; }
+.sk-grid.flat .sk-note.drop-before, .sk-band .sk-note.drop-before { box-shadow: -4px 0 0 var(--accent); }
+/* An act's line: its name, its own stickies, and a way to add a chapter. It stays in sight when the chart goes sideways. */
+.sk-grid .sk-band td { background: var(--hover); width: auto; padding: 2px 6px; }
+.sk-band-in { position: sticky; left: 6px; width: fit-content; max-width: 100%; display: flex; align-items: flex-start; flex-wrap: wrap; gap: 4px 8px; }
+.sk-band .sk-col-name { flex: 0 0 auto; }
+.sk-band .sk-place { padding: 4px 0; min-height: 0; }
+.sk-band .sk-place.bare { padding: 0; }
+.sk-band .sk-chip-add { border: none; padding: 6px 10px; }
 .sk-grid .sk-lane-head { position: sticky; top: 0; text-align: left; padding: 10px; font-weight: 700; background: color-mix(in srgb, var(--sk, var(--hover)) var(--sk-mix), var(--surface)); }
-.sk-grid .sk-corner { position: sticky; left: 0; z-index: 3; background: var(--surface); }
-.sk-grid .sk-row-head.drop-here, .sk-tray.drop-here { outline: 2px dashed var(--accent); outline-offset: -2px; }
-.sk-chapter { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; font-size: 1rem; white-space: normal; }
-.sk-chapter .meta { font-weight: 400; font-size: 0.85rem; }
-.sk-row-in { display: flex; align-items: flex-start; }
-.sk-row-more { flex: none; width: 44px; min-height: 44px; padding: 0; background: transparent; border: none; color: var(--muted); }
+.sk-grid .sk-corner { padding: 0; position: sticky; left: 0; z-index: 3; background: var(--surface); }
+.sk-grid .sk-row-head.drop-here { outline: 2px dashed var(--accent); outline-offset: -2px; }
+.sk-chapter { flex: 0 0 44px; width: 44px; min-height: 44px; height: 100%; padding: 12px 4px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 8px;
+  background: transparent; border: none; border-radius: 6px; color: var(--text); font-size: 1rem; }
 .sk-new { max-width: 40rem; box-sizing: border-box; margin-top: 12px; padding: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border: 1px dashed var(--line); border-radius: 12px; scroll-margin-bottom: 16px; }
 .sk-new.first { padding: 18px; }
 .sk-new h2, .sk-new p { flex: 1 0 100%; margin: 0; }
@@ -1460,16 +1483,11 @@ button.link.inline { min-height: 0; display: inline; align-self: auto; font-size
 .sk-new .buttons button { min-height: 44px; }
 .sk-pasted { flex: 1 0 100%; }
 .sk-pasted ol { max-height: 14rem; overflow-y: auto; margin: 8px 0 0; }
-.sk-insert .sk-new { position: sticky; left: 6px; width: 0; min-width: min(100%, 40rem); margin: 0; border-color: var(--accent); }
+.sk-insert .sk-new { position: sticky; left: 0; width: 0; min-width: min(100%, 34rem); margin: 0; padding: 0; border: none; }
+.sk-insert .sk-new-line span { width: 38px; text-align: center; color: var(--muted); }
 .sk-sheet label .sk-label { display: block; }
-.sk-dots { display: flex; flex-wrap: wrap; gap: 4px; }
-.sk-dots i { width: 11px; height: 11px; border-radius: 3px; background: color-mix(in srgb, var(--sk) 80%, var(--surface)); border: 1px solid color-mix(in srgb, var(--sk) 60%, var(--text)); box-sizing: border-box; }
-/* The tray of stickies with no chapter stays in sight down the chart, so one can be dragged to any row. */
-.sk-tray { position: sticky; top: var(--sk-top, 0px); z-index: 5; display: flex; align-items: flex-start; gap: 10px; margin-bottom: 12px; padding: 8px; background: var(--hover); border: 1px solid var(--line); border-radius: 12px; }
-.sk-tray-name { flex: 0 0 auto; width: 5rem; padding: 10px 4px; font-weight: 700; }
-.sk-tray-notes { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 8px; overflow-x: auto; padding: 4px 2px; max-height: 8.5rem; }
-.sk-tray-notes .sk-note { flex: 0 0 12rem; width: 12rem; }
-.sk-tray-notes .sk-add { flex: 0 0 auto; min-width: 44px; padding: 0 14px; }
+.sk-dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; width: 26px; }
+.sk-dots i { width: 7px; height: 7px; border-radius: 3px; background: color-mix(in srgb, var(--sk) 80%, var(--surface)); border: 1px solid color-mix(in srgb, var(--sk) 60%, var(--text)); box-sizing: border-box; }
 /* A chapter's beats as stickies, in reading order. */
 .sk-beats { display: grid; grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr)); gap: 14px; margin-top: 14px; }
 .sk-beats.drop-end::after { content: ''; width: 6px; border-radius: 3px; background: var(--accent); }

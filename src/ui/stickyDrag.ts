@@ -45,7 +45,7 @@ export function useStickyDrag<F, D>(find: (x: number, y: number) => D | null, pl
       const g = held.current;
       if (!g || !g.started) return;
       const edge = 60;
-      const top = document.querySelector('.sk-tray');
+      const top = document.querySelector('.top-bar');
       const from = top ? Math.max(0, top.getBoundingClientRect().bottom) : 0;
       let moved = false;
       if (g.y < edge + (from < window.innerHeight / 2 ? from : 0) && window.scrollY > 0) { window.scrollBy(0, -12); moved = true; }

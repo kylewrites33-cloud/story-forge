@@ -15,6 +15,7 @@ import { idOf } from './chapterids.ts';
 import { merge3 } from './live.ts';
 import { FROM_PHONE } from './phone-beats.ts';
 import type { PhoneChoice } from './phone-choices.ts';
+import { propText } from './props.ts';
 import {
   addSticky, boardText, editSticky, looseColumn, moveSticky, parseBoard, withChapters, type Board, type BoardChapter, type Spot, type Sticky
 } from './stickies.ts';
@@ -28,8 +29,9 @@ export function boardGroups(schema: Schema | null, index: VaultIndex, book: Book
   const scenes = (book.scenes || []).map((p) => index.notes[p]).filter((n) => n && n.data.kind !== 'test');
   return chapterGroups(schema || ({ boards: {} } as unknown as Schema), scenes).filter((g) => g.num != null);
 }
+const actOf = (g: ChapterGroup): { act?: string } => { const act = g.scenes.map((n) => propText(n, 'act')).find(Boolean); return act ? { act } : {}; };
 export const boardChapters = (groups: ChapterGroup[]): BoardChapter[] =>
-  groups.map((g) => ({ key: g.scenes.map(idOf).find(Boolean) || String(g.num), num: g.num as number, label: chapterHeading(g) }));
+  groups.map((g) => ({ key: g.scenes.map(idOf).find(Boolean) || String(g.num), num: g.num as number, label: chapterHeading(g), ...actOf(g) }));
 
 /** A sticky as a choice carries it: its words and subplot on the first line, its notes under it. */
 export function stickyWords(s: Pick<Sticky, 'text' | 'lane' | 'notes'>): string {
