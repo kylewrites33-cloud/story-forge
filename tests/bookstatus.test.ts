@@ -54,6 +54,17 @@ test('a first draft counts chapters Kyle marked done and every chapter before th
   assert.equal(st.go, book.scenes[1]);
 });
 
+test('draft 1 percent is chapters done out of chapters planned, whatever the word target (Kyle, 2026-12-14)', () => {
+  // Ten chapters, three written; chapters 1 and 2 are done. Their 2,000 words would be 2% of a 90,000 target.
+  const { book, notes, scenes } = setup('B4', 'draft', 10, {}, { target_words: 90000 });
+  scenes.slice(3).forEach((s) => { s.body = ''; s.data.status = 'planned'; s.data.words = 0; });
+  const index = { books: [book], notes } as unknown as VaultIndex;
+  const st = bookStatus(index, book, []);
+  assert.equal(st.stage, 'Draft 1: writing');
+  assert.equal(st.detail, '2 of 10 chapters done');
+  assert.equal(st.percent, 20);
+});
+
 test('Continue where you left off: one card per active book, newest first, published books left out', () => {
   const a = setup('A', 'draft', 2), b = setup('B', 'done', 2), c = setup('C', 'draft', 2);
   const index = { books: [a.book, b.book, c.book], notes: { ...a.notes, ...b.notes, ...c.notes } } as unknown as VaultIndex;
