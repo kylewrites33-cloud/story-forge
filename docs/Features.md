@@ -2642,3 +2642,29 @@ colored by te wider context?)", and "go" to the plan for it. Two levels:
   the phone's is added beside it, so nothing typed is lost.
 - The team may add a sticky only when Kyle asks, at the end of a column with `by: <roster name>`; the sticky shows the
   name, and Kyle's own change to its words makes it his (the name comes off). Vault skill `sticky-notes` has the format.
+
+## Safety fixes from an outside audit (2026-12-26)
+
+Kyle pasted a whole-app audit and chose "Build the safety fixes" (four small ones; the rest of the audit was weighed and
+left, see project file `app/audits/Audit of Sparrow weighed 2026-12-26.md`).
+
+- **Crow's copy of the studies lives in the large store** (IndexedDB, `readKept`/`writeKept` in `src/lib/cache.ts`,
+  under `study:` and the vault's name). Before, it was in the device's small store, which Sparrow's unsaved words and
+  waiting saves share, and the studies had grown to over a quarter of it. A copy still in the old place moves over the
+  first time Crow opens and leaves the small store only once the large one has it. Crow reads six notes at a time, and
+  a mistyped address opens its first page instead of breaking it. Crow has a wall test (`tests/crow-wall.test.ts`).
+- **Sparrow and Gull open together (or two Sparrow tabs) share the waiting list safely.** Sparrow checks the list on
+  the device before every read (`box()` in `src/ui/App.tsx`, `mergeSeen` in `src/vault/outbox.ts`) and takes in what
+  the other tab added or sent, instead of writing its own older list over it; it also hears the other tab's change at
+  once and when it comes back to the front. Sends take turns between tabs (`alone`, the browser's lock, 25 seconds at
+  most), so the same waiting change is never sent by both at the same moment.
+- **A link asks before it replaces a saved key.** Pocket and Gull take a key from a link at once on a device with no
+  key, or when it is the same key; a different key or vault shows "This link carries a different key..." with Use the
+  new key and Keep (`replacesKey` in `src/lib/settings.ts`). The question is on the page, not a browser pop-up, because
+  the Android app's window shows no pop-ups.
+- **Small things.** The offline worker holds on until a file is kept. The Android app no longer goes into the phone's
+  backup (takes effect with the next app file).
+- **Never do** (the audit asked for it): "Forget token" must not wipe unsaved words or waiting saves. And no
+  load-on-demand pieces: a screen not opened since the last update would not open offline.
+- Later, only when the Android app file is next rebuilt for another reason: a fixed signature, so a new file installs
+  over the old one (the switch itself needs one reinstall).

@@ -6,7 +6,7 @@ import { Fragment, type ComponentChildren } from 'preact';
 import { loadSettings, saveSettings, isConnected, type Settings } from '../lib/settings.ts';
 import { GitHubSource } from '../lib/github.ts';
 import { DemoSource } from '../lib/demo-source.ts';
-import { readPicture, writePicture } from '../lib/cache.ts';
+import { readKept, readPicture, writeKept, writePicture } from '../lib/cache.ts';
 import { coverProblem, shrinkToJpeg } from '../lib/covers.ts';
 import { inline } from '../lib/markdown.ts';
 import type { FileEntry, VaultSource } from '../lib/types.ts';
@@ -21,16 +21,36 @@ import { PREF, readPref, writePref } from '../lib/prefs.ts';
 // ------------------------------------------------------------------ loading, with a copy kept on the device
 
 interface Cached { files: FileEntry[]; texts: Record<string, [string, string]>; }
-const CACHE = PREF.studyCache;
+/** Where the copy was kept until 2026-12-26: the device's small store, which Sparrow's unsaved words and waiting saves
+ * share. The studies grew to over a quarter of it, so the copy moved to the large store (src/lib/cache.ts). */
+const OLD_CACHE = PREF.studyCache;
 
-function loadCache(key: string): Cached | null {
-  try { const v = JSON.parse(readPref(CACHE + key) || 'null'); return v && Array.isArray(v.files) ? v : null; } catch { return null; }
+function good(v: unknown): Cached | null {
+  const c = v as Cached | null;
+  return c && Array.isArray(c.files) && c.texts && typeof c.texts === 'object' ? { files: c.files, texts: c.texts } : null;
 }
-function saveCache(key: string, c: Cached): void {
-  writePref(CACHE + key, JSON.stringify(c));
+/** The copy kept on this device. One still in the old place moves over the first time, and leaves the small store
+ * only once the large one has it. */
+async function loadCache(key: string): Promise<Cached | null> {
+  const kept = good(await readKept('study:' + key));
+  let old: Cached | null = null;
+  try { old = good(JSON.parse(readPref(OLD_CACHE + key) || 'null')); } catch { old = null; }
+  if (!old) { if (readPref(OLD_CACHE + key) != null) writePref(OLD_CACHE + key, null); return kept; }
+  if (kept || await writeKept('study:' + key, old)) writePref(OLD_CACHE + key, null);
+  return kept || old;
+}
+function saveCache(key: string, c: Cached): Promise<boolean> {
+  return writeKept('study:' + key, c);
 }
 function libraryFrom(c: Cached): StudyLibrary {
   return buildLibrary(c.files, new Map(Object.entries(c.texts).map(([p, [, t]]) => [p, t])));
+}
+
+/** Six notes at a time, as Sparrow reads the vault, so a first open with many studies does not trip GitHub's limit. */
+async function eachLimited<T>(items: T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  const worker = async () => { while (next < items.length) await fn(items[next++]); };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
 }
 
 async function fetchAll(source: VaultSource, prior: Cached | null): Promise<Cached> {
@@ -38,10 +58,10 @@ async function fetchAll(source: VaultSource, prior: Cached | null): Promise<Cach
   const mine = files.filter((f) => f.path.startsWith(ROOT));
   const texts: Record<string, [string, string]> = {};
   const old = prior ? prior.texts : {};
-  await Promise.all(studyFiles(mine).map(async (f) => {
+  await eachLimited(studyFiles(mine), 6, async (f) => {
     const had = old[f.path];
     texts[f.path] = had && had[0] === f.sha ? had : [f.sha, await source.read(f.path, f.sha)];
-  }));
+  });
   return { files: mine, texts };
 }
 
@@ -74,7 +94,8 @@ type SceneTab = 'read' | 'beats' | 'lenses';
 interface Route { page: 'home' | 'lenses' | 'settings' | 'study' | 'character' | 'scene' | 'kishotenketsu'; study?: string; tab?: Tab; name?: string; view?: PlotViewName; sceneTab?: SceneTab; traits?: boolean; lens?: string; }
 
 function parseRoute(hash: string): Route {
-  const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map((p) => decodeURIComponent(p));
+  // A mistyped address (a stray % sign) opens the first page instead of breaking the app.
+  const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map((p) => { try { return decodeURIComponent(p); } catch { return p; } });
   if (parts[0] === 'lenses') return { page: 'lenses' };
   if (parts[0] === 'settings') return { page: 'settings' };
   if (parts[0] !== 's' || !parts[1]) return { page: 'home' };
@@ -107,17 +128,23 @@ export function StudyApp() {
   const [settings, setSettings] = useState<Settings>(() => loadSettings());
   const source: VaultSource = useMemo(() => (isConnected(settings) ? new GitHubSource(settings) : new DemoSource()), [settings]);
   const demo = source.key === 'demo';
-  const [cached, setCached] = useState<Cached | null>(() => loadCache(source.key));
-  const [state, setState] = useState<'loading' | 'ready' | 'error'>(cached ? 'ready' : 'loading');
+  const [cached, setCached] = useState<Cached | null>(null);
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState('');
   const [route, setRoute] = useState<Route>(() => parseRoute(location.hash));
   const [lens, setLensState] = useState<Record<Side, string>>(loadLens);
 
   const sync = async () => {
     setError('');
+    // The copy on this device shows first, so the studies open at once and with no connection.
+    let prior: Cached | null = null;
     try {
-      const fresh = await fetchAll(source, loadCache(source.key));
-      saveCache(source.key, fresh);
+      prior = await loadCache(source.key);
+      if (prior) { setCached(prior); setState('ready'); }
+    } catch { prior = null; }
+    try {
+      const fresh = await fetchAll(source, prior);
+      void saveCache(source.key, fresh);
       setCached(fresh);
       setState('ready');
     } catch (e) {

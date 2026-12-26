@@ -109,7 +109,7 @@ export const PREF = {
   draftView: 'story-forge.draft-view.', // which saved draft is on screen, per book
   rewriteOpened: 'story-forge.rewrite-opened.', // the Rewrite tab opened itself once this visit, per book
   // ---- Crow (the study app, src/study/)
-  studyCache: 'character-study.cache.',
+  studyCache: 'character-study.cache.', // where Crow's copy of the studies was until 2026-12-26 (now in the large store); read once to move it
   studyLens: 'character-study.lens',
   // ---- Sparrow Pocket (the phone page, src/pocket/; 2026-11-20)
   pocketBook: 'sparrow-pocket.book', // the book last used on this phone

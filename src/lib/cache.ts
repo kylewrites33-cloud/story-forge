@@ -38,6 +38,26 @@ export async function writeSnapshot(s: Snapshot): Promise<boolean> {
   }
 }
 
+/** Another app's own saved copy (Crow's studies under "study:" and the vault's name), kept in the same large store
+ * under a name of its own so it never meets Sparrow's. */
+export async function readKept(name: string): Promise<unknown> {
+  try {
+    const rec = (await (await db()).get(STORE, name)) as { key: string; value: unknown } | undefined;
+    return rec ? rec.value : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function writeKept(name: string, value: unknown): Promise<boolean> {
+  try {
+    await (await db()).put(STORE, { key: name, value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Forget every saved copy, for "Forget token" in Settings. */
 export async function clearSnapshots(): Promise<void> {
   try {
