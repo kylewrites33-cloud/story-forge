@@ -96,6 +96,7 @@ src/lib/seeing.ts        what the seeing-the-book pages share: story scenes in o
 src/lib/promises.ts      Promises board: lanes of planted, reinforced and paid scenes; promiseWarnings
 src/lib/plotgrid.ts      Plot Grid: threads or cast by scene, gaps, the threads toggle; plotGapWarnings
 src/lib/stickies.ts      Sticky notes: the board's format (chapters, columns, lanes, stickies), every change to it, a beat's colour
+src/lib/sticky-acts.ts   Sticky notes' acts: which chapter is in which, and the sections both the Chart and the Wall draw
 src/lib/timeline.ts      Timeline: scenes by story day, flashbacks, time jumps, scenes with no day
 src/lib/themes.ts        Themes heatmap: keyword counts per chapter, cards that link a theme, the matching lines
 src/lib/castweb.ts       Cast web: presence, relationships and how tense they are, one character's ties in two columns
@@ -103,8 +104,8 @@ src/ui/Seeing.tsx        which of the five seeing pages to show (their names and
 src/ui/SeeingParts.tsx   their shared head, scene header rows by chapter and warning list
 src/ui/Promises.tsx, PlotGrid.tsx, Timeline.tsx, Themes.tsx, CastWeb.tsx   the five pages
 src/ui/Stickies.tsx      the Sticky notes page (Plan room): Chart and Wall, the sticky, column and subplot boxes
-src/ui/StickyBeats.tsx   one chapter's beats as stickies, opened from the Chart
-src/ui/StickyChapters.tsx making chapters on the Chart: the line at its foot (or between two rows), and a chapter's own box
+src/ui/StickyBeats.tsx   one chapter's beats as stickies, opened from a chapter's number
+src/ui/StickyChapters.tsx making chapters on the Chart: the line at the end of an act (or between two rows), and a chapter's own box
 src/ui/stickyDrag.ts     dragging a sticky by finger or mouse, and scrolling near an edge
 src/ui/stickyDraft.ts    saving a sticky page a moment after each change
 src/lib/lint.js          the vault tool's linter, copied as is (do not edit; see CLAUDE.md)

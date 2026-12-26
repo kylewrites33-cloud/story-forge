@@ -14,8 +14,9 @@
 //
 // Since the same day a column can be one of the book's chapters: `## Chapter 7: Ding · chapter: CH-007` (Kyle: "it needs
 // rowlings chapter thing"). The chart's rows are the book's real chapters, so the heading's words are only a label, the
-// ID says which chapter it is, and a chapter with no stickies has no heading at all. The other columns are the Wall,
-// the loose pile. A beat's colour is worked out here too (`beatLane`): its own subplot, else its chapter's.
+// ID says which chapter it is, and a chapter with no stickies has no heading at all. The other columns are acts and
+// loose ideas. An act (`isAct`) names its chapters: `## Act 2 · chapters: CH-004 CH-005`; which chapter is in which act,
+// and the sections both views draw, are worked out in src/lib/sticky-acts.ts. A beat's colour is worked out here too (`beatLane`): its own subplot, else its chapter's.
 //
 // A sticky is one line. Kyle's have no `by:`; one the team adds names its agent, so he can tell them apart. Its notes
 // (Kyle, 2026-12-25: "Is there an unobtrusive way to put in notes on each one") sit under it as quoted lines, so nothing
@@ -55,9 +56,15 @@ export interface Column {
   chapter?: string;
   /** Set by `withChapters` when the book has that chapter now: its number. Never saved. */
   live?: number;
+  /** An act's chapters, by the same names as `chapter`; left out until one has been put in it. */
+  chapters?: string[];
 }
 /** A chapter of the book, as the chart needs it. */
-export interface BoardChapter { key: string; num: number; label: string }
+export interface BoardChapter {
+  key: string; num: number; label: string;
+  /** The act its scenes are planned in, when they say. */
+  act?: string;
+}
 export interface Board { lanes: Lane[]; columns: Column[] }
 /** Where a sticky is: its column and its place in it. */
 export interface Spot { col: number; i: number }
@@ -105,7 +112,10 @@ export function parseBoard(body: string): Board {
     const hm = /^##\s+(.*)$/.exec(line);
     if (hm) {
       const cm = /^(.*?)\s+·\s+chapter:\s*(\S+)$/i.exec(hm[1].trim());
-      col = cm ? { name: cm[1].trim(), notes: [], chapter: cm[2] } : { name: hm[1].trim(), notes: [] };
+      const am = cm ? null : /^(.*?)\s+·\s+chapters:\s*(.*)$/i.exec(hm[1].trim());
+      col = cm ? { name: cm[1].trim(), notes: [], chapter: cm[2] }
+        : am ? { name: am[1].trim(), notes: [], chapters: am[2].split(/[\s,]+/).filter((k) => /^(CH-)?\d+$/i.test(k)) }
+        : { name: hm[1].trim(), notes: [] };
       columns.push(col);
       continue;
     }
@@ -134,13 +144,20 @@ export function parseBoard(body: string): Board {
   return { lanes, columns };
 }
 
+const ACT_NAME = /^act\b/i;
+/** Is this column an act, with chapters under it? One named Act something, or one that lists its chapters. */
+export const isAct = (c: Column): boolean => !c.chapter && (c.chapters != null || ACT_NAME.test(c.name));
+/** What an act's heading says after its name: its chapters, or "none" when only that says it is an act. */
+const actMark = (c: Column): string =>
+  (c.chapters && c.chapters.length ? SEP + 'chapters: ' + c.chapters.join(' ') : c.chapters && !ACT_NAME.test(c.name) ? SEP + 'chapters: none' : '');
+
 /** The body for a board. */
 export function boardText(b: Board): string {
   const out: string[] = [];
   if (b.lanes.length) out.push('Lanes: ' + b.lanes.map((l) => l.name + ' = ' + l.colour).join(SEP), '');
   b.columns.forEach((c) => {
     if (c.chapter && !c.notes.length) return;
-    out.push('## ' + (oneLine(c.name) || 'Untitled') + (c.chapter ? SEP + 'chapter: ' + c.chapter : ''));
+    out.push('## ' + (oneLine(c.name) || 'Untitled') + (c.chapter ? SEP + 'chapter: ' + c.chapter : actMark(c)));
     c.notes.forEach((n) => {
       out.push('- ' + oneLine(n.text) + (n.lane ? SEP + 'lane: ' + n.lane : '') + (n.by ? SEP + 'by: ' + n.by : ''));
       if (n.notes) n.notes.split('\n').forEach((l) => out.push('  >' + (l ? ' ' + l : '')));
@@ -150,7 +167,7 @@ export function boardText(b: Board): string {
   return '\n' + out.join('\n').replace(/\n+$/, '') + '\n';
 }
 
-const copy = (b: Board): Board => ({ lanes: b.lanes.map((l) => ({ ...l })), columns: b.columns.map((c) => ({ ...c, notes: c.notes.map((n) => ({ ...n })) })) });
+const copy = (b: Board): Board => ({ lanes: b.lanes.map((l) => ({ ...l })), columns: b.columns.map((c) => ({ ...c, ...(c.chapters ? { chapters: c.chapters.slice() } : {}), notes: c.notes.map((n) => ({ ...n })) })) });
 
 /** The board with a column for every chapter the book has now, in the book's order and under its present name, then the
  * loose columns. A column headed "Chapter 7: ..." from before chapters were tied to the book is that chapter. A column
@@ -159,6 +176,8 @@ export function withChapters(b: Board, chapters: BoardChapter[]): Board {
   const out = copy(b);
   out.columns.forEach((c) => { delete c.live; });
   if (!chapters.length) return out;
+  // A chapter listed by its number is listed by its ID once it has one.
+  out.columns.forEach((c) => { if (c.chapters) c.chapters = c.chapters.map((k) => { const ch = chapters.find((x) => String(x.num) === k); return ch ? ch.key : k; }); });
   const taken = new Set<Column>();
   const rows = chapters.map((ch): Column => {
     const mine = out.columns.filter((c) => {
@@ -179,6 +198,10 @@ export function renumberBoard(body: string, map: (ch: number) => number | null):
   const b = parseBoard(body);
   let changed = false;
   b.columns.forEach((c) => {
+    if (c.chapters) {
+      const next = c.chapters.map((k) => (/^\d+$/.test(k) ? map(Number(k)) : k)).filter((k) => k != null).map(String);
+      if (next.join() !== c.chapters.join()) { c.chapters = next; changed = true; }
+    }
     if (!c.chapter || !/^\d+$/.test(c.chapter)) return;
     const was = Number(c.chapter), to = map(was);
     if (to === was) return;
@@ -208,9 +231,9 @@ export function nextBeatLane(b: Board, col: Column | undefined, now: string): st
   return list.length ? list[(list.indexOf(now) + 1) % list.length] : '';
 }
 
-/** Where a sticky with no chapter goes: the last loose column, or a new one named Ideas when there is none. */
+/** Where a sticky with no chapter goes: the last column of ideas (never an act), or a new one named Ideas. */
 export function looseColumn(b: Board): { board: Board; col: number } {
-  for (let i = b.columns.length - 1; i >= 0; i--) if (b.columns[i].live == null) return { board: b, col: i };
+  for (let i = b.columns.length - 1; i >= 0; i--) if (b.columns[i].live == null && !isAct(b.columns[i])) return { board: b, col: i };
   const board = addColumn(b, 'Ideas');
   return { board, col: board.columns.length - 1 };
 }
@@ -228,15 +251,22 @@ export function addColumn(b: Board, name: string, after = b.columns.length - 1):
 
 export function renameColumn(b: Board, col: number, name: string): Board {
   const out = copy(b);
-  if (out.columns[col] && oneLine(name)) out.columns[col].name = oneLine(name);
+  const c = out.columns[col];
+  if (!c || !oneLine(name)) return out;
+  // An act given another name is still an act.
+  if (isAct(c) && !c.chapters) c.chapters = [];
+  c.name = oneLine(name);
   return out;
 }
 
-/** A column moved one place left (-1) or right (+1), its stickies with it. */
+/** A column moved one place left (-1) or right (+1), its stickies with it. Two acts that change places leave the chapters
+ * where they are: the book's order does not change. */
 export function shiftColumn(b: Board, col: number, by: -1 | 1): Board {
   const to = col + by;
   if (!b.columns[col] || !b.columns[to] || b.columns[col].live != null || b.columns[to].live != null) return b;
   const out = copy(b);
+  const x = out.columns[col], y = out.columns[to];
+  if (isAct(x) && isAct(y)) [x.chapters, y.chapters] = [y.chapters || [], x.chapters || []];
   const [c] = out.columns.splice(col, 1);
   out.columns.splice(to, 0, c);
   return out;

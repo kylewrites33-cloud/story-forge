@@ -2577,36 +2577,49 @@ stickies and nothing is ever copied twice.
 Later the same day Kyle chose the shape: "your original prob makes the most sense, except it needs rowlings chapter
 thing. or rowlings subplots stuff? and then we need a way to do each chapters beat sheet in stickies (prob also auto
 colored by te wider context?)", and "go" to the plan for it. Two levels:
-- **The Chart** (the page opens on it): a row for every chapter of the book, a column for each subplot, and "No subplot"
-  when a chapter has a sticky without one. The rows come from the book itself, so they follow when a chapter is added, moved or
+- **One board, two views** (Kyle, 2026-12-26: "is it correct that one mode doesnt show the contents of the other? and
+  where is acts in the first? also the plus under each is a big waste of space. also the word chapter, when could ve a
+  thin strip if you didnt need helper text."): the Chart and the Wall both always show every sticky, because both draw
+  the same list of sections (`boardSections`, `src/lib/sticky-acts.ts`): the acts with their chapters, then loose ideas.
+  The view is kept per device (`PREF.stickyView`).
+- **The Chart** (the page opens on it): the acts one under another, a row for every chapter of the book, a column for each
+  subplot, and "No subplot" when a chapter has a sticky without one. A board with no subplots has no column heads, and its
+  stickies run across the page. The rows come from the book itself, so they follow when a chapter is added, moved or
   renamed; a row is tied to its chapter by `chapter_id` in the file's heading, and an empty row is not written down. A
-  chapter taken out of the book keeps its stickies, with the loose ones. Ideas with no chapter sit in the "No chapter
-  yet" tray, which stays on screen while the chart scrolls; dropping one on a square sets its chapter and subplot, on a
-  chapter's name only its chapter.
-- **A chapter's beats** (press its name on the Chart; `src/ui/StickyBeats.tsx`): the beats of Beats mode and Pocket, as
+  chapter taken out of the book keeps its stickies, at the end of the board under "From" and its old name.
+- **The Wall**: the same sections side by side, each act a column with its chapters down it. Columns of ideas with no
+  chapter stand beside the acts ("+ Idea" makes one, named Ideas, if there is none).
+- **Acts**: any column named Act something, or whose heading lists chapters: `## Act 2 · chapters: CH-004 CH-005`. They
+  keep the book's order. A chapter no act lists is in the act of the chapter before it, so a new one needs no writing; when
+  no act lists any, the scenes' own `act` decides, else all are in the first act. "+ Acts" makes the first three,
+  "+ Act" one more. "+ Chapter" on an act's line adds one at its end, and a chapter's box has its act (the chapters
+  between go along, so the order holds). A sticky can sit on an act with no chapter. Press an act's name to rename it,
+  move it or take it off; its chapters join the act beside it.
+- **Little space**: a chapter is a strip 44 points wide with its number, its beats as dots and nothing else; its name, if
+  it has one, is a small line over its stickies. The plus sits beside the stickies and takes no line of its own; an empty
+  square is all plus. No helper text.
+- **A chapter's beats** (press its number, in either view; `src/ui/StickyBeats.tsx`): the beats of Beats mode and Pocket, as
   stickies in order, never a copy. Drag to reorder, press to change the name or what happens, add, delete (a copy goes to
   the book's Archive first). Kyle's planning notes stay in Beats mode, one press away.
 - **Colour**: a beat takes its chapter's subplot colour. With two or more subplots in the row, beats start in the first
   one's (the board's subplot order; "Put it first" on a subplot changes it), and the dot on a beat gives it another. Only
   a beat given its own subplot has a `Subplot:` line in the beats note; renaming a subplot renames it there too. The dots
-  on a chapter's name on the Chart are its beats' colours.
+  on a chapter's strip are its beats' colours.
 - **Making chapters here** (Kyle, 2026-12-25, on the Chart of a book with none: "where are the chapters", then "it should
-  be extremely easy to make chapters in that section. think good ui/ux"): the Chart is always about chapters. Its foot is
-  a line that is always open, "Chapter 4" and a box: a name, return, and it is ready for the next, the keyboard staying up.
+  be extremely easy to make chapters in that section. think good ui/ux"): the Chart is always about chapters. The act
+  the book has got to ends in a line that is always open, the next number and a box: a name, return, and it is ready for the next, the keyboard staying up.
   Add with no name makes a chapter with none. A pasted list (one name a line; "Chapter 3:", numbers and bullets come off)
-  is shown first, then added in one press. "+ Chapter" at the top goes to that line in a long book. The dots beside a
-  chapter's name open its box: its name, its place in the book, Add a chapter above or below (a line right there), and
-  Delete (as in the Write list: to the Archive, its stickies to No chapter yet). These are the book's real chapters, made
+  is shown first, then added in one press. "+ Chapter" at the top goes to that line in a long book. "Name, move,
+  delete" on a chapter's beats page opens its box: its name, its act, its place in the book, Add a chapter above or below (a line right there), and
+  Delete (as in the Write list: to the Archive; its stickies stay on the board). These are the book's real chapters, made
   by the Write list's own actions (`putChapters` in `src/ui/App.tsx`), as `planned` ones, and the page stays on the Chart.
-  New last chapters work offline; the rest need the connection. A book with no chapters opens on that line; columns made
-  before (three acts) are on the Wall, their stickies in the tray.
+  New last chapters work offline; the rest need the connection. A book with no chapters opens on that line.
 - Each book's board is a page of its own (`key` in `src/app/screens.tsx`): before 2026-12-25 going straight from one book's
   Sticky notes to another's kept the first book's board on screen.
 - **A new book's chapters have their IDs from the first save** (before, a book started in the app had none until the
   vault's own check gave them), so a sticky stays with its chapter when another is put in before it. A board still kept by
   number (`chapter: 2`) follows a renumbering in the same save (`renumberBoard`), and takes the ID once there is one.
-- **The Wall**: the loose pile, columns of ideas with no chapter. The view is kept per device (`PREF.stickyView`).
-- Wall columns are renamed, moved, added after and taken off (only when empty) from their name. Subplots ("lanes" in the
+- Columns of ideas are renamed, moved, added after and taken off (only when empty) from their name. Subplots ("lanes" in the
   file) have a name and one of seven colours; a sticky with none is the classic yellow, so a new subplot takes pink, blue,
   green and so on first. Taking a subplot off keeps its stickies.
 - **Notes behind a sticky** (Kyle, 2026-12-25: "Is there an unobtrusive way to put in notes on each one"): the box a sticky

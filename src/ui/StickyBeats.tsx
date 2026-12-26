@@ -21,13 +21,15 @@ export const NotesMark = () => (
   <svg class="sk-mark" viewBox="0 0 16 12" width="16" height="12" role="img" aria-label="Has notes"><path d="M1 2h14M1 6h14M1 10h8" /></svg>
 );
 
-export function StickyBeats({ source, group, book, board, col, beatsNote, canSave, onSaved, onFiles, back, prev, next }: {
+export function StickyBeats({ source, group, book, board, col, beatsNote, canSave, onSaved, onFiles, back, prev, next, more }: {
   source: VaultSource; group: ChapterGroup; book: BookEntry; board: Board;
   /** The chapter's row on the chart. */
   col: Column;
   beatsNote: NoteRecord | null; canSave: boolean;
   onSaved: (n: NoteRecord) => void; onFiles: (files: DeviceFile[]) => Promise<void>;
   back: () => void; prev: (() => void) | null; next: (() => void) | null;
+  /** Opens the chapter's own box. */
+  more: () => void;
 }) {
   const [first] = useState(() => startBeats(source, group, book.folder, beatsNote));
   const { ref, put, change, said, error } = useStickyDraft({ source, canSave, first: () => first.beatsDraft, onSaved });
@@ -105,9 +107,10 @@ export function StickyBeats({ source, group, book, board, col, beatsNote, canSav
       <p class="crumb"><a href={href.book(book.folder)}>← {book.title}</a> · Sticky notes</p>
       <h1>{chapterHeading(group)}</h1>
       <div class="sk-bar">
-        <button type="button" onClick={back}>‹ Back to the chart</button>
+        <button type="button" onClick={back}>‹ Back</button>
         <button type="button" disabled={!prev} onClick={prev || undefined}>Chapter before</button>
         <button type="button" disabled={!next} onClick={next || undefined}>Next chapter</button>
+        {canSave && <button type="button" onClick={more}>Name, move, delete</button>}
         {beatsHref && <a class="button" href={beatsHref}>Open in Beats mode</a>}
         <span class="meta">{st.beats.length === 1 ? '1 beat' : st.beats.length + ' beats'}{said ? ' · ' + said : ''}</span>
       </div>
